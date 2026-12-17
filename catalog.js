@@ -16,7 +16,7 @@ window.JJ_CATALOG = {
     {
       "id": "temp-02",
       "cover": "feature/drop-banner",
-      "desc": "네 팀의 구슬 20개가 하늘로 뛰어듭니다.\n변덕스러운 바람을 뚫고 착륙 지점을 향하세요."
+      "desc": "네 팀의 구슬 20개가 하늘로 뛰어듭니다.\n링을 통과하고 보급품을 챙겨 항공모함에 착지하세요."
     },
     {
       "id": "aquarium-22",
@@ -65,7 +65,7 @@ window.JJ_CATALOG = {
       "id": "temp-02",
       "cat": "temp",
       "title": "DropShift",
-      "desc": "구슬 20개가 하늘을 가릅니다. 각 레이스의 도착 순위로 낙하산을 받아 움직이는 항공모함에 정밀 착지합니다.",
+      "desc": "네 팀이 하늘에서 여섯 번의 레이스를 펼칩니다. 도착 순위에 따라 링 통과와 보급품 쟁탈, 항공모함 정밀 착지에서 유리한 기회를 얻습니다.",
       "tags": [
         "마블레이스",
         "스카이다이빙",
@@ -74,6 +74,11 @@ window.JJ_CATALOG = {
         "드랍시프트",
         "낙하산",
         "정밀 착지",
+        "링 통과",
+        "보급품 쟁탈",
+        "Ring Rush",
+        "Sky Salvage",
+        "Precision Drop",
         "항공모함",
         "marble race"
       ],

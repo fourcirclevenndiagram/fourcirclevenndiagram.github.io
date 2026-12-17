@@ -8,7 +8,7 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070411}body{display:flex;align-items:center;justify-content:center;height:100dvh}
 #frame{width:min(100vw,177.77777778vh);width:min(100vw,177.77777778dvh);aspect-ratio:16/9;position:relative;user-select:none;-webkit-user-select:none}
 #scene{width:100%;height:100%;display:block;touch-action:manipulation}
-</style></head><body><div id="frame"><canvas id="scene" width="1920" height="1080" aria-label="DropShift • Six skydiving races and six precision landing rounds. H to hide controls, double tap to restore."></canvas><style>
+</style></head><body><div id="frame"><canvas id="scene" width="1920" height="1080" aria-label="DropShift • Six skydiving races with Ring Rush, Sky Salvage and Precision Drop. H to hide controls, double tap to restore."></canvas><style>
 #frame{touch-action:manipulation}
 #frame.flight-zoom{position:fixed!important;width:min(100vw,177.777778dvh)!important;height:auto!important;inset:50% auto auto 50%!important;transform:translate(-50%,-50%);z-index:2147483646}
 #flightUI{position:absolute;inset:0;z-index:20;pointer-events:none;container-type:inline-size;color:#fcfaff;font:600 16px 'Barlow',Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
@@ -264,6 +264,22 @@ window.setupControls=function(api){
    }
    update()
  }
+ // Some mobile browsers suppress a compatibility click immediately after
+ // scrubbing. Accept a short, stationary tap on the actual button once.
+ let tap=null;
+ ui.addEventListener('touchstart',e=>{
+   const b=e.target.closest('button'),p=e.touches[0];
+   tap=b&&e.touches.length===1?{b,x:p.clientX,y:p.clientY,id:p.identifier}:null
+ },{passive:true});
+ ui.addEventListener('touchcancel',()=>{tap=null},{passive:true});
+ ui.addEventListener('touchend',e=>{
+   const a=tap;tap=null;
+   if(!a||!e.cancelable||e.touches.length||drag!==null||api.busy)return;
+   const p=e.changedTouches[0];
+   if(a.id!==p.identifier||Math.hypot(p.clientX-a.x,p.clientY-a.y)>10)return;
+   if(!a.b.contains(document.elementFromPoint(p.clientX,p.clientY)))return;
+   e.preventDefault();a.b.click();a.b.blur()
+ },{passive:false});
  for(const b of ui.querySelectorAll('[data-op]')){
    title(b,b.title);b.addEventListener('click',e=>{if(e.detail)b.blur();command(b.dataset.op)})
  }
@@ -1566,6 +1582,710 @@ function drawLanding(gm,t){
  }
 }
 
+// Ring Rush. Each squad gets the same three suspended breakaway hoops,
+// crosswind and shear. A clean pass requires clearance for the entire sphere.
+function rushY(h,t){return h.y+h.amp*Math.sin(h.phase+t*h.rate)}
+function rushFlow(d,x,y,t){
+ return (d.fast?121:118)*Math.sin((x-367)*.007+d.phase+t*1.23)
+       +137*Math.sin(x*.013+t*2.44+d.shear+y*0.085)+d.bias
+}
+function makeRings(s){
+ const stage=s.i,fast=stage===3,rng=gen(s.seed^Math.imul(0x35023b,stage+23)),teams=[[],[],[],[]],waves=[];
+ for(let j=0;j<20;j++){
+  const id=s.order[j],p=raw(s,s.cross[id],id),q=raw(s,s.cross[id]-1,id);
+  teams[group(id)].push({id,rank:j+1,tier:3-Math.floor(j/5),crossY:p.y,vx:q.vx,vy:q.vy,score:0,frames:[],turns:[],hits:[]})
+ }
+ for(let k=0;k<5;k++){
+  const d={phase:rng()*TAU,shear:rng()*TAU,bias:(rng()-.5)*50,fast,hoops:[]};
+  const sign=rng()<.5?-1:1;
+  for(let m=0;m<3;m++){
+   const amp=fast?13:5;
+   d.hoops.push({x:695+349*m,y:sign*(m===1?-1:1)*(26-amp)*(.38+.62*rng()),amp,
+   phase:rng()*TAU,rate:fast?2.5+rng()*1.25:1.2+rng()*.65})
+  }
+  waves.push(d);
+  for(let squad of teams){
+   const a=squad[k];
+   let x=358,y=42*Math.tanh(a.crossY/104),vx=350+94*Math.tanh((a.vx-200)/37),vy=117*Math.tanh(a.vy/82);
+   let used=0;
+   a.frames.push({x,y,vx,vy,used});
+   for(let n=1;n<=4*HZ;n++){
+    const t=n*STEP,h=d.hoops[a.hits.length];
+    // A one-shot adjustable wing impulse uses the current gate, never future wind.
+    if(h&&x>h.x-204&&used===a.hits.length&&used<a.tier){
+     const dv=sat((rushY(h,t)-y)*2.25-.82*vy,-105,105);
+     vy+=dv;used++;a.turns.push({at:t,x,y,dv})
+    }
+    vx+=STEP*((350-vx)*1.17+19*Math.sin(x*.009+t+d.phase));
+    vy+=STEP*(rushFlow(d,x,y,t)-1.37*vy-1.63*y);
+    x+=vx*STEP;y+=vy*STEP;
+    if(Math.abs(y)>54){y=54*Math.sign(y);vy*=-.57}
+    if(h&&x>=h.x-24){
+     let center=rushY(h,t),off=y-center,dx=x-h.x,side=off<0?-1:1,dy=off-side*44;
+     const dist=Math.hypot(dx,dy);
+     if(dist<=24){
+      // Hinged rim collision. It folds on impact, exchanging one bounded
+      // normal impulse before disengaging; the opening then goes dark.
+      let nx=dx/(dist||1),ny=dy/(dist||1),rimV=h.amp*h.rate*Math.cos(h.phase+t*h.rate);
+      let impulse=-.32*Math.min(0,vx*nx+(vy-rimV)*ny);
+      vx+=impulse*nx;vy+=impulse*ny;
+      a.hits.push({at:t,kind:'RIM',side,center,pts:0})
+     }else if(dx>=0){
+      let pts=Math.abs(off)<=20?5:0;
+      a.hits.push({at:t,kind:pts?'PASS':'MISS',side,center,pts});a.score+=pts
+     }
+    }
+    a.frames.push({x,y,vx,vy,used})
+   }
+  }
+ }
+ return {stage,factor:1,teams,waves,name:fast?'Jetstream':'Cloud Run',bonus(t){
+  return teams.map(squad=>squad.reduce((n,a,j)=>n+a.hits.reduce((v,h)=>v+(t>=4*j+h.at?h.pts:0),0),0))
+ }}
+}
+function rushHoop(t,h,hit,front){
+ const age=hit?t-hit.at:-1,done=age>=0,passed=done&&hit.pts;
+ const rim=done&&!passed,fold=rim?ease(age/.18):0;
+ const c=done?(passed?'#60ffd2':'#ff6b78'):GOLD;
+ const sun=done?(passed?'#27a7d8':'#993353'):'#ff9a24';
+ const x=h.x,y=rushY(h,t),r=44;
+ g.save();g.translate(x,y);
+ if(!front){
+  halo(0,0,73,c,.25);
+  for(let sign of [-1,1]){
+   let yy=sign*74-y;
+   ln(0,yy,0,sign*45,'#ffffff50',1.5);
+   box(-13,yy-4,26,8,2,'#090c23',c,1.5);
+   stud(0,yy,3)
+  }
+  oval(0,0,22,r,tint(c,.12));
+  for(let q=0;q<3;q++)arrow(-91+q*18,(q-1)*.01,10,tint(c,.35+.35*Math.sin(t*8-q*1.74)))
+ }
+ if(rim){
+  g.translate(11*fold,hit.side*6*Math.sin(age*28)*Math.exp(-age*5));
+  g.rotate(-hit.side*fold*.53);g.globalAlpha*=1-.58*fold
+ }
+ const metal=lin(0,-48,3,46,'#fffadd','#8982b2','#24223e','#8379a3','#46325b','#dcd3f6');
+ const beam=lin(0,-48,10,46,'#fffac8',c,sun,c,'#ffffee');
+ function edge(a,b,dx,col,w){
+  g.beginPath();g.ellipse(dx,0,23,r,0,a,b);stroke(col,w)
+ }
+ // Near and far halves straddle the flyer during a clean pass.
+ const begin=front?Math.PI*.5:-Math.PI*.5,end=begin+Math.PI;
+ edge(begin,end,4,'#080921',14);edge(begin,end,5,metal,10);
+ edge(begin,end,-1,'#271a35',12);edge(begin,end,-2,sun,10);
+ edge(begin,end,-4,beam,7);edge(begin,end,-6,'#fffcd5',1.8);
+ for(let j=0;j<4;j++){
+  let a=begin+.27+j*.81;
+  edge(a,a+.19,0,'#19152f',11);
+  edge(a+.02,a+.16,0,metal,8);
+  edge(a+.03,a+.15,-2,'#fff8df',2)
+ }
+ if(front){
+  for(let s of [-1,1]){arc(0,r*s,6.5,DARK,WHITE,1.6);arc(0,r*s,4,c)}
+  if(!done){
+   let beamY=Math.sin(h.phase+3.2*t)*33;
+   star(-24*Math.sqrt(1-(beamY/r)**2)-5,beamY,7,WHITE)
+  }
+ }
+ g.restore();
+ if(!front||!done)return;
+ const fx=sat(age/.49),sy=passed?hit.center:hit.center+hit.side*44;
+ if(fx<1){
+  g.save();g.globalAlpha=1-fx;
+  halo(x,sy,80,c,.52);
+  arc(x,sy,13+fx*50,null,c,3);
+  for(let j=0;j<21;j++){
+   const ang=j*2.41,h=12+(30+29*Math.cos(j*15.8))*fx,xx=x+Math.cos(ang)*h,yy=sy+Math.sin(ang)*h;
+   ln(xx,yy,xx+Math.cos(ang)*7,yy+Math.sin(ang)*7,j%2?WHITE:c,2.3)
+  }
+  g.restore()
+ }
+ const a=ease(age/.12);
+ g.save();g.globalAlpha*=a;
+ const yy=hit.center>0?-37:37;
+ box(x-38,yy-20,76,40,9,'#120d30f5',c,2);
+ txt(passed?'+5':hit.kind,x,yy,31,c,'center','i');g.restore()
+}
+function rushFlyer(a,sec){
+ const f=sec*HZ,j=Math.floor(f),p=a.frames[j],q=a.frames[Math.min(a.frames.length-1,j+1)];
+ const x=mix(p.x,q.x,f-j),y=mix(p.y,q.y,f-j),c=shade(a.id),tilt=Math.atan2(p.vy,p.vx);
+ const flap=a.turns[p.used-1],boost=flap?1-sat((sec-flap.at)/.42):0;
+ // Stagger the exchange with a brief launch and recovery pulse. These are
+ // separate pilots, with independent collision histories and starting states.
+ const light=1-ease(Math.min(sec,4-sec)/.21);
+ if(light>0){
+  halo(x,y,41+light*74,c,light*.9);
+  star(x,y,14+light*37,tint(WHITE,light));
+  for(let j=0;j<5;j++){
+   const dy=(j-2)*15;
+   ln(x-46-light*36,y+dy,x+46+light*36,y+dy,tint(c,light*.86),2.5)
+  }
+ }
+ g.save();g.globalAlpha*=1-light;
+ for(let i=Math.min(j,18);i>0;i--){
+  const u=a.frames[j-i],v=a.frames[j-i+1],w=1-i/19;
+  ln(u.x-28,u.y,v.x-28,v.y,tint(c,w*.72),22*w);
+  ln(u.x-28,u.y,v.x-28,v.y,tint(WHITE,w*.84),5*w)
+ }
+ g.save();g.translate(x,y);g.rotate(tilt);
+ halo(-28,0,54,c,.29+boost*.38);
+ path([-27,-9,-69-boost*28,0,-27,9],lin(-69,0,-27,0,tint(c,0),c,'#fffcc6'));
+ const steel=lin(-13,-10,-13,11,'#ffffff','#5a4a90','#151330','#71327f');
+ box(-34,-10,44,20,4,steel,'#151535',2);
+ ln(-34,-7,-34,7,WHITE,2);
+ for(let sign of [-1,1]){
+  g.save();g.scale(1,sign);
+  g.rotate(.03+boost*.19);
+  path([7,8,-33,33,-31,19,-21,8],steel,DARK,3);
+  path([2,10,-30,29,-29,21,-17,11],c);
+  ln(-26,25,-8,15,WHITE,1.7);
+  g.restore()
+ }
+ marble(a.id,0,0,19,true);
+ if(boost>0){
+  g.globalAlpha=boost;
+  arc(0,0,27+(1-boost)*20,null,WHITE,2.5);
+  g.rotate(Math.sign(flap.dv)*Math.PI/2-tilt);
+  arrow(36,0,12,CYAN);arrow(50,0,9,WHITE)
+ }
+ g.restore();g.restore()
+}
+function rushSky(d,t,team){
+ const fast=d.fast,phase=team*471;
+ let c=fast?'#fe8a71':'#f39bff';
+ rect(288,-78,1583,156,lin(0,-78,0,78,...(fast?['#281044','#992c71','#f58070','#4b2852']:['#141340','#462a94','#ad57ba','#381770'])));
+ const sx=1477+Math.sin(team*1.9+2)*165-7*t,sy=21;
+ halo(sx,sy,179,c,.72);
+ arc(sx,sy,47,lin(sx,-24,sx,67,'#ffeabc',c,tint(c,0)));
+ for(let z=0;z<5;z++)rect(sx-47,sy+z*8,94,1+z*.72,fast?'#9a3971':'#703592');
+ for(let z=0;z<2;z++){
+  let offset=phase+z*7.7+t*(15+z*18);
+  let points=[288,81];
+  for(let x=288;x<=1890;x+=13){
+   let u=x+offset;
+   points.push(x,45+z*13+12*Math.sin(u*.021)+6*Math.cos(u*.071)+4*Math.sin(u*.009)+3*Math.cos(u*.17))
+  }
+  points.push(1890,81);
+  path(points,z?'#1d1045ce':'#3015548f')
+ }
+ rect(288,-78,1583,156,'#10073347');
+ for(let n=0;n<62;n++){
+  let x=((n*813.68+phase+15200-t*(325+n%5*62))%1800)+225;
+  let y=Math.sin(n*7+phase)*69;
+  ln(x,y,x+24+Math.cos(n*2.18)*20,y,n%3?'#ffebff39':'#dfffff65',n%3?1:1.6);
+  if(n%14===1)star(x,y,4,WHITE)
+ }
+ for(let n=0;n<7;n++){
+  let x=493+n*178;
+  let w=rushFlow(d,x,0,t);
+  for(let j=0;j<3;j++){
+   let xx=x-44+j*31;
+   g.save();g.translate(xx,(j-1)*w*.079);
+   g.rotate(Math.atan2(w,380));
+   arrow(0,0,9,'#fefaff62');g.restore()
+  }
+ }
+ for(let sign of [-1,1]){
+  rect(288,74*sign-3,1583,6,'#160c34bc');
+  ln(288,70*sign,1870,70*sign,'#cdc9ff8a',1.3);
+  for(let n=0;n<25;n++){
+   let x=293+n*66;
+   ln(x,70*sign,x+15,70*sign,'#fff7ff9c',2.4)
+  }
+ }
+ for(let j=0;j<3;j++)arrow(1786+23*j,0,20,tint(WHITE,.54+.37*Math.sin(t*9-j*2)))
+}
+function drawRings(gm,t){
+ const k=Math.min(4,Math.floor(t/4)),sec=t-4*k,d=gm.waves[k],bonus=gm.bonus(t);
+ rect(0,0,1920,1080,'#0f082b96');
+ box(54,133,1812,78,16,lin(54,140,1850,192,'#341952fa','#160d36fa','#2e185afa'),'#8269c9',2);
+ g.save();g.translate(113,172);g.rotate(.35);
+ for(let j=-1;j<2;j++){
+  g.beginPath();g.ellipse(j*14,0,12,23,0,0,TAU);stroke(j===0?WHITE:GOLD,4)
+ }
+ g.restore();
+ txt('RING RUSH',171,172,43,WHITE,'left','i');
+ ln(375,151,375,192,'#9d80cd8f',2);
+ txt(gm.name.toUpperCase(),410,172,32,LILAC,'left','i');
+ txt('FLY THROUGH EACH RING',763,172,28,WHITE,'left','i');
+ box(1065,151,83,42,8,'#ffcb54');txt('+5',1106,172,32,DARK,'center','i');
+ ln(1188,151,1188,192,'#9d80cd8f',2);
+ txt('WAVE  '+(k+1)+' / 5',1240,172,27,WHITE,'left','m');
+ for(let j=0;j<5;j++){
+  const x=1456+j*38,p=sat((t-4*j)/4);
+  box(x,165,31,14,4,'#564978');if(p>0)box(x,165,31*p,14,4,j===k?GOLD:CYAN)
+ }
+ txt((Math.ceil((20-t)*10)/10).toFixed(1).padStart(4,'0'),1837,173,49,t>17?GOLD:WHITE,'right','m');
+ for(let team=0;team<4;team++){
+  const a=gm.teams[team][k],c=COL[team],color=TRIM[a.tier],y=306+167*team;
+  const used=a.frames[Math.floor(sec*HZ)].used;
+  g.save();g.translate(0,y);g.beginPath();g.roundRect(54,-78,1812,156,17);g.clip();
+  rushSky(d,t,team);
+  for(let f=0;f<2;f++){
+   d.hoops.forEach((h,j)=>rushHoop(sec,h,a.hits[j],f));
+   if(f===0)rushFlyer(a,sec)
+  }
+  rect(54,-78,242,156,lin(54,-78,284,53,tint(c,.57),'#221837','#110927'));
+  if(sec<.24)rect(54,-78,242,156,tint(c,.55*(1-ease(sec/.24))));
+  ln(296,-76,296,76,c,3);
+  txt(TEAM[team],77,-45,35,c,'left','i');
+  txt('+'+bonus[team],271,-45,39,WHITE,'right','i');
+  txt('#'+a.rank,77,-1,25,color,'left','m');
+  txt('STEER',142,-1,22,LILAC);
+  for(let j=0;j<3;j++){
+   let x=209+26*j;
+   if(j<a.tier)arrow(x,-1,10,j<used?'#624c83':color);else ln(x-4,-1,x+4,-1,'#665480',2)
+  }
+  for(let j=0;j<3;j++){
+   const h=a.hits[j],done=h&&sec>=h.at,col=done?(h.pts?'#74ffd9':'#ff7c8e'):'#9385bd';
+   box(77+j*69,27,59,32,6,done?tint(col,.16):'#17132e',col,1.5);
+   txt(done?(h.pts?'+5':'0'):pad2(j+1),106+j*69,43,23,col,'center',done?'i':'m')
+  }
+  g.restore();box(54,y-78,1812,156,17,null,'#9583ca',1.9)
+ }
+ box(54,901,1812,59,14,'#180f31f5','#785aa9',1.5);
+ txt('CLEAN PASS',88,931,26,WHITE,'left','i');
+ txt('+5',230,931,26,GOLD,'left','m');
+ txt('RIM / MISS',331,931,26,WHITE,'left','i');
+ txt('+0',461,931,26,'#ff8090','left','m');
+ ln(555,915,555,946,'#c6a5ec61',2);
+ txt('WINGS STEER TOWARD THE NEXT RING',600,931,25,CYAN,'left','i');
+ ln(1185,915,1185,946,'#c6a5ec61',2);
+ txt('RANK',1217,931,21,LILAC,'left','m');arrow(1294,931,9,WHITE);txt('STEERS',1315,931,21,WHITE,'left','m');
+ for(let j=0;j<4;j++){
+  const x=1430+j*107;txt((j*5+1)+'–'+(j*5+5),x,931,21,TRIM[3-j],'left','b');txt(3-j,x+74,931,24,WHITE,'right','m');
+  if(j<3)ln(x+89,918,x+89,944,'#ffffff33')
+ }
+}
+
+// Sky Salvage • one continuous shared field. Launch rank is the sole time advantage.
+// A filled rig can still deflect a rival. Nothing ever targets a team's score.
+const SAL={l:138,r:1782,t:240,b:799,ball:19,rad:46};
+function airlock(gm,side,t){
+ const w=gm.phase+(side===1?0:Math.PI*.87)+t*(gm.hot?1.53:1.28);
+ return 518+(gm.hot?186:161)*Math.sin(w)+15*Math.cos(2*w)
+}
+function salvageAir(gm,x,y,t){
+ const k=gm.phase, u=(gm.hot?1.45:1.08)*t+k;
+ return {x:Math.sin(u+.008*y)*210+143*Math.sin(x*.006-u*1.52),
+   y:198*Math.cos(.007*x+u*1.34)+133*Math.sin(y*.008-u)}
+}
+function salvageAt(a,t){
+ const f=sat((t-a.at)*HZ,0,a.end-a.start),i=Math.floor(f)*4,j=Math.min((a.end-a.start)*4,i+4),r=f-i/4,b=a.track;
+ return {x:mix(b[i],b[j],r),y:mix(b[i+1],b[j+1],r),vx:mix(b[i+2],b[j+2],r),vy:mix(b[i+3],b[j+3],r)}
+}
+function makeSalvage(s){
+ const hot=s.i===4,rnd=gen(s.seed^Math.imul(0x6728ab,s.i+19)),phase=rnd()*TAU;
+ const gm={stage:s.i,name:hot?'Twin Cyclones':'High Current',factor:1,hot,phase,teams:[[],[],[],[]],roster:[],cargo:[],events:[],fans:[]};
+ const {teams,roster,cargo,events,fans}=gm,{l,r,t:top,b,ball,rad}=SAL,limit=20*HZ;
+ const fan=(x,y,spin)=>fans.push({x,y,spin,hits:[]});
+ if(hot){fan(514,392,1);fan(514,647,-1);fan(1406,392,-1);fan(1406,647,1)}
+ else{fan(587,453,1);fan(960,624,-1);fan(1333,453,1)}
+ function body(start,x,y,vx,vy){
+  return {start,end:limit,at:start/HZ,x,y,vx,vy,track:new Float32Array(4*(limit+1-start))}
+ }
+ function save(a,j){
+  const i=(j-a.start)*4;let v=a.track;
+  v[i]=a.x;v[i+1]=a.y;v[i+2]=a.vx;v[i+3]=a.vy
+ }
+ const first=rnd()<.5?1:-1;
+ s.order.forEach((id,index)=>{
+  const side=index%2?-first:first,start=42+index*48,rank=index+1;
+  const p=raw(s,s.cross[id],id),v=raw(s,s.cross[id]-1,id);
+  const a=Object.assign(body(start,side>0?117:1803,airlock(gm,side,start/HZ),
+    side*(454+102*Math.tanh((v.vx-182)/145)),132*Math.tanh(p.y/165)+102*Math.tanh(v.vy/107)),
+   {id,rank,side,points:[],score:0,inPlay:false});
+  teams[group(id)].push(a);roster.push(a)
+ });
+ // Crates have their own descent and drag. An open harness draws in a
+ // nearby crate, transferring lateral momentum at the point of capture.
+ for(let n=0;n<48;n++){
+  const start=n<5?0:Math.round((.16+(n-5)*.438)*HZ);
+  const x=236+((n%5+rnd()*.86)*289);
+  const a=body(start,x,n<5?336+310*rnd():top-28,(rnd()-.5)*120,74+rnd()*33);
+  a.ref=rnd()*TAU;a.by=-1;a.caught=Infinity;cargo.push(a)
+ }
+ const active=[],crates=[];let next=0,incoming=0;
+ function shells(p,q){
+  let dx=p.x-q.x,dy=p.y-q.y,d2=dx*dx+dy*dy;
+  if(d2>=4*ball*ball)return;
+  const z=Math.sqrt(d2)||.001,x=dx/z,y=dy/z,h=(2*ball-z)/2,delta=(p.vx-q.vx)*x+(p.vy-q.vy)*y;
+  // The spring-plunger resists recoil until it clears the mouth of the port.
+  const share=p.inPlay?1:.23;
+  p.x+=x*h*share;p.y+=y*h*share;q.x-=x*h*(2-share);q.y-=y*h*(2-share);
+  if(delta<0){
+   const imp=-.964*delta;p.vx+=imp*x*share;p.vy+=imp*y*share;q.vx-=imp*x*(2-share);q.vy-=imp*y*(2-share);
+  }
+ }
+ function bound(p){
+  if(p.y<top+ball){p.y=top+ball;p.vy=Math.abs(p.vy)*.93}
+  if(p.y>b-ball){p.y=b-ball;p.vy=-Math.abs(p.vy)*.93}
+  if(!p.inPlay)return;
+  if(p.x<l+ball){p.x=l+ball;p.vx=Math.abs(p.vx)*.96}
+  if(p.x>r-ball){p.x=r-ball;p.vx=-Math.abs(p.vx)*.96}
+ }
+ for(let j=0;j<=limit;j++){
+  let now=j/HZ;
+  while(next<20&&roster[next].start===j)active.push(roster[next++]);
+  while(incoming<cargo.length&&cargo[incoming].start===j)crates.push(cargo[incoming++]);
+  for(let p of active){
+   if(p.start===j)continue;
+   const wind=salvageAir(gm,p.x,p.y,now);
+   if(!p.inPlay)p.vx=p.side*Math.max(p.vx*p.side,310);
+   // A mild headwind limits cruising speed, paired turbines add local vorticity.
+   let speed=Math.hypot(p.vx,p.vy),drag=(speed-280)*.0025;
+   p.vx+=(wind.x-p.vx*drag)*STEP;p.vy+=(wind.y-p.vy*drag)*STEP;
+   for(let a of fans){
+    const dx=p.x-a.x,dy=p.y-a.y,z=dx*dx+dy*dy;
+    if(z>295*295)continue;
+    const k=STEP*(1-Math.sqrt(z)/295)*a.spin*(hot?5.45:4.96);
+    p.vx-=k*dy;p.vy+=k*dx
+   }
+   p.x+=p.vx*STEP;p.y+=p.vy*STEP;
+   if(p.x>=l+ball&&p.x<=r-ball)p.inPlay=true;
+   bound(p)
+  }
+  for(let loop=0;loop<3;loop++)for(let m=0;m<active.length;m++){
+   const p=active[m];
+   for(let n=0;n<m;n++)if(active[n].inPlay)shells(p,active[n]);
+   for(let a of fans){
+    let dx=p.x-a.x,dy=p.y-a.y,z=dx*dx+dy*dy;if(z>=(ball+rad)**2)continue;
+    const d=Math.sqrt(z)||1,nx=dx/d,ny=dy/d,delta=nx*p.vx+ny*p.vy;
+    p.x=a.x+(ball+rad)*nx;p.y=a.y+(ball+rad)*ny;
+    if(delta<0){
+     const force=55-delta*1.93;
+     p.vx+=nx*force-65*a.spin*ny;p.vy+=ny*force+65*a.spin*nx;
+     a.hits.push({at:now,x:p.x,y:p.y,id:p.id})
+    }
+   }
+   bound(p)
+  }
+  for(let k=crates.length-1;k>=0;k--){
+   let q=crates[k],owner=null,dist=118*118;
+   const w=salvageAir(gm,q.x,q.y,now);
+   if(q.y>=top+9)for(let p of active){
+    if(p.score>=15||!p.inPlay)continue;
+    let z=(q.x-p.x)**2+(q.y-p.y)**2;
+    if(z<dist){dist=z;owner=p}
+   }
+   const spring=owner?21*(1-Math.sqrt(dist)/118):0;
+   if(q.start!==j){
+    q.vx+=(w.x*.64+45*Math.sin(q.ref+now*2.4)-q.vx*1.58+(owner?(owner.x-q.x)*spring:0))*STEP;
+    q.vy+=((104+w.y*.1-q.vy)*2.1+(owner?(owner.y-q.y)*spring:0))*STEP;
+    q.x+=q.vx*STEP;q.y+=q.vy*STEP;
+    if(q.x<l+19||q.x>r-19){q.x=sat(q.x,l+19,r-19);q.vx*=-.8}
+    for(let a of fans){
+     const x=q.x-a.x,y=q.y-a.y,d=x*x+y*y;
+     if(d>=(rad+16)**2)continue;
+     const r0=Math.sqrt(d)||1,nx=x/r0,ny=y/r0,imp=56-1.4*Math.min(0,nx*q.vx+ny*q.vy);
+     q.x=a.x+nx*(rad+16);q.y=a.y+ny*(rad+16);
+     q.vx+=nx*imp-ny*90*a.spin;q.vy+=ny*imp+nx*90*a.spin
+    }
+   }
+   save(q,j);
+   // Re-evaluate contact at the updated position so the nearest marble
+   // at impact owns this crate. A crate scores exactly once.
+   let hit=null,z0=(ball+16)**2;
+   if(q.y>=top+9)for(let p of active)if(p.inPlay&&p.score<15){
+    const z=(q.x-p.x)**2+(q.y-p.y)**2;
+    if(z<=z0){z0=z;hit=p}
+   }
+   if(hit){
+    q.by=hit.id;q.caught=now;hit.score+=5;hit.points.push(now);
+    hit.vx=mix(hit.vx,q.vx,.13);hit.vy=mix(hit.vy,q.vy,.13);
+    events.push({id:hit.id,at:now,x:q.x,y:q.y,full:hit.score===15})
+   }
+   if(q.y>b+24||hit){q.end=j;crates.splice(k,1)}
+  }
+  for(let a of active){bound(a);save(a,j)}
+ }
+ gm.bonus=t=>{let sum=[0,0,0,0];for(let e of events){if(e.at>t)break;sum[group(e.id)]+=5}return sum};
+ return gm
+}
+
+// Sky Salvage. The origin of the supply sling is the collectible itself.
+function salvageCrate(x,y,t,tilt=0){
+ g.save();g.translate(x,y);g.rotate(tilt);
+ const ink='#32162c',glint=.5+.5*Math.cos(4*t+x*.011+y*.014);
+ halo(0,-1,34,GOLD,.25+.12*glint);
+ // Four shroud lines support the short, scalloped ram-air canopy.
+ g.save();g.translate(0,-12);g.rotate(.053*Math.sin(t*4.7+x*.014));g.translate(0,12);
+ for(const w of [2.65,1.15]){
+  g.beginPath();
+  for(let s of [-1,1]){
+   g.moveTo(s*28,-26);g.lineTo(s*10,-11);g.lineTo(s*7,-30)
+  }
+  stroke(w>2?'#231434':'#fff8c4',w)
+ }
+ const ivory=lin(0,-46,3,-25,'#fffef4','#fff3cc','#b4a3b4'),foil=lin(0,-46,1,-24,'#ffec91','#ffaf1f','#c54413');
+ g.beginPath();g.moveTo(-29,-25);
+ g.bezierCurveTo(-28,-39,-15,-46,0,-46);g.bezierCurveTo(15,-46,28,-39,29,-25);
+ g.quadraticCurveTo(24,-29,18,-25);g.quadraticCurveTo(13,-30,7,-27);
+ g.quadraticCurveTo(0,-32,-7,-27);g.quadraticCurveTo(-13,-30,-18,-25);
+ g.quadraticCurveTo(-24,-29,-29,-25);g.closePath();fill(ivory);stroke('#2d1845',2);
+ for(let s of [-1,1]){
+  g.save();g.scale(s,1);
+  g.beginPath();g.moveTo(7,-27);g.quadraticCurveTo(13,-30,18,-25);
+  g.quadraticCurveTo(18,-40,6,-45.3);g.lineTo(2,-45.8);g.quadraticCurveTo(7,-43,7,-27);fill(foil);stroke('#763b314d',1);
+  g.beginPath();g.moveTo(2,-45);g.quadraticCurveTo(18,-44,24,-35);stroke('#ffffffea',1.65);
+  g.restore()
+ }
+ g.restore();
+ // Rescue case with raised steel straps and a lacquered faceplate.
+ box(-16,-13,32,29,5,ink,ink,2);
+ box(-15,-14,30,27,4,lin(-7,-14,1,14,'#fff399','#ffb525','#ff8916','#b53a1b'),'#ffda88',1.3);
+ ln(-14,-4,14,-4,'#783115',2.7);ln(-13,-2,13,-2,'#ffe062',1.3);
+ ln(-12,-12,12,-12,'#fffde1',2);
+ for(let s of [-1,1]){
+  box(10*s-2,-14,4,28,1,lin(0,-14,0,14,'#fefff6','#696084','#f2f0ff','#443262'),ink,1.25);
+  rect(10*s-2,-6,4,4,'#493047');
+  ln(10*s-1,10,10*s+1,10,'#fff7e8',1.5)
+ }
+ nut(0,1,8,4,ink,'#ffe686',1.2);star(0,1,5.8,'#ffed78');
+ if(glint>.63)star(-11,-12,8*(glint-.63)/.37,WHITE);
+ g.restore()
+}
+// Recoiling launch cylinder and the pair of swept stabilizers on the side rail.
+function salvagePort(x,y,t,co,pulse=0){
+ const f=sat(pulse),ink='#0c0925',cold='#8e84b3',lamp=f>.62?WHITE:co;
+ g.save();g.translate(x,y);
+ const hull=lin(-17,-30,21,32,'#f6fbff','#6c628d','#413562','#9083b7','#24183f');
+ const sleeve=lin(0,-23,0,23,'#494064','#f9f6ff','#9f97bf','#493870','#231a3b','#62567d');
+ box(-35,-58,30,116,7,lin(-35,0,-5,0,'#464061','#bbaee7','#453356',ink),ink,3);
+ for(let s of [-1,1]){
+  g.save();g.scale(1,s);
+  path([-28,20,20,21,-8,56,-28,63],hull,ink,3);
+  path([-25,23,10,26,-9,51,-25,57],ink);
+  path([-22,29,3,30,-12,48,-22,52],co);
+  ln(-20,35,-11,35,ink,2);ln(-20,40,-15,40,ink,2);
+  ln(-16,56,-9,53,WHITE,2.4);
+  path([-25,13,-8,32,18,32,32,21,31,13],sleeve,ink,2.5);
+  ln(-6,27,16,27,ink,6);ln(-6,27,16,27,lamp,3.7);
+  stud(-28,48,3.7);g.restore()
+ }
+ const kick=f*8;
+ g.translate(-kick,0);
+ box(-14,-20,52,40,8,sleeve,ink,3);
+ for(let k=0;k<3;k++)box(6+k*6,-20,4,40,2,'#15112c',cold,1);
+ box(21,-22,15,44,4,sleeve,ink,2.5);
+ for(let k=0;k<5;k++)path([22,-18+k*8,30,-22+k*8,30,-18+k*8,22,-14+k*8],GOLD,ink,.9);
+ oval(36,0,9,24,ink);
+ oval(36,0,7.5,22,lin(34,-22,39,22,'#fcf4ff',co,'#6c6590'));
+ oval(37,0,5.4,19,ink);oval(38,0,2.6,15,lamp);
+ g.translate(kick,0);
+ path([-31,-16,-23,-25,-2,-25,10,-14,10,14,-2,25,-23,25,-31,16],hull,ink,2.7);
+ path([-27,-12,-20,-19,-5,-19,6,-10,6,10,-5,19,-20,19,-27,12],ink,cold,1.4);
+ ln(-21,-22,-6,-22,WHITE,2);
+ for(let j=0;j<2;j++){
+  const lit=.5+.46*Math.cos(t*7-j*1.8);
+  arrow(-17+j*10,0,10,tint(co,.56+.43*lit));if(f>.4)arrow(-17+j*10,0,10,tint(WHITE,f))
+ }
+ stud(-12,15,2.6);stud(-12,-15,2.6);
+ halo(37-kick,0,20+24*f,co,.43+.55*f);
+ if(f>.01){
+  g.save();g.globalAlpha*=f;
+  oval(38-kick,0,6,20,WHITE);star(39-kick,0,12*f,WHITE);g.restore()
+ }
+ g.restore()
+}
+// The illuminated ring follows the contact circle. Its bezel stays fixed as
+// the swept blades and axle spin beneath the protective glass.
+function salvageFan(x,y,angle,co,pulse=0){
+ g.save();g.translate(x,y);
+ const f=sat(pulse),ink='#100b27',light=f>.56?WHITE:co;
+ halo(0,0,64+19*f,co,.29+.59*f);
+ arc(1.5,4,47,'#09051cd6');
+ arc(0,0,45.2,lin(-8,-44,14,44,'#fcf8ff','#9c90ba','#524575','#29204f','#9289b0'),light,2.2);
+ arc(0,0,38,ink,'#302742',3);arc(0,0,35.4,'#08091c',co,1.9);
+ for(let j=0;j<4;j++){
+  const a=j*TAU/4;
+  arc(0,0,41.5,null,ink,5,a+.21,a+1.36);arc(0,0,41.5,null,light,3.1,a+.23,a+1.34);
+  stud(41*Math.cos(a),41*Math.sin(a),3.4)
+ }
+ g.save();g.rotate(angle);
+ for(let k=0;k<8;k++){
+  g.rotate(TAU/8);
+  g.beginPath();g.moveTo(6,-1);g.quadraticCurveTo(17,-14,28,-17);
+  g.quadraticCurveTo(33,-11,33,-1);g.quadraticCurveTo(25,-5,6,5);
+  fill(lin(11,-11,18,6,'#f2f5ff','#a499cc','#46416d','#211634'));stroke('#0d0a21',1.5);
+  g.beginPath();g.moveTo(14,-3);g.quadraticCurveTo(24,-11,30,-9);stroke(tint(co,.89),2.4)
+ }
+ arc(0,0,12.7,ink,'#d7cbfa',1.3);nut(0,0,10,6,'#463f6d',light,1.6);
+ arc(0,0,5,light);arc(-1,-1,2.4,WHITE);g.restore();
+ arc(0,0,34,lin(-10,-31,12,30,'#edefff36','#ffffff00',tint(co,.13+.52*f)));
+ arc(0,0,30,null,'#ffffff87',1.6,3.65,4.61);
+ if(f>.01)arc(0,0,46+14*(1-f),null,tint(co,f*.9),3*f);
+ g.restore()
+}
+
+// Supply retrieval arena: a continuous 20-second dive, viewed from overhead.
+function salvageBackdrop(gm,t){
+ const {l,r,t:y,b}=SAL,W=r-l,H=b-y,co=gm.hot?'#f395ff':'#8deaff',steel=gm.hot?'#a647a3':'#525ab9';
+ box(54,226,1812,588,21,lin(0,226,0,815,'#978dbf','#423356','#201834','#473875','#8861bd'),'#120a2f',4);
+ box(61,231,1798,576,18,lin(30,270,50,790,'#473273','#221744','#1c153a'),'#c1aeeb',1.5);
+ g.save();g.beginPath();g.rect(l,y,W,H);g.clip();
+ // Reuse the actual stage sky through violet tinted glass.
+ drawSky(g,gm.stage,t+31,RUN);
+ rect(l,y,W,H,gm.hot?lin(l,y,l,b,'#240d45db','#390e4cb0','#1e0739c9'):lin(l,y,l,b,'#150e4bc5','#251559b8','#0c1839df'));
+ for(let x=l+58;x<r;x+=117)ln(x,y,x,b,'#b7adff1e',1.25);
+ for(let v=y+56;v<b;v+=112)ln(l,v,r,v,'#d2d9ff21',1.4);
+ for(let n=0;n<54;n++){
+  const x=137+((n*762.765+201*t)%1688),v=276+((n*104.54+628-t*30)%493);
+  ln(x-13,v+2,x+11,v,'#ffffff22',1.7)
+ }
+ for(let v=y+57;v<b;v+=112)for(let x=l+58;x<r;x+=117){
+  let air=salvageAir(gm,x,v,t);
+  g.save();g.translate(x,v);g.rotate(Math.atan2(air.y,air.x));
+  const a=.12+Math.hypot(air.x,air.y)*.00067;
+  arrow(0,0,9,tint(co,a));ln(-13,0,-5,0,tint(co,a),3);
+  g.restore()
+ }
+ for(const a of gm.fans){
+  const color=a.spin===1?CYAN:PINK;
+  halo(a.x,a.y,217,color,.14);
+  for(let i=0;i<5;i++){
+   const f=(t*.72+i/5)%1,rot=t*a.spin*1.42+i*1.93,d=56+114*f;
+   arc(a.x,a.y,d,null,tint(color,.62*(1-f)**2),1+2*(1-f),rot,rot+3.04)
+  }
+  for(let i=0;i<5;i++){
+   let w=a.spin*t*2.35+TAU*i/5;
+   g.save();g.translate(a.x+Math.cos(w)*82,a.y+Math.sin(w)*82);g.rotate(w+a.spin*TAU/4);
+   arrow(0,0,7,tint(color,.7));g.restore()
+  }
+ }
+ for(let s of [-1,1]){
+  const ex=s<0?l:r;
+  rect(ex,y,-s*134,H,lin(ex,0,ex-s*134,0,'#1309339f','#160e3500'));
+ }
+ g.restore();
+ for(let s of [-1,1]){
+  let v=s<0?y:b;
+  ln(l-14,v,r+14,v,'#13092a',13);ln(l-14,v,r+14,v,steel,9);ln(l-14,v-s*2,r+14,v-s*2,co,2.8);
+  for(let j=0;j<14;j++){
+   let x=l+58+j*117;
+   box(x-25,v-6,50,12,3,'#332247','#846ab1',2);ln(x-15,v,x+15,v,co,2.7);
+   stud(x-19,v,2.9);stud(x+19,v,2.9)
+  }
+ }
+ for(let side of [1,-1]){
+  g.save();if(side<0){g.translate(1920,0);g.scale(-1,1)}
+  rect(64,240,75,560,lin(64,240,139,240,'#312954','#130a25','#675293','#211833'));
+  ln(75,242,75,796,'#aa99c3',3);ln(113,245,113,794,'#151129',10);ln(113,245,113,794,'#976acf',2);
+  for(let j=0;j<28;j++){
+   ln(79,251+j*19.9,88+(j%4===0?12:0),251+j*19.9,'#bba8eb8c',2);
+   if(j%4===2)stud(122,250+j*19.9,3.6)
+  }
+  for(let j=0;j<12;j++)ln(138,249+j*46,138,271+j*46,tint(co,.48+.34*Math.sin(t*3+j)),3);
+  let shots=gm.roster.filter(a=>a.side===side),old=shots.filter(a=>a.at<=t).at(-1),next=shots.find(a=>a.at>t);
+  let pulse=old?1-sat((t-old.at)/.4):0;
+  let y=airlock(gm,side,t);
+  salvagePort(74,y,t,pulse>.37?shade(old.id):next?shade(next.id):'#8b81b2',pulse);
+  g.restore();
+  if(next&&pulse<.28){
+   const x=side>0?77:1843,c=shade(next.id);
+   box(x-32,y-103,64,35,8,'#0b0625f3',c,1.6);txt('#'+next.rank,x,y-85,22,c,'center','m')
+  }
+ }
+}
+function salvageTicker(gm,t,amount){
+ for(let team=0;team<4;team++){
+  const x=54+team*458,y=830,c=COL[team];
+  box(x,y,438,130,15,lin(x,y,x+384,y+90,'#2e1b48','#1c1236','#180e30'),'#8065a9',1.9);
+  box(x+2,y+2,434,54,13,lin(x,y,x+368,y+34,tint(c,.28),tint(c,.045)));
+  marble(team*5,x+35,y+29,16);
+  txt(TEAM[team],x+65,y+29,33,c,'left','i');
+  txt('CRATES  '+pad2(amount[team]/5)+'/15',x+323,y+30,19,LILAC,'right','m',140);
+  txt('+'+amount[team],x+409,y+28,37,GOLD,'right','i');
+  gm.teams[team].forEach((a,k)=>{
+   const cx=x+59+80*k,now=t-a.at,n=a.points.filter(at=>at<=t).length,lit=now>=0,soon=!lit&&now>-.54;
+   const ping=t-(a.points[n-1]??-10),ready=now<.56&&lit;
+   box(cx-36,y+58,72,62,8,soon||ready?c:ping<.45?GOLD:lit?tint(c,.125):'#110925',soon?WHITE:lit?tint(c,.7):'#544269',1.4);
+   txt('#'+a.rank,cx,y+79,23,ready||soon||ping<.45?DARK:lit?WHITE:'#b1a5ce','center','m');
+   for(let p=-1;p<2;p++){
+    let x=cx+19*p;
+    box(x-7,y+98,14,11,2,p+1<n?(ping<.45?DARK:GOLD):'#0c0926',p+1<n?'#ffc959':'#71618d',1);
+   }
+  })
+ }
+}
+function drawSalvage(gm,t){
+ rect(0,0,1920,1080,'#0f082b8c');
+ const amount=gm.bonus(t),live=gm.roster.filter(a=>t>=a.at);
+ box(54,133,1812,78,16,lin(54,140,1850,192,'#341952fa','#160d36fa','#2e185afa'),'#8269c9',2);
+ salvageCrate(110,187,t,-.13);
+ txt('SKY SALVAGE',167,172,43,WHITE,'left','i');
+ ln(412,151,412,192,'#9d80cd8f',2);
+ txt(gm.name.toUpperCase(),443,172,30,LILAC,'left','i',204);
+ ln(681,151,681,192,'#9d80cd8f',2);
+ txt('FINISH ORDER',714,171,26,WHITE,'left','i');
+ arrow(889,171,10,CYAN);txt('LAUNCH',917,171,26,CYAN,'left','i');
+ txt(pad2(live.length)+'/20',1103,172,26,WHITE,'center','m');
+ ln(1191,151,1191,192,'#9d80cd8f',2);
+ txt('+5 PER CRATE',1227,171,29,GOLD,'left','i');
+ txt('3 PER MARBLE',1437,171,27,WHITE,'left','i');
+ txt((Math.ceil((20-t)*10)/10).toFixed(1).padStart(4,'0'),1837,173,49,t>17?GOLD:WHITE,'right','m');
+ salvageBackdrop(gm,t);
+ for(const a of gm.fans){
+  const u=t-(a.hits.filter(h=>h.at<=t).at(-1)?.at??-9);
+  salvageFan(a.x,a.y,t*a.spin*5.8,a.spin===1?CYAN:PINK,1-sat(u/.42))
+ }
+ let swarm=live.map(a=>({...salvageAt(a,t),a,n:a.points.filter(at=>at<=t).length}));
+ g.save();g.beginPath();g.rect(110,SAL.t,1700,SAL.b-SAL.t);g.clip();
+ for(let p of swarm){
+  let v=p;
+  for(let j=1;j<=8;j++){
+   const q=salvageAt(p.a,Math.max(t-j*.025,p.a.at)),w=1-j/9;
+   ln(q.x,q.y,v.x,v.y,tint(shade(p.a.id),w*.61),w*28);v=q
+  }
+ }
+ for(let a of gm.cargo){
+  if(t<a.at||t>=a.caught||t>a.end/HZ)continue;
+  const q=salvageAt(a,t);let dist=118*118,closest=null;
+  if(q.y>SAL.t+9)for(let p of swarm)if(p.n<3&&p.x>156&&p.x<1764){
+   let z=(q.x-p.x)**2+(q.y-p.y)**2;
+   if(z<dist){dist=z;closest=p}
+  }
+  if(closest){
+   let c=shade(closest.a.id),d=1-Math.sqrt(dist)/118;
+   ln(q.x,q.y,closest.x,closest.y,tint(c,.29+d*.38),6+d*8);
+   g.setLineDash([8,6]);g.lineDashOffset=-t*76;ln(q.x,q.y,closest.x,closest.y,WHITE,2+d);g.setLineDash([])
+  }
+  salvageCrate(q.x,q.y,t+a.ref,sat(q.vx*.002,-.25,.25))
+ }
+ g.restore();
+ for(const p of swarm){
+  const {x,y,n,a}=p,c=shade(a.id),launch=t-a.at;
+  if(n)arc(x,y,24,null,'#090521b3',6);
+  for(let j=0;j<n;j++){
+   const k=TAU*j/3-Math.PI/2+t*.6;
+   arc(x,y,24,null,GOLD,3.7,k,k+1.76)
+  }
+  if(n===3)halo(x,y,32,GOLD,.55);
+  marble(a.id,x,y,SAL.ball);
+  if(launch<.86){
+   g.save();g.globalAlpha=1-ease((launch-.58)/.28);
+   const yy=y+(y<301?44:-44);
+   box(x-31,yy-16,62,32,8,'#100725f5',c,1.8);txt('#'+a.rank,x,yy,22,c,'center','m');
+   g.restore()
+  }
+ }
+ for(const e of gm.events){
+  const f=(t-e.at)/.83;if(f<0)break;if(f>1)continue;
+  const c=shade(e.id),l=1-ease((f-.5)*2);
+  g.save();g.globalAlpha=l;
+  arc(e.x,e.y,18+f*55,null,tint(c,1-f),4*(1-f)+.5);
+  for(let j=0;j<12;j++){
+   const a=2.4*j,r=15+(28+6*(j%5))*(1-(1-f)**3);
+   star(e.x+r*Math.cos(a),e.y+r*Math.sin(a),6.2*(1-f),j%2?GOLD:WHITE)
+  }
+  const x=e.x,y=sat(e.y-29-f*50,261,778);
+  box(x-31,y-20,62,40,10,'#10082aed',e.full?GOLD:c,2);
+  txt('+5',x,y,32,c,'center','i');g.restore()
+ }
+ salvageTicker(gm,t,amount)
+}
+
 const canvas=document.getElementById('scene'),g=canvas.getContext('2d',{alpha:false});
 const TEAM=['RED','BLUE','YELLOW','GREEN'],COL=['#ff4865','#46a4ff','#ffda44','#3af59c'];
 const WHITE='#fefaff', GOLD='#ffca57', LILAC='#c6aeff',CYAN='#65efff',PINK='#ff73d5', ORANGE='#ff874e', DARK='#100923';
@@ -2046,6 +2766,14 @@ function ticker(s,t,v,live,cam){
  txt(q?'1ST':'LEAD',77,929,22,GOLD,'left','m');
  marble(front.id,176,927,17);
  txt(TEAM[nu]+' '+pad2(1+front.id%5),208,929,27,c,'left','i');
+ if(q){
+  const mode=MODES[s.mode-1];
+  box(left,905,len,46,10,'#271344eb','#746094',1.2);
+  txt('UP NEXT',393,928,22,LILAC,'left','m');arrow(519,928,10,GOLD);
+  txt(mode.title.toUpperCase(),549,928,29,GOLD,'left','i',217);
+  ln(798,915,798,942,'#b190de7c',2);
+  txt(mode.rule,832,928,26,WHITE,'left','b',685);
+ }else{
  rect(left,925,len,4,'#60458d');
  rect(left,925,len*live.progress,4,'#b183ff');
  for(let i=0;i<=6;i++)ln(left+len*i/6,917,left+len*i/6,937,'#c4ace7a3',2);
@@ -2054,6 +2782,7 @@ function ticker(s,t,v,live,cam){
  for(let a of v)if(!a.landed){
   let x=left+sat(a.x/RUN)*len;
   arc(x,908+group(a.id)*12.5,5.5,shade(a.id),'#1a0c33',1.5)
+ }
  }
  txt(Math.floor(live.progress*100)+'%',1610,928,29,WHITE,'left','m');
  txt(clock(t),1840,928,28,LILAC,'right','m');
@@ -2183,9 +2912,9 @@ function opening(sec,progress=null){
   txt(text,78,y,35,WHITE,'left','b',838)
  };
  rule(1,639,'Score 20 to 1 by finish order. Highest total wins.');
- rule(2,697,'Earlier finishes earn up to 3 course corrections.');
- rule(3,755,'Land on the carrier. The center earns 15 pts.');
- rule(4,813,'Final drop doubles points. Race target adds 10.');
+ rule(2,697,'Fly through rings, grab crates, land on target.');
+ rule(3,755,'Finish early for extra steering or an early launch.');
+ rule(4,813,'Final drop scores double. Race bullseye adds 10.');
  const left=1-sec/INTRO;
  txt(load?'CALCULATING FLIGHT':('DROP IN  '+Math.ceil(Math.max(0,INTRO-sec))+'s'),1,907,24,GOLD,'left','m');
  const x0=load?322:202;
@@ -2204,7 +2933,7 @@ function hud(s,t,landing,live){
  path([506,0,519,0,478,115,465,115],ACC[i]);
  path([486,0,499,0,458,115,445,115],GOLD);
  txt('DROP  '+pad2(i+1)+' / 06',52,31,22,GOLD,'left','m');
- txt(i===5?'2× POINTS':(landing?'LANDING':'FREEFALL'),424,31,19,'#ccb9f3','right','m');
+ txt(landing?'GAME 0'+s.mode+(i===5?'  •  2×':''):(i===5?'2× POINTS':'FREEFALL'),424,31,19,'#ccb9f3','right','m');
  txt(NAMES[i].toUpperCase(),49,75,51,WHITE,'left','i',373);
  const rank=live.rank;
  for(let j=0;j<4;j++){
@@ -2260,15 +2989,15 @@ function celebration(s,t){
   logo(94,94,1.07);txt('DROPSHIFT    /    FINAL STANDINGS',395,95,25,LILAC,'left','m');
   titleWord(TEAM[w],92,297,156,(w===2?677:w===3?588:w===1?493:389),['#fffbef',c,c]);
   txt('WINS',w===2?801:w===3?708:w===1?613:510,248,115,WHITE,'left','i');
-  let cols=[128,223,562,728,878,1043];
-  ['POS','SQUAD','FLIGHT','DECK','1ST','TOTAL'].forEach((label,j)=>txt(label,cols[j],392,22,LILAC,j<2?'left':'right','m'));
+  let cols=[128,219,523,651,787,918,1074];
+  ['POS','SQUAD','FLIGHT','RINGS','CARGO','DECK','TOTAL'].forEach((label,j)=>txt(label,cols[j],392,22,LILAC,j<2?'left':'right','m'));
   for(let j=0;j<4;j++){
    let team=s.sorted[j],co=COL[team],y=471+101*j;
    skewbox(85,y-45,1034,88,lin(83,y,1106,y,tint(co,j?.17:.47),'#17102fef','#160c32e6'),j?'#7a5ea6':co,24);
    txt('0'+(j+1),cols[0],y,37,co,'left','i');
    marble(team*5,cols[1]+14,y,19);
    txt(TEAM[team],cols[1]+53,y,41,WHITE,'left','i');
-   [s.flight[team],s.landings[team],s.wins[team],s.total[team]].forEach((v,k)=>txt(v,cols[k+2],y,k===3?49:33,k===3?co:WHITE,'right',k===3?'i':'m'))
+   [s.flight[team],s.breakdown[1][team],s.breakdown[2][team],s.breakdown[0][team],s.total[team]].forEach((v,k)=>txt(v,cols[k+2],y,k===4?49:33,k===4?co:WHITE,'right',k===4?'i':'m'))
   }
   txt('Ties go to the team with the earliest finish on the last drop.',96,882,26,'#dbcbff');
   txt('REPLAY   /   SAME FLIGHT       NEW RACE   /   FRESH SEED',95,939,22,GOLD,'left','m');
@@ -2282,33 +3011,41 @@ const zero=()=>[0,0,0,0];
 const api={
  get busy(){return !ready},get now(){return playhead},get total(){return totalTime},get chapters(){return plan},get speed(){return rate},get overview(){return whole},get playing(){return running},
  setSpeed(value){rate=value;prev=performance.now()},
- play(on){if(ready){running=!!on&&playhead<totalTime;prev=performance.now()}},
+ play(on){if(ready){running=!!on&&playhead<totalTime;dirty=true;prev=performance.now()}},
  seek(t){if(!ready)return;playhead=sat(t,0,totalTime);if(playhead===totalTime)running=false;dirty=true;prev=performance.now()},
  replay(){if(ready){this.seek(0);this.play(true)}},
  camera(){whole=!whole;dirty=true},
  newRace(){if(ready)generate()}
 };
+// Number the completed races from 1, and the game modes from 1.
+const MODES=[
+ {title:'Precision Drop',play:makeDrop,draw:drawLanding,rule:'Earlier finishers earn more steering pulls.'},
+ {title:'Ring Rush',play:makeRings,draw:drawRings,rule:'Earlier finishers earn more wing adjustments.'},
+ {title:'Sky Salvage',play:makeSalvage,draw:drawSalvage,rule:'Launch in finish order. Collect up to 3 crates.'}
+];
+function nextGame(n){return n%3+1}
 function buildTimeline(){
- const flight=zero(),landings=zero(),wins=zero();
+ const flight=zero(),landings=zero(),wins=zero(),breakdown=MODES.map(zero);
  plan=[{name:'Flight briefing',time:0,kind:'intro'}];
  let time=INTRO;
  for(let s of series){
   s.map=buildMap(s.i,s.seed);s.places=s.points.map((p,id)=>s.order.indexOf(id)+1);
   s.cam=cameraTrack(s);
   s.start=time;s.before=flight.map((p,i)=>p+landings[i]);
-  s.game=makeDrop(s);
+  s.mode=nextGame(s.i+1);
+  s.game=MODES[s.mode-1].play(s);
   s.origin=s.points.reduce((arr,v,id)=>{arr[group(id)]+=v;return arr},zero());
   const extra=s.game.bonus(20);
   wins[group(s.order[0])]++;
-  for(let j=0;j<4;j++){flight[j]+=s.origin[j];landings[j]+=extra[j]*s.game.factor}
+  for(let j=0;j<4;j++){flight[j]+=s.origin[j];landings[j]+=extra[j]*s.game.factor;breakdown[s.mode-1][j]+=extra[j]*s.game.factor}
   plan.push({time,name:'Drop '+pad2(s.i+1)+' · '+NAMES[s.i],kind:'race',i:s.i});
   time+=s.tick/HZ+.84;
-  s.landingAt=time;
-  plan.push({time,name:'Drop '+pad2(s.i+1)+' · Precision Drop · '+s.game.name,kind:'landing',i:s.i});time+=20
+  s.bonusAt=time;
+  plan.push({time,name:'Drop '+pad2(s.i+1)+' · '+MODES[s.mode-1].title+' · '+s.game.name,kind:'bonus',i:s.i,mode:s.mode});time+=20
  }
  let total=flight.map((p,j)=>p+landings[j]),final=series[5].order.map(group);
  const sorted=[0,1,2,3].sort((a,b)=>total[b]-total[a]||final.indexOf(a)-final.indexOf(b));
- table={wins,flight,landings,total,sorted,start:time};plan.push({name:'Final standings',time,kind:'result'});
+ table={wins,flight,landings,breakdown,total,sorted,start:time};plan.push({name:'Final standings',time,kind:'result'});
  totalTime=time+CROWN
 }
 function getScores(s,t,landing){
@@ -2331,12 +3068,13 @@ function render(){
   let a=plan[n],s=series[a.i],dt=playhead-a.time,rem=(plan[n+1]?.time??1e8)-playhead;
   if(a.kind==='intro')opening(dt);
   if(a.kind==='race')raceDraw(s,dt,blend);
-  if(a.kind==='landing'){
+  if(a.kind==='bonus'){
    drawSky(g,s.i,dt+s.tick/HZ,RUN);rect(0,0,1920,1080,'#10072373');
-   drawLanding(s.game,dt);hud(s,dt,true,getScores(s,dt,true))
+   MODES[a.mode-1].draw(s.game,dt);hud(s,dt,true,getScores(s,dt,true))
   }
   if(a.kind==='result')celebration(table,Math.min(CROWN,dt));
   let fade=Math.max(n>0&&a.kind!=='result'?.85*(1-ease(dt/.42)):0,1-ease(rem/.4));
+  if(!running)fade*=.14;
   if(fade>.002)rect(0,0,1920,1080,tint('#0a041e',fade))
  }
  g.restore()
