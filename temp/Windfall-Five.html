@@ -444,7 +444,7 @@ function startState(seed){
   let s=slots[id],x=6-Math.floor(s/10)*1.7,y=(s%10-4.5)*1.5;
   balls.push({id,team:id%4,num:1+(id>>2),x,y,vx:22+rand()*6,vy:rand()*8-4,r:.5,m:1,spin:rand()*8,angle:0,rank:0,prev:0,
    form:0,life:0,cool:0,extend:0,energy:0,boost:0,hit:0,impact:0,done:false,linkPower:1,role:'',join:0,detach:0,
-   px:x,py:y,box:-1,sector:-1,flags:0,passed:0,fog:0,stuck:0,slip:0,glide:0,field:0,fx:0,fy:0,factor:1,drift:0})
+   px:x,py:y,box:-1,sector:-1,flags:0,passed:0,fog:0,stuck:0,slip:0,glide:0,field:0,fx:0,fy:0,factor:1,drift:0,relief:0,driftStart:0,highWater:x})
  }
  let tracks=maps.map(M=>M.pieces.map(m=>({a:rand()*TAU,omega:m.side*(1.05+rand()*.8),charge:.12,drop:0,clear:0,lit:0,
   hit:0,shift:0,speed:0,bend:0,hp:5+m.i,trip:0,pulse:0,stage:0,used:0,vent:0,last:0,surge:0,mark:0})));
@@ -785,7 +785,7 @@ function settle(S,M){
  if(S.k===7){S.halt=true;return}
  let ang=M.A-maps[S.k+1].A;
  for(let b of S.balls){
-  rotateLocal(b,ang,M.L);b.rank=0;b.done=false;b.box=-1;b.flags=0;b.fog=0;b.stuck=0;b.px=b.x;b.py=b.y;b.field=false
+  rotateLocal(b,ang,M.L);b.rank=0;b.done=false;b.box=-1;b.flags=0;b.fog=0;b.relief=0;b.driftStart=S.tick;b.highWater=b.x;b.stuck=0;b.px=b.x;b.py=b.y;b.field=false
  }
  S.k++;S.begin=S.tick;S.mini=-1;S.finish=0;S.order=[];S.leg=[0,0,0,0];S.notice=null
 }
@@ -803,7 +803,20 @@ function step(S){
   if(b.vx<5)b.stuck+=dt;else b.stuck=Math.max(0,b.stuck-dt*1.2);
   if(b.stuck>.21){b.fog=.39;
    if(Math.abs(b.x-m.rot)<7||Math.abs(b.x-m.grid)<4||Math.abs(b.x-m.spec)<17)q.vent=.36}
-  if(b.fog>0){
+  // A pressure release latches a single bank for half a second at a splitter.
+  // Simply steering toward mid-channel can cause two forces to alternate at its nose.
+  if(b.x>b.highWater+2){b.highWater=b.x;b.driftStart=S.tick}
+  if(S.tick-b.driftStart>110&&b.relief<=0){
+   b.driftStart=S.tick;b.highWater=b.x;
+   let middle=Math.abs(b.y-p.a)<Math.abs(b.y-p.b)?p.a:p.b;
+   b.drift=middle>p.y+.25?-1:middle<p.y-.25?1:(b.y>=middle?1:-1);
+   b.relief=.48;q.vent=.8;
+  }
+  if(b.relief>0){
+   b.relief-=dt;
+   b.vy+=dt*(b.drift*19-b.vy)*13;
+   b.vx+=dt*((b.relief>.33?4:20)-b.vx)*6;
+  }else if(b.fog>0){
    b.fog-=dt;
    let dir=b.y>p.y?-1:1;
    if(Math.abs(b.x-m.rot)<6)dir=b.y>m.ry?1:-1;
@@ -1840,7 +1853,7 @@ function fleet(S,M,cam,t){
     edge(b.fx+Math.cos(a)*R,b.fy+Math.sin(a)*R,b.fx+Math.cos(a)*R*1.42,b.fy+Math.sin(a)*R*1.42,j%2?white:c,.075)
    }g.globalAlpha=1
   }
-  if(b.boost>0||b.fog>0||b.slip>0){
+  if(b.relief>0){let a=b.drift*PI*.5;glow(x,y,2.7,gold,.32);for(let n=0;n<3;n++)arrow(x,y-b.drift*(1.12+n*.63),a,.72,gold,.15);plate("VENT",x-2.4,y,gold,.52)}else if(b.boost>0||b.fog>0||b.slip>0){
    let a=Math.atan2(b.vy,b.vx),C=b.fog>0?gold:b.slip>0?cyan:c;
    arrow(x-Math.cos(a)*1.33,y-Math.sin(a)*1.33,a,.69,C,.16)
   }
