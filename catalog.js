@@ -62,6 +62,35 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-05",
+      "cat": "temp",
+      "title": "Windfall Five",
+      "desc": "블록 다섯 칸이 맞물려 줄이 사라지고, 터빈을 돌리면 옆길의 바람이 바뀝니다. 네 팀 구슬 20개가 해상 풍력단지 8곳을 질주하는 관전형 레이스입니다.",
+      "tags": [
+        "윈드폴 파이브",
+        "윈드폴",
+        "풍력발전",
+        "풍력 발전",
+        "풍차",
+        "펜토미노",
+        "다섯 칸 블록",
+        "테트리스",
+        "태트리스",
+        "마블레이스",
+        "구슬",
+        "변신",
+        "합체",
+        "관전",
+        "미니게임",
+        "marble race",
+        "pentomino",
+        "wind power"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/Windfall-Five.html"
+    },
+    {
       "id": "temp-04",
       "cat": "temp",
       "title": "UNDERPARK",
