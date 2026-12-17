@@ -62,6 +62,29 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-03",
+      "cat": "temp",
+      "title": "Squareland Scramble",
+      "desc": "네모네모 나라의 천방지축 레이스! 네 팀의 구슬 20개가 변신하고 합체하며 아홉 구역을 달립니다. 결승선에서 벌이는 미니게임이 다음 구역의 출발을 바꿉니다.",
+      "tags": [
+        "네모네모 나라의 천방지축 레이스",
+        "네모 왕국",
+        "스퀘어랜드 스크램블",
+        "마블레이스",
+        "구슬",
+        "변신",
+        "합체",
+        "관전",
+        "타일 쟁탈전",
+        "상자 밀어내기",
+        "종 울리기",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/Squareland-Scramble.html"
+    },
+    {
       "id": "temp-02",
       "cat": "temp",
       "title": "DropShift",
