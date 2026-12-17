@@ -352,22 +352,6 @@ window.JJ_CATALOG = {
       "href": "mini_marathon_seven_2.html"
     },
     {
-      "id": "games-15",
-      "cat": "games",
-      "title": "10초 집수리",
-      "desc": "원본 파일을 찾을 수 없어 잠시 쉬고 있어요.",
-      "tags": [
-        "수리",
-        "ACTION",
-        "타이밍",
-        "집수리"
-      ],
-      "group": "액션",
-      "added": "2026-08-11",
-      "href": "10-second-house-repair.html",
-      "disabled": true
-    },
-    {
       "id": "games-16",
       "cat": "games",
       "title": "MINI MARATHON 한국어판",
