@@ -1,304 +1,39 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>학습 — JJMarblocity</title>
-  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg:        #0a0a0f;
-      --surface:   #12121c;
-      --border:    #2a2a3e;
-      --neon-cyan: #00f5ff;
-      --neon-pink: #ff2d78;
-      --neon-yel:  #ffe600;
-      --neon-grn:  #00ff99;
-      --text:      #e8e8f0;
-      --dim:       #6b6b8a;
-    }
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background: var(--bg); color: var(--text);
-      font-family: 'Noto Sans KR', sans-serif;
-      min-height: 100vh; overflow-x: hidden;
-      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='4' fill='%2300f5ff' opacity='0.8'/%3E%3C/svg%3E") 12 12, crosshair;
-    }
-    body::before {
-      content: ''; position: fixed; inset: 0;
-      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px);
-      pointer-events: none; z-index: 9999;
-    }
-    body::after {
-      content: ''; position: fixed; inset: 0;
-      background-image: linear-gradient(rgba(0,245,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,245,255,0.04) 1px, transparent 1px);
-      background-size: 48px 48px; pointer-events: none; z-index: 0;
-    }
-    .topbar {
-      position: relative; z-index: 10;
-      display: flex; align-items: center; gap: 16px;
-      padding: 24px 28px 0;
-    }
-    .back-btn {
-      font-family: 'Press Start 2P', monospace; font-size: 8px;
-      color: var(--dim); text-decoration: none;
-      border: 1px solid var(--border); padding: 8px 12px; border-radius: 2px;
-      transition: color 0.2s, border-color 0.2s;
-    }
-    .back-btn:hover { color: var(--neon-yel); border-color: var(--neon-yel); }
-    .topbar-title {
-      font-family: 'Press Start 2P', monospace; font-size: 10px;
-      color: var(--neon-yel); text-shadow: 0 0 10px var(--neon-yel);
-    }
-    header {
-      position: relative; z-index: 10;
-      text-align: center; padding: 40px 24px 48px;
-    }
-    h1 {
-      font-family: 'Press Start 2P', monospace;
-      font-size: clamp(16px, 3.5vw, 30px);
-      line-height: 1.5; letter-spacing: 2px; color: #fff;
-      text-shadow: 0 0 10px var(--neon-yel), 0 0 30px var(--neon-yel), 0 0 60px rgba(255,230,0,0.4);
-      animation: flicker 5s infinite;
-    }
-    @keyframes flicker {
-      0%,19%,21%,23%,25%,54%,56%,100% { opacity: 1; }
-      20%,24%,55% { opacity: 0.6; }
-    }
-    .subtitle {
-      font-family: 'DotGothic16', monospace; font-size: 15px;
-      color: var(--neon-cyan); letter-spacing: 4px; margin-top: 10px;
-      text-shadow: 0 0 12px var(--neon-cyan);
-    }
-    .notice {
-      position: relative; z-index: 10;
-      max-width: 960px; margin: 0 auto 32px; padding: 0 24px;
-      font-family: 'DotGothic16', monospace; font-size: 13px;
-      color: var(--dim); text-align: center; line-height: 1.8;
-    }
-    .divider {
-      position: relative; z-index: 10;
-      display: flex; align-items: center; gap: 16px;
-      max-width: 960px; margin: 0 auto 40px; padding: 0 24px;
-    }
-    .divider::before, .divider::after {
-      content: ''; flex: 1; height: 1px;
-      background: linear-gradient(90deg, transparent, var(--neon-yel), transparent);
-    }
-    .divider span {
-      font-family: 'Press Start 2P', monospace; font-size: 9px;
-      color: var(--neon-yel); white-space: nowrap; text-shadow: 0 0 8px var(--neon-yel);
-    }
-    .game-grid {
-      position: relative; z-index: 10;
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 24px; max-width: 960px; margin: 0 auto; padding: 0 24px 80px;
-    }
-    .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 4px; overflow: hidden; position: relative;
-      transition: transform 0.2s, box-shadow 0.2s;
-      text-decoration: none; display: block; color: inherit;
-      opacity: 0; transform: translateY(24px); animation: cardIn 0.5s forwards;
-    }
-    @keyframes cardIn { to { opacity: 1; transform: translateY(0); } }
-    .card:nth-child(1) { animation-delay: 0.1s; }
-    .card[data-color="cyan"] { --c: var(--neon-cyan); }
-    .card[data-color="pink"] { --c: var(--neon-pink); }
-    .card[data-color="yel"]  { --c: var(--neon-yel);  }
-    .card[data-color="grn"]  { --c: var(--neon-grn);  }
-    .card:hover {
-      transform: translateY(-6px) scale(1.02);
-      border-color: var(--c);
-      box-shadow: 0 0 20px rgba(0,0,0,0.6), 0 0 30px color-mix(in srgb, var(--c) 30%, transparent);
-    }
-    .card:hover .card-top { box-shadow: inset 0 0 40px color-mix(in srgb, var(--c) 20%, transparent); }
-    .card-top {
-      height: 140px; display: flex; align-items: center; justify-content: center;
-      font-size: 56px; background: #0d0d18; border-bottom: 1px solid var(--border);
-      position: relative; transition: box-shadow 0.3s;
-    }
-    .pixel-deco {
-      position: absolute; font-family: 'Press Start 2P', monospace;
-      font-size: 8px; color: var(--c); opacity: 0.5;
-    }
-    .pixel-deco.tl { top: 8px; left: 10px; }
-    .pixel-deco.tr { top: 8px; right: 10px; }
-    .card-date {
-      position: absolute; top: 22px; right: 10px;
-      font-family: 'Press Start 2P', monospace;
-      font-size: 6px; line-height: 1.7; text-align: right;
-      color: var(--dim); opacity: 0.9;
-    }
-    .card-date .updated { color: var(--c); }
-    .card-body { padding: 20px 22px 22px; }
-    .card-num {
-      font-family: 'Press Start 2P', monospace; font-size: 9px;
-      color: var(--c); letter-spacing: 2px; margin-bottom: 8px;
-      text-shadow: 0 0 6px var(--c);
-    }
-    .card-title { font-family: 'DotGothic16', monospace; font-size: 20px; color: #fff; margin-bottom: 8px; letter-spacing: 1px; }
-    .card-desc { font-size: 13px; color: var(--dim); line-height: 1.7; margin-bottom: 16px; }
-    .card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tag {
-      font-family: 'Press Start 2P', monospace; font-size: 7px;
-      padding: 4px 8px; border: 1px solid var(--c); color: var(--c);
-      border-radius: 2px; opacity: 0.8;
-    }
-    .card-play {
-      margin-top: 18px; font-family: 'Press Start 2P', monospace; font-size: 9px;
-      color: var(--bg); background: var(--c); padding: 10px 18px;
-      display: inline-block; border-radius: 2px; transition: box-shadow 0.2s;
-    }
-    .card:hover .card-play { box-shadow: 0 0 16px var(--c); }
-    .card.soon { opacity: 0.45; pointer-events: none; }
-    .card.soon .card-play { background: var(--border); color: var(--dim); }
-    footer {
-      position: relative; z-index: 10; text-align: center;
-      padding: 32px 24px 48px; border-top: 1px solid var(--border);
-      font-family: 'DotGothic16', monospace; font-size: 13px;
-      color: var(--dim); letter-spacing: 2px;
-    }
-    footer span { color: var(--neon-pink); }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101017">
+<meta name="description" content="JJMarblocity의 실험실에서 직접 만든 미니게임, 디지털어항, 학습 도구와 체스 작품을 만나보세요.">
+<title>JJMarblocity의 실험실</title>
+<link rel="icon" href="assets/lab.png" type="image/png">
+<link rel="preload" as="font" href="assets/fonts/sans.woff2" crossorigin>
+<link rel="preload" as="font" href="assets/fonts/galmuri.woff2" crossorigin>
+<link rel="stylesheet" href="lab.css">
+<script defer src="catalog.js"></script>
+<script defer src="lab.js"></script>
 </head>
 <body>
-  <div class="topbar">
-    <a class="back-btn" href="index.html">◀ HOME</a>
-    <span class="topbar-title">📖 학습</span>
-  </div>
-
-  <header>
-    <h1>학습</h1>
-    <div class="subtitle">// STUDY · LEARN · GROW //</div>
-  </header>
-
-  <div class="notice">
-    공부하며 즐기는 콘텐츠 모음입니다 📖
-  </div>
-
-  <div class="divider"><span>── SELECT YOUR CONTENT ──</span></div>
-
-  <main class="game-grid">
-
-    <!-- ⚠ RULE: 새로 추가되는 앱은 항상 이 <main> 태그 바로 아래, 맨 첫 번째 카드로 삽입할 것.
-         가장 최근에 추가된 앱이 최상단에 오도록 유지 (역순 정렬). COMING SOON 카드는 항상 맨 마지막에 고정.
-         새 카드 추가 시 card-top 우측 상단에 등록일 표기: '2026/07/12 등록' 형식. 이후 수정 시 그 아래에 '2026/07/14 최근 업데이트' 형식으로 추가. -->
-
-    <a class="card" data-color="pink" href="kanji-de-go-guide.html">
-      <div class="card-top">漢<span class="pixel-deco tl">GUIDE</span><span class="card-date">2026/12/17 등록<br><span class="updated">2026/12/17 최근 업데이트</span></span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 09</div>
-        <div class="card-title">漢字でGO! 공략집<br>Lv.1〜8 · 6,838문제</div>
-        <div class="card-desc">한자·읽기·뜻으로 찾아보고 한일 해설로 익히는 공략집. 레벨을 골라 4지선다나 히라가나 입력으로 연습해 보자.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">공략집</span><span class="tag">QUIZ</span><span class="tag">Lv.1–8</span></div>
-        <div class="card-play">▶ STUDY</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="cyan" href="OSPF-RouteLab.html">
-      <div class="card-top">🛜<span class="pixel-deco tl">CCNP</span><span class="card-date">2026/11/25 등록</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 08</div>
-        <div class="card-title">OSPF 경로 실습실<br>RouteLab</div>
-        <div class="card-desc">라우터 4대의 인터페이스 비용을 조정하고 최단 경로를 예측하는 CCNP 수준 실습. 동등 비용 다중 경로(ECMP)와 비대칭 경로를 직접 확인한다.</div>
-        <div class="card-tags"><span class="tag">NETWORK</span><span class="tag">OSPF</span><span class="tag">CCNP</span></div>
-        <div class="card-play">▶ LAB</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="cyan" href="triarc-network-theater.html">
-      <div class="card-top">🌐<span class="pixel-deco tl">CCNP</span><span class="card-date">2026/09/06 등록</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 07</div>
-        <div class="card-title">TRIARC<br>5분의 네트워크 오퍼레이션</div>
-        <div class="card-desc">3개 동 게임개발사의 네트워크를 5분간 자동 구성·진단·복구하는 CCNP 수준 관전형 학습 시뮬레이션.</div>
-        <div class="card-tags"><span class="tag">NETWORK</span><span class="tag">CCNP</span><span class="tag">AUTO</span></div>
-        <div class="card-play">▶ WATCH</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="yel" href="kanken_jun1_1_random_300.html">
-      <div class="card-top">漢<span class="pixel-deco tl">QUIZ</span><span class="card-date">2026/08/19 등록</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 06</div>
-        <div class="card-title">KANKEN POP!<br>準1級〜1級 300</div>
-        <div class="card-desc">한검 준1급~1급 수준 한자 문제 300개 랜덤 퀴즈. 고급 한자를 직접 풀어보며 익힌다.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">퀴즈</span><span class="tag">準1級</span></div>
-        <div class="card-play">▶ PLAY</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="pink" href="kanji-go-lv6-pwa/">
-      <div class="card-top">漢<span class="pixel-deco tl">PWA</span><span class="card-date">2026/08/05 등록</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 05</div>
-        <div class="card-title">漢字でGO!<br>Lv.6 自動鑑賞モード</div>
-        <div class="card-desc">漢字でGO! 스타일 레벨 6 자동 감상 모드 PWA. 손 안 대고 한자가 흘러가는 걸 지켜보며 익힌다.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">PWA</span><span class="tag">Lv.6</span></div>
-        <div class="card-play">▶ WATCH</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="grn" href="kanji-go-auto-pwa/">
-      <div class="card-top">漢<span class="pixel-deco tl">PWA</span><span class="card-date">2026/08/05 등록</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 04</div>
-        <div class="card-title">漢字でGO!<br>Neon Auto Museum</div>
-        <div class="card-desc">漢字でGO! 스타일 네온 감성 자동 뮤지엄 PWA. 한자가 자동으로 흘러가며 전시되듯 감상하는 학습 콘텐츠.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">PWA</span><span class="tag">AUTO</span></div>
-        <div class="card-play">▶ WATCH</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="cyan" href="kanji-go-quiz-500.html">
-      <div class="card-top">漢<span class="pixel-deco tl">QUIZ</span><span class="pixel-deco tr">Lv.6</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 03</div>
-        <div class="card-title">漢字でGO！<br>Lv.6 四択クイズ 500</div>
-        <div class="card-desc">漢字でGO! 스타일 4지선다 퀴즈 500문제. 레벨 6 한자를 직접 풀어보며 익힌다.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">퀴즈</span><span class="tag">Lv.6</span></div>
-        <div class="card-play">▶ PLAY</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="grn" href="hsk_arcade.html">
-      <div class="card-top">汉<span class="pixel-deco tl">HSK</span><span class="pixel-deco tr">中文</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 02</div>
-        <div class="card-title">HSK 아케이드<br>汉语大挑战</div>
-        <div class="card-desc">HSK 단어를 아케이드 게임처럼 즐기며 익히는 콘텐츠. 중국어 학습을 게임처럼.</div>
-        <div class="card-tags"><span class="tag">HSK</span><span class="tag">중국어</span><span class="tag">학습</span></div>
-        <div class="card-play">▶ PLAY</div>
-      </div>
-    </a>
-
-    <a class="card" data-color="pink" href="kanji_go_lv6.html">
-      <div class="card-top">漢<span class="pixel-deco tl">KANJI</span><span class="pixel-deco tr">Lv.6</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 01</div>
-        <div class="card-title">漢字でGO<br>Lv.6 フラッシュ</div>
-        <div class="card-desc">漢字でGO! 스타일 플래시카드. 레벨 6 한자가 음·뜻과 함께 빠르게 흘러가며 자연스럽게 익혀진다.</div>
-        <div class="card-tags"><span class="tag">漢字</span><span class="tag">학습</span><span class="tag">Lv.6</span></div>
-        <div class="card-play">▶ WATCH</div>
-      </div>
-    </a>
-
-    <a class="card soon" data-color="cyan" href="#">
-      <div class="card-top">❓<span class="pixel-deco tl">???</span><span class="pixel-deco tr">LOCKED</span></div>
-      <div class="card-body">
-        <div class="card-num">NO. 10</div>
-        <div class="card-desc">다음 학습 콘텐츠가 준비 중입니다. 기대해 주세요.</div>
-        <div class="card-tags"><span class="tag">???</span></div>
-        <div class="card-play">🔒 LOCKED</div>
-      </div>
-    </a>
-
-  </main>
-
-  <footer>made with <span>♥</span> by JJMarblocity &nbsp;·&nbsp; powered by Claude</footer>
-
-  <a href="market.html" title="Market Watch" style="position:fixed;bottom:18px;right:18px;font-size:14px;color:#2a2a3e;text-decoration:none;z-index:1000;line-height:1;transition:color 0.3s;" onmouseover="this.style.color='#ffe600'" onmouseout="this.style.color='#2a2a3e'">★</a>
-</body>
-</html>
+<a href="#view" class="skip">본문으로 이동</a>
+<header class="top"><div class="wrap head">
+<a href="index.html" class="logo"><img width="40" height="40" src="assets/lab.png" alt=""><span>JJMarblocity<span class="logo-ko"> 실험실</span></span></a>
+<nav aria-label="주 메뉴">
+<a href="index.html" data-page="index">홈</a>
+<a href="all.html" data-page="all">전체 작품</a>
+<a href="series.html" data-page="series">시리즈</a>
+<a href="favorites.html" data-page="favorites">찜한 작품</a>
+</nav>
+<div class="tools">
+<form action="all.html" role="search" id="finder">
+<button aria-label="작품 검색" type="submit" data-icon="search"></button>
+<input aria-label="작품 검색" name="q" id="q" autocomplete="off" maxlength="80" placeholder="작품 검색" type="search" enterkeyhint="search" aria-keyshortcuts="/">
+<kbd>/</kbd>
+<button type="button" id="clear" data-icon="close" aria-label="검색어 지우기" hidden></button>
+</form>
+<button id="lucky" class="square" data-icon="dice" title="랜덤 작품 열기" aria-label="랜덤 작품 열기"></button>
+</div>
+</div></header>
+<main class="wrap" id="view" tabindex="-1"><noscript>작품 목록을 보려면 자바스크립트를 켜주세요.</noscript></main>
+<footer><div class="wrap foot"><a href="index.html">JJMarblocity의 실험실</a><span id="collectionSize"></span><a id="market" title="Market Watch" aria-label="Market Watch" data-icon="activity" href="https://fourcirclevenndiagram.github.io/market.html"></a></div></footer>
+<div class="toast" id="notice" role="status" aria-live="polite"></div>
+</body></html>
