@@ -571,6 +571,7 @@ function wave(x,phase){
  return k&2?-a:a
 }
 const sinQ=x=>qReal(wave(x,0)),cosQ=x=>qReal(wave(x,1)),atanQ=x=>qReal(Math.atan(x)),atan2Q=(x,y)=>qReal(Math.atan2(x,y));
+const START_TICK=600, OPEN_TICKS=360, START_BAR=5.5;
 const FLOW=[0, -0.54, 0.28, 1.02, 0.08,-0.76,-0.14];
 const LENGTH=[1390,1510,1360,1570,1420,1450,1540];
 // Chambers are laid out in track-local coordinates. Each gate span has a measured,
@@ -891,7 +892,24 @@ function buildWorld(){
    let bank=m.banks[j],u=Math.round(bank.l+(bank.h-bank.l)*.69),row=rows[2*u],n=row.arr.length;
    let k=(3*j+i+Math.floor(j/2))%(n+1),lo=k?row.arr[k-1].hi:row.lo,hi=k<n?row.arr[k].lo:row.hi;
    let f=(j+i)%5;
-   m.pads.push({u,y:(lo+hi)/2,w:Math.min(2.1,(hi-lo)*.36),mul:f===2?2:f===4?3:1.5,tilt:f===0?-.24:f===1?.25:0,k:f});
+   const p={j,u,y:(lo+hi)/2,w:Math.min(2.1,(hi-lo)*.36),mul:f===2?2:f===4?3:1.5,tilt:f===0?-.24:f===1?.25:0,k:f};
+   // The opposite duct occupies a different open lane. Recalculate from
+   // the actual walls rather than simply mirroring the booster's Y.
+   let mid=bank.mid,g=profile(m,mid),upper=p.y>row.cy;
+   let outlet=upper?0:g.arr.length,pl=outlet?g.arr[outlet-1].hi:g.lo,ph=outlet===g.arr.length?g.hi:g.arr[outlet].lo;
+   if(!g.arr.length){if(upper)ph=g.cy;else pl=g.cy}
+   p.port={x:mid,y:(pl+ph)*.5,w:clip((ph-pl)*.43,.85,3.4),type:(bank.id+2*i)%3,sign:upper?1:-1};
+   bank.pad=p;
+   // Independent mechanical gearing. Even matching drive types have
+   // their own period, angle, sense, spring rate and free-running phase.
+   let id=bank.id,mode=(j+2*i)%6;
+   p.mode=mode;p.phase=TAU*((id*.61803398875+.39)%1);
+   p.sense=(id+Math.floor(id/3)+i)%2?-1:1;
+   p.gear=p.sense*TAU/(1.46+((id*71+17)%241)*.011+mode*.154);
+   p.amp=[.27,.67,.46,.37,.51,.83][mode]*(.9+((id*47)%17)*.012);
+   p.spring=17+(id*17)%27;
+   p.origin=atanQ(row.d)+p.tilt;
+   m.pads.push(p);
   }
   for(let j=1;j<m.banks.length;j++){
    const u=Math.round((m.banks[j-1].h+m.banks[j].l)*.5),g=rows[2*u];
@@ -906,15 +924,18 @@ function buildWorld(){
  }
 }
 function initial(seed){
- let s={seed,rng:seed>>>0,tick:0,start:0,i:0,phase:'race',balls:[],bonds:[],race:zero4(),mini:zero4(),final:zero4(),stagePts:zero4(),bonus:zero4(),n:0,history:[],last:zero4(),lastPos:zero4(),effects:[],cam:{x:17,y:0,w:72},marks:[],arenas:MAP.map(m=>({x:m.endX,y:m.endY,angle:m.a})),vents:MAP.map(m=>m.piles.map(p=>-1000)),devices:MAP.map(m=>m.props.map((p,j)=>({x:p.u,y:p.y,vx:0,vy:0,energy:0,at:-500,hit:0,broke:false,team:-1,rot:j*3,shift:0,spin:0,opened:false})))};
+ let s={seed,rng:seed>>>0,tick:0,start:START_TICK,i:0,phase:'race',balls:[],bonds:[],race:zero4(),mini:zero4(),final:zero4(),stagePts:zero4(),bonus:zero4(),n:0,history:[],last:zero4(),lastPos:zero4(),effects:[],cam:{x:17,y:0,w:72},marks:[],arenas:MAP.map(m=>({x:m.endX,y:m.endY,angle:m.a})),vents:MAP.map(m=>m.piles.map(p=>-1000)),devices:MAP.map(m=>m.props.map((p,j)=>({x:p.u,y:p.y,vx:0,vy:0,energy:0,at:-500,hit:0,broke:false,team:-1,rot:j*3,shift:0,spin:0,opened:false})))};
  s.wind=rand(s)*6800;let perm=Array.from({length:20},(_,id)=>id);
  for(let j=19;j>0;j--){let n=Math.floor(rand(s)*(j+1));[perm[j],perm[n]]=[perm[n],perm[j]]}
  for(let id=0;id<20;id++){
   let n=perm[id];
   let x=2-Math.floor(n/5)*1.85+rand(s)*.55,y=(n%5-2)*3.36+rand(s)*.78;
-  s.balls.push({id,team:Math.floor(id/5),no:id%5+1,x,y,vx:21+rand(s)*5,vy:rand(s)*6-3,r:.5,m:1,ang:rand(s)*TAU,spin:rand(s)*6-3,rank:0,prev:0,str:0,form:0,born:0,until:0,cool:0,linkCool:0,role:0,power:1,boost:-1,hot:0,contact:-100,touch:-1,flash:0,transit:0,u:x,v:y,ox:x,oy:y,stuck:0,train:0,gainAt:-1000,boostAt:-1000,stamp:0,finish:0,launched:false})
+  rand(s);rand(s); // retain the exact original seeded grid without launch velocity
+  s.balls.push({id,team:Math.floor(id/5),no:id%5+1,x,y,vx:0,vy:0,r:.5,m:1,ang:rand(s)*TAU,spin:0,rank:0,prev:0,str:0,form:0,born:0,until:0,cool:0,linkCool:0,role:0,power:1,boost:-1,hot:0,contact:-100,touch:-1,flash:0,transit:0,u:x,v:y,ox:x,oy:y,stuck:0,train:0,gainAt:-1000,boostAt:-1000,stamp:0,finish:0,launched:false,shoe:-1});
+  rand(s) // formerly a random initial spin
  }
- s.sky=MAP.map(m=>({a:-1,b:-1,aid:-1,bid:-1,rings:[-200,-200,-200]}));initArenas(s);shrineInit(s);s.keys=MAP.map(m=>m.valves.map(p=>({at:1e8,team:-1,owner:-1})));s.marks.push({time:0,name:TRIALS[0][0],kind:'race'});return s;
+ s.engines=MAP.map(m=>m.pads.map(p=>newEngine(p)));
+ s.sky=MAP.map(m=>({a:-1,b:-1,aid:-1,bid:-1,rings:[-200,-200,-200]}));initArenas(s);shrineInit(s);s.keys=MAP.map(m=>m.valves.map(p=>({at:1e8,team:-1,owner:-1})));s.marks.push({time:0,name:'Starting gate',kind:'gate'},{time:START_TICK*DT,name:TRIALS[0][0],kind:'race'});return s;
 }
 function eventAt(s,b,label,color,power=1){
  s.effects.push({x:b.x,y:b.y,at:s.tick,label,color,power,id:b.id});
@@ -999,6 +1020,7 @@ function pushLocal(b,m,x,y){b.vx+=m.C*x-m.S*y;b.vy+=m.S*x+m.C*y}
 function plane(s,m,b){let x=b.x-m.x,y=b.y-m.y;b.u=x*m.C+y*m.S;b.v=-x*m.S+y*m.C}
 function profile(m,u){return m.rows[clip(Math.round(2*u),0,m.L*2)]}
 function barrier(s,m,b,u,v,r,tool){
+ if(!m.i&&s.tick<START_TICK&&u>START_BAR-r)localBump(s,m,b,-1,0,u+r-START_BAR,0);
  if(passage(m,u)){deckWalls(s,m,b,u,v,r,tool);return}
  let bend=insideFold(m,u);
  if(bend){
@@ -1059,7 +1081,11 @@ function field(s,m,u,v,g=profile(m,u)){
   if(g.arr.some(a=>gateFactor(s,m,m.rocks[a.id],u)<.3||(m.i===5&&m.rocks[a.id].k===0&&openRidge(s,m,m.rocks[a.id],u))))div=g.arr.filter(a=>gateFactor(s,m,m.rocks[a.id],u)>.3&&!(m.i===5&&m.rocks[a.id].k===0&&openRidge(s,m,m.rocks[a.id],u)));
   let lane=0;for(let r of div)if(v>r.c)lane++;
   let lo=lane?div[lane-1].hi:g.lo,hi=lane<div.length?div[lane].lo:g.hi;
-  dv+=clip(((hi+lo)/2-v)*.092,-.5,.5);rate+=((lane+g.bank)%2?-.075:.067)
+  // Local tributaries: a quick outer ribbon crosses a slower inside eddy.
+  let rel=clip((2*v-hi-lo)/Math.max(1,hi-lo),-1,1),bank=m.banks[g.bank];
+  let beat=(u-bank.l)*.124+lane*2.4+bank.id*.76+(s.tick-s.start)*(.004+.0013*(lane%5));
+  dv+=clip(((hi+lo)/2-v)*.055,-.36,.36)+.29*sinQ(beat+rel*.72);
+  rate+=((lane+g.bank)%2?-.076:.083)+.185*rel*bank.sign+.092*cosQ(beat*1.38);
  }
  dv+=clip((u-15)*.022,0,1)*(.555*sinQ(u*.065+s.tick*.018+s.wind)+.25*cosQ(v*.3+s.tick*.032+s.wind));
  if(!g.arr.length&&u>22)dv+=sinQ(s.tick*.014+u*.038+s.wind)*.55;
@@ -1100,11 +1126,30 @@ function field(s,m,u,v,g=profile(m,u)){
   }
  }
  if(!m.i&&u<57)dv+=z*.84-.18;
+ if(!g.arr.length&&u>15&&u<m.L-48){
+  let a=.156*u+.24*v+s.wind+.014*s.tick;
+  dv+=.25*sinQ(1.7*a-v*.53);rate+=.115*cosQ(a+v*.43)
+ }
  if(u>m.L-50){dv-=v*.062;rate*=.99}
- let l=1/Math.sqrt(1+dv*dv);
- return [l*rate,dv*l*rate]
+ let l=1/Math.sqrt(1+dv*dv),X=l*rate,Y=dv*l*rate;
+ // Distinct local pockets. The coast tile applies *no* drive or braking.
+ // Small, finite backwashes and whirlpools can be exited on either side.
+ for(let bank of k.banks){
+  const pad=bank.pad,p=pad.port,x=(u-p.x)/(p.type===1?4.7:3.15),y=(v-p.y)/p.w;
+  let r=x*x+y*y;if(r>=1)continue;
+  let amt=sigmoid((1-r)*1.65),d=s.engines[m.i][pad.j],surge=d.pressure;
+  if(surge>.02){
+   let a=surge*amt;X+=a*.78;Y+=a*p.sign*.46;
+  }
+  let share=amt*(1-sigmoid(surge*1.8));
+  if(p.type===1)return [X,Y,1-share];
+  let ax=p.type===0?-.17:.16-1.15*y*p.sign,ay=p.type===0?.59*p.sign:1.16*x*p.sign;
+  X+=(ax-X)*share;Y+=(ay-Y)*share
+ }
+ return [X,Y]
 }
 function animateDevices(s,m){
+ advanceEngines(s,m);
  for(let p of m.props){
   let d=s.devices[m.i][p.j];
   d.energy=Math.max(0,d.energy-DT*(m.i===4?.12:.35));
@@ -1121,9 +1166,9 @@ function animateDevices(s,m){
    d.vx+=((p.u-d.x)*45-d.vx*4.4)*DT;d.x+=d.vx*DT;
    if(d.x-p.u>1.12&&!d.opened){d.opened=true;d.energy=1;d.at=s.tick}
    if(d.opened&&s.tick-d.at>165)d.opened=false
-  }else if(m.i===3){d.shift=(1-d.energy)*sinQ(s.tick*.046+p.j)*1.4;d.y=p.y+d.shift}
+  }else if(m.i===3){d.shift=(1-d.energy)*sinQ(s.tick*(.028+.0039*p.j)+2.4*p.j)*(.96+.105*p.j);d.y=p.y+d.shift}
   else if(m.i===5){d.shift+=(Number(d.opened)-d.shift)*.044;d.y=p.y+p.side*d.shift*1.65}
-  else if(m.i===6){d.rot+=DT*(1-d.energy)*(p.side*2.24);d.x=p.u+cosQ(d.rot)*2.5;d.y=p.y+sinQ(d.rot)*2.5}
+  else if(m.i===6){d.rot+=DT*(1-d.energy)*(p.side*(1.64+p.j*.19));d.x=p.u+cosQ(d.rot)*2.5;d.y=p.y+sinQ(d.rot)*2.5}
  }
 }
 function strike(s,m,b,p,d,u,v,r,tool){
@@ -1176,8 +1221,8 @@ function runBall(s,m,b){
   b.stuck=0;return
  }
  routeEffects(s,m,b,k);
- let [fx,fy]=field(s,m,u,v,g);
- let speed=(s.i===0&&u<239?24.98:21.48),f=b.form,rx=b.vx*m.C+b.vy*m.S,ry=b.vy*m.C-b.vx*m.S;
+ let [fx,fy,gain=1]=field(s,m,u,v,g);
+ let speed=(s.i===0&&u<239?23.65:21.22),f=b.form,rx=b.vx*m.C+b.vy*m.S,ry=b.vy*m.C-b.vx*m.S;
  if(f===1){fy*=1.15;fx*=1.06}
  if(f===2){fy*=.84;fx*=.96}
  if(f===3&&cosQ((s.tick-b.born)*DT*15)<-.63)fx*=1.32;
@@ -1186,21 +1231,31 @@ function runBall(s,m,b){
  if(f===6)fx+=.23*sinQ((s.tick-b.born)*DT*5);
  if(b.role===2){fx*=1+.22*b.power;fy*=.78}
  if(b.role===1)fy*=.7;
- let drag=DT*(s.tick-b.boostAt<45?1.86:4.5)/(qReal(b.m**.55));
- pushLocal(b,m,(fx*speed-rx)*drag,(fy*speed-ry)*drag);
- if(rx<5)b.stuck++;else b.stuck=Math.max(0,b.stuck-3);
+ const age=s.tick-START_TICK,launch=!s.i&&age<OPEN_TICKS;
+ let inertia=DT*gain/qReal(b.m**.55),fresh=s.tick-b.boostAt<50;
+ let forward=(fresh?1.62:4.44)*inertia,sideways=(fresh?1.35:2.85)*inertia;
+ if(launch){
+   // Smoothstep velocity demand plus the force needed to follow its
+   // derivative. Never overwrite a runner's velocity at either boundary.
+   const t=age/OPEN_TICKS,ramp=sigmoid(t),slope=6*t*(1-t)/(OPEN_TICKS*DT);
+   forward=sideways=4.55*inertia;speed*=ramp+slope/4.55
+ }
+ let tx=fx*speed,ty=fy*speed;
+ // Relax toward local stream speed only along the stream. Preserve
+ // deflections, especially while leaving a plate or sliding along a rail.
+ let along=((tx-rx)*fx+(ty-ry)*fy)/Math.max(.0001,fx*fx+fy*fy);
+ pushLocal(b,m,(tx-rx)*sideways+fx*along*(forward-sideways),(ty-ry)*sideways+fy*along*(forward-sideways));
+ if(!launch&&rx<5)b.stuck++;else b.stuck=Math.max(0,b.stuck-3);
  if(b.stuck>42){
   let side=v>g.cy?-1:1;if(g.arr.some(a=>Math.abs(a.c-v)<a.w+2.2))side=-side;
   if(b.stuck===43)eventAt(s,b,'VENT','#affff6',1.6);
   pushLocal(b,m,.64,side*.47);if(b.stuck>95)b.stuck=0
  }
- for(let p of k.pads){
-  if(Math.abs(u-p.u)<2.55&&Math.abs(v-p.y)<p.w){
-   if(b.boost!==p.u){b.boost=p.u;b.boostAt=s.tick;eventAt(s,b,'',TONES[m.i],1.4)}
-   let t=padAngle(s,m,p);
-   pushLocal(b,m,(cosQ(t)*speed*p.mul-rx)*.088,(sinQ(t)*speed*p.mul-ry)*.088)
-  }
+ let shoe=-1;
+ if(!launch)for(let p of k.pads){
+  if(Math.abs(u-p.u)<3.9&&Math.abs(v-p.y)<3.9&&drivePlate(s,m,b,p))shoe=p.j;
  }
+ b.shoe=shoe;
  for(let p of k.piles){
   let x=u-p.u,y=v-p.y,r=p.r+.5,d2=x*x+y*y;
   if(d2<r*r&&s.tick-s.vents[s.i][p.idx]>155){
@@ -1218,8 +1273,106 @@ function runBall(s,m,b){
   strike(s,m,b,p,d,u,v,.5,false)
  }
 }
-function padAngle(s,m,p){
- return atanQ(profile(m,p.u).d)+p.tilt+(p.k===3?.35*sinQ(s.tick*.035):0)
+// Each rune has a motor and a torsion spring between its spindle and its shoe.
+// Pressure is released into the other lane. States live in the race snapshots.
+function newEngine(p){
+ let d={phase:p.phase,twist:0,omega:0,charge:1,pressure:0,spring:0,last:-1000,
+  hot:-1000,hits:0,stops:0,attack:0,batch:0,load:0,brake:0,drop:0,bank:0,torque:0,turn:0};
+ let a=driveAngle(p,d);d.angle=a;d.c=cosQ(a);d.s=sinQ(a);return d
+}
+function driveAngle(p,d){
+ let t=d.phase;
+ if(p.mode===2)return p.origin+t;
+ let r=sinQ(t);
+ if(p.mode===1)r=clip(r*1.65,-1,1);
+ if(p.mode===3)r=sinQ(t+.68*cosQ(t));
+ if(p.mode===4)r=.14*r;
+ if(p.mode===5)r=sinQ(t*1.85)*cosQ(t*.77);
+ return p.origin+p.amp*r
+}
+function advanceEngines(s,m){
+ let ds=s.engines[m.i];
+ for(let p of m.pads){
+  let d=ds[p.j],off=s.tick<d.hot;
+  if(!off&&s.tick-d.last>17)d.charge=Math.min(1,d.charge+DT*(.32+.028*p.mode));
+  d.pressure=Math.max(0,d.pressure-DT*.49);
+  d.spring*=.9993;
+  d.phase+=DT*p.gear*(off?0:1)/(1+1.28*d.brake);
+  d.brake*=.883;
+  d.omega-=DT*(d.twist*p.spring+(4.42+d.brake*2.5)*d.omega);
+  d.twist+=DT*d.omega;
+  if(Math.abs(d.twist)>1.08){d.twist=clip(d.twist,-1.08,1.08);d.omega*=-.44}
+  let a=driveAngle(p,d)+d.twist;
+  d.turn=(a-d.angle)/DT;d.angle=a;d.c=cosQ(a);d.s=sinQ(a);
+  d.batch=d.load=d.drop=d.bank=d.torque=0
+ }
+}
+function drivePlate(s,m,b,p){
+ let d=s.engines[m.i][p.j],c=d.c,n=d.s;
+ let dx=b.u-p.u,dy=b.v-p.y,x=dx*c+dy*n,y=dy*c-dx*n;
+ if(Math.abs(x)>2.52||Math.abs(y)>p.w)return false;
+ let vx=b.vx*m.C+b.vy*m.S,vy=b.vy*m.C-b.vx*m.S;
+ let f=vx*c+vy*n,lat=vy*c-vx*n;
+ let rim=1-.88*sigmoid(Math.abs(y)/p.w),contact=b.shoe!==p.j,off=s.tick<d.hot;
+ let mass=b.m,transfer=0;
+ if(contact){
+  // Striking away from the spindle imparts angular momentum. The recoil
+  // is buffered for the next arrival, never granted to the same stroke.
+  let scale=clip(hypot(vx,vy)/22,0,1.7);
+  d.batch++;
+  transfer=Math.max(0,f)*.073*mass*rim;
+  d.bank+=transfer;
+  if(!off&&d.spring>.15){
+   // Split one stored impulse fairly across simultaneous arrivals.
+   d.release??=[];d.release.push([b, c,n]);
+  }
+  if(!off){b.boost=p.u;b.boostAt=s.tick;eventAt(s,b,d.spring>.57?'REBOUND':'',TONES[m.i],1.1)}
+  d.drop+=.056*scale*rim;
+ }
+ // At each point the surface travels with omega × r. A bounded shear
+ // impulse acts on the runner and applies equal opposing torque at the axle.
+ // There is no overwrite of the incoming transverse velocity.
+ let r2=x*x+y*y;
+ if(r2>.001){
+  const slip=x*(lat-d.turn*x)-y*(f+d.turn*y);
+  let J=clip(slip/(1/mass+.39*r2)*rim*(contact?.108:DT*.71),-2.45,2.45);
+  d.torque+=.39*J;
+  let df=y*J/(r2*mass),dl=-x*J/(r2*mass);
+  pushLocal(b,m,c*df-n*dl,n*df+c*dl);
+  f+=df;lat+=dl
+ }
+ let strength=off?0:d.charge;
+ // Real contact time, overlap, angle and available charge determine impulse.
+ // With no transfer, this is a purely additive thrust along the arrows.
+ let thrust=DT*48*p.mul*strength*rim;
+ let limited=Math.min(thrust,Math.max(0,Math.sqrt(Math.max(0,39.6**2-lat*lat))-f)*mass);
+ let kick=(limited-transfer)/mass;
+ pushLocal(b,m,c*kick,n*kick);
+ d.torque+=(limited-transfer)*y*.39;
+ d.drop+=limited*.026;
+ d.load+=mass*rim;
+ return true
+}
+function settleEngines(s,m){
+ for(let p of m.pads){
+  let d=s.engines[m.i][p.j];
+  if(!d.load)continue;
+  let off=s.tick<d.hot;
+  if(d.release){
+   let impulse=d.spring/d.release.length;
+   for(let [b,c,n] of d.release)pushLocal(b,m,c*impulse/b.m,n*impulse/b.m);
+   d.spring=0;delete d.release
+  }
+  d.hits+=d.batch;d.last=s.tick;
+  d.spring=Math.min(4.4,d.spring+d.bank);
+  d.omega=clip(d.omega+d.torque,-9,9);
+  d.brake=Math.max(d.brake,d.load);
+  if(!off){
+   d.pressure=Math.min(1,d.pressure+d.drop*1.65);
+   d.charge=Math.max(0,d.charge-d.drop);
+   if(d.charge<.18){d.hot=s.tick+103;d.charge=0;d.stops++}
+  }
+ }
 }
 function bodies(s,m){
  let bs=s.balls;
@@ -1288,7 +1441,7 @@ function clock(s){
   s.last=s.bonus.slice();s.start=s.tick;
   if(s.phase==='final'){s.phase='end';return}
   s.phase='race';s.i++;s.n=0;s.stagePts=zero4();s.bonus=zero4();
-  for(let b of s.balls){b.rank=0;b.launched=false;b.boost=-1;b.stuck=0;plane(s,MAP[s.i],b)}
+  for(let b of s.balls){b.rank=0;b.launched=false;b.boost=-1;b.shoe=-1;b.stuck=0;plane(s,MAP[s.i],b)}
   s.marks.push({time:s.tick*DT,name:TRIALS[s.i][0],kind:'race'})
  }
 }
@@ -1333,11 +1486,17 @@ function updateCam(s,m){
 function step(s){
  if(s.phase==='end')return;
  const m=MAP[s.i],race=s.phase==='race',as=s.arenas[s.i],bs=s.balls;
+ if(s.tick<START_TICK){
+  // Time advances but drive, pressure reservoirs, contacts and run clock do not.
+  for(let b of bs)if(b.u>START_BAR-.5)barrier(s,m,b,b.u,b.v,.5,false);
+  s.tick++;return
+ }
  for(let b of bs){b.ox=b.x;b.oy=b.y}
  if(s.bonds.length)links(s);
  if(race){
   animateDevices(s,m);shrineStep(s,m);
   for(let b of bs)if(!b.rank){plane(s,m,b);runBall(s,m,b)}
+  settleEngines(s,m);
  }
  if(s.n)arenaStep(s);
  for(let b of bs){
@@ -4083,6 +4242,107 @@ function gridMarks(c,m,l,h){
  }
 }
 
+// The projected footprint and the contact test share the same local frame.
+function paintPlate(c,s,m,p){
+ const d=s.engines[m.i][p.j],cold=d.hot>s.tick,hot=s.tick-d.last<18;
+ let col=cold?'#fa9e8a':p.mul===3?'#ffbe65':p.mul===2?'#76fff5':'#d3a3ff';
+ c.save();c.translate(p.u,p.y);
+ if(hot||cold)aura(c,0,0,3.75,col,hot?'ba':'66');
+ disc(c,0,0,Math.min(2.3,p.w*1.35),'#120e25ce',col+'8c',.084);
+ c.rotate(d.angle);
+ let w=p.w;
+ rect(c,-2.52,-w,5.04,2*w,.29,cold?'#381930':'#1a1232fa',col,.084);
+ for(let sign of [-1,1]){
+   let y=sign*(w-.18);
+   segment(c,[-2.14,y,2.14,y],'#4f3969',.12);
+   let q=cold?clip(1-(d.hot-s.tick)/103,0,1):d.charge;
+   if(q>0)segment(c,[-2.14,y,-2.14+4.28*q,y],col,.12);
+ }
+ if(!cold){
+   for(let j=0;j<3;j++)chevron(c,-1.85+.68*j,0,0,Math.min(1.75,1.18*w),col,.16);
+   if(d.spring>.18)gem(c,.1,0,Math.min(w*.48,.54),'#ffce7a');
+ }
+ c.translate(cold?0:1.34,0);
+ if(d.c<0)c.rotate(PI);
+ let label=cold?'COOL':(Math.round(p.mul*d.charge*10)/10).toFixed(1)+'×';
+ text(c,label,0,0,Math.min(1.12,w*1.07),cold?col:white,'center',cold?3.9:2.03,true);
+ c.restore()
+}
+function paintDuct(c,s,m,p){
+ const a=p.port,d=s.engines[m.i][p.j],r=d.pressure;
+ let col=r>.1?'#ffdd85':['#feaa92','#c4b3ed','#76efff'][a.type],w=a.type===1?4.7:3.15;
+ c.save();c.translate(a.x,a.y);
+ c.beginPath();c.ellipse(0,0,w,a.w,0,0,TAU);paint(c,col+(r>.1?'46':'22'),col+'77',.084);
+ c.clip();c.globalAlpha=.76;
+ if(r>.1){
+   for(let j=-3;j<3;j++){
+    let x=j*1.5+(s.tick%18)/12;
+    chevron(c,x,0,.39*a.sign,Math.min(a.w*1.56,2.2),col,.13);
+   }
+ }else if(a.type===0){
+   for(let j=-1;j<=1;j++)chevron(c,j*1.24,0,atan2Q(.59*a.sign,-.17),Math.min(1.8,a.w*1.4),col,.13)
+ }else if(a.type===1){
+   c.setLineDash([.45,.54]);c.lineDashOffset=-s.tick*.035;
+   for(let j of [-1,1])segment(c,[-4.5,j*a.w*.66,4.5,j*a.w*.66],col,.11);
+   text(c,'GLIDE',0,0,1.04,col,'center',4.6,true)
+ }else{
+   c.scale(1,a.w/3.15);c.rotate(a.sign*s.tick*.037);
+   for(let j=0;j<2;j++){
+    c.beginPath();c.arc(0,0,1.78,0,2.21);paint(c,null,col,.17);
+    let t=a.sign===1?2.21:0;
+    chevron(c,Math.cos(t)*1.78,Math.sin(t)*1.78,t+PI*.5*a.sign,1.4,col,.2);c.rotate(PI)
+   }
+ }
+ c.restore();
+ if(r>.1){
+  // Gold pulses follow the pressure line back to this rune.
+  let t=1-r;
+  c.save();c.setLineDash([.25,.53]);c.lineDashOffset=s.tick*.043;
+  segment(c,[a.x,a.y,p.u,p.y],'#ffe18abb',.11);
+  c.restore();gem(c,p.u+(a.x-p.u)*t,p.y+(a.y-p.y)*t,.34,gold)
+ }
+}
+function launchBar(c,s){
+ c.save();c.translate(START_BAR,0);
+ for(let j=0;j<28;j++)rect(c,-.54+(j%2)*.54,-9.15+j*.654,.54,.654,0,white+'83');
+ const ready=s.tick>=START_TICK,col=ready?'#6bffe1':'#ffd47c';
+ if(!ready){
+  segment(c,[0,-9.2,0,9.2],'#090820',1.04);
+  rect(c,-.41,-9.3,.82,18.6,.28,'#644e7f','#dfceff',.084);
+  for(let j=0;j<14;j++){
+   rect(c,-.26,-9+j*1.29,.52,.81,.1,col);
+   segment(c,[-.36,-8+j*1.29,.36,-8+j*1.29],'#302442',.11)
+  }
+  for(let j=-2;j<=2;j++)chevron(c,1.84,j*3.3,0,1.19,col+'9a',.16)
+ }
+ for(let side of [-1,1]){
+  let y=side*9.2;
+  rect(c,-1.12,y-.46,2.24,.92,.3,'#251b39','#c1a4e7',.13);
+  aura(c,0,y,1.98,col);gem(c,0,y,.68,col)
+ }
+ c.restore()
+}
+function startBadge(c,s,z){
+ let k=s.tick-START_TICK,r=clip(1-(k+120*Math.ceil(-k/120))/120,0,1);
+ let run=k>=0,accent=run?'#88ffe0':'#ffdb86';
+ let x=960+(START_BAR-s.cam.x)*z,y=220;
+ c.save();c.translate(x,y);c.globalAlpha=run?1-sigmoid((k-69)/44):1;
+ // Suspended countdown plaque. Leave the grid and the first switchyard clear.
+ let w=run?265:285;
+ path(c,[-w/2,-44,-w/2+20,-66,w/2-20,-66,w/2,-44,w/2,44,w/2-20,66,-w/2+20,66,-w/2,44],'#150c2bf7','#9970c2',3);
+ for(let q of [-1,1]){
+   c.save();c.scale(q,1);
+   for(let i=0;i<3;i++)chevron(c,-w/2+16+i*18,0,0,31,accent,.16);
+   c.restore()
+ }
+ text(c,run?'GO!':Math.ceil(-k/120),0,-4,run?78:102,accent,'center',run?135:88,true);
+ if(!run){
+   for(let j=0;j<5;j++)rect(c,-71+j*29,49,26,5,2,j<Math.ceil(-k/120)?accent:'#4a345e');
+   segment(c,[-w/2+16,-51,-w/2+16+(w-32)*r,-51],accent,3)
+ }
+ c.restore()
+}
+
 function roadway(c,s,m,cam){
  let cx=(cam.x-m.x)*m.C+(cam.y-m.y)*m.S,cy=(cam.y-m.y)*m.C-(cam.x-m.x)*m.S;
  if(cx< -80||cx>m.L+80||Math.abs(cy)>155)return;
@@ -4102,6 +4362,7 @@ function roadway(c,s,m,cam){
  polygonTrack(c,arr,ground,accent,false);
  c.save();c.clip();
  crossroads(c,s,m,l,h);
+ for(let pad of m.pads)if(pad.port.x>l-6&&pad.port.x<h+6)paintDuct(c,s,m,pad);
  for(let j=Math.floor(l/4)*4;j<h;j+=4){
   segment(c,[j,cy-46,j,cy+46],'#120a212f',.09);
   let g=profile(m,j),yt=g.lo;
@@ -4109,9 +4370,9 @@ function roadway(c,s,m,cam){
    segment(c,[j,k,j+4,k],'#150a2932',.09);
    let px=j+2,py=k+2;
    if(py>g.lo+.6&&py<g.hi-.6){
-    let [a,b]=field(s,m,px,py),d2=99;
+    let [a,b,grip=1]=field(s,m,px,py),d2=99;if(grip<.3)continue;
     for(let p of s.balls){let xx=m.x+px*m.C-py*m.S-p.x,yy=m.y+px*m.S+py*m.C-p.y;d2=Math.min(d2,xx*xx+yy*yy)}
-    let hot=clip(1-d2/18,0,1);
+    let hot=clip(1-d2/18,0,1);if(s.tick<START_TICK)hot=0;
     chevron(c,px,py,Math.atan2(b,a),.9+hot*.24,hot>.02?'rgba(242,221,255,'+(.18+hot*.62)+')':hypot(a,b)>1.17?accent+'b8':'#dfc0ff36',.14)
    }
   }
@@ -4197,19 +4458,9 @@ function roadway(c,s,m,cam){
    for(let j=-1;j<=1;j++)chevron(c,p.u+j*.48,p.y,0,.75,accent)
   }
  }
- for(let p of m.pads)if(p.u>=l-4&&p.u<=h+4){
-  let a=padAngle(s,m,p),y=p.y,x=p.u;
-  c.save();c.translate(x,y);c.rotate(a);
-  rect(c,-2.53,-p.w,5.06,2*p.w,.42,'#271242b0','#7c5ba9',.096);
-  let col=p.mul===3?'#ffbe65':p.mul===2?'#76fff5':'#d3a3ff';
-  for(let k=0;k<3;k++)chevron(c,-1.46+k*.98,0,0,Math.min(3.24,p.w*2),col,.15);
-  text(c,p.mul+'×',1.46,0,1.08,white,'center',1.8,true);c.restore()
- }
+ for(let p of m.pads)if(p.u>=l-4&&p.u<=h+4)paintPlate(c,s,m,p);
  for(let p of m.props)if(p.u>=l-25&&p.u<h+12)machine(c,s,m,p);
- if(i===0&&l<=6){
-  for(let j=0;j<28;j++)rect(c,5+(j%2)*.54,-9+j*.646,.54,.646,0,white+'8c');
-  text(c,'START',5,0,1.18,white,'center',6,true)
- }
+ if(i===0&&l<=6)launchBar(c,s);
  c.restore()
 }
 function machine(c,s,m,p){
@@ -4494,7 +4745,7 @@ function miniRoute(c,s,m,sorted,lev,n){
 }
 
 function hud(c,s){
- let m=MAP[s.i],t=(s.tick-s.start)*DT,race=s.phase==='race',fin=s.phase==='final',a=s.arenas[s.i],col=fin?IDOL_PHASES[a.act].hue:s.i===5&&!race?'#70eadc':TONES[s.i],info=race?null:arenaInfo(s),pr=places(s,true);
+ let m=MAP[s.i],t=Math.max(0,(s.tick-s.start)*DT),race=s.phase==='race',fin=s.phase==='final',a=s.arenas[s.i],col=fin?IDOL_PHASES[a.act].hue:s.i===5&&!race?'#70eadc':TONES[s.i],info=race?null:arenaInfo(s),pr=places(s,true);
  let sorted=s.balls.slice().sort((a,b)=>a.rank&&b.rank?a.rank-b.rank:a.rank?-1:b.rank?1:turnDistance(m,b)-turnDistance(m,a));
  let pct=raceFraction(m,sorted[0]);
  let bg=c.createLinearGradient(0,0,0,208);bg.addColorStop(0,'#0d071d');bg.addColorStop(.6,'#100821f1');bg.addColorStop(1,'#10082100');
@@ -4522,7 +4773,7 @@ function hud(c,s){
   }
   c.restore()
  }
- text(c,race?(s.n?s.n+'  IN  /  '+(20-s.n)+'  RACING':'LEADER    '+runner(sorted[0])):(fin?'FINAL   /   '+(a.act+1)+' OF 3':'TIME LEFT'),1862,39,27,race?lav:gold,'right',235);
+ text(c,s.tick<START_TICK?'AT THE GATE':race?(s.n?s.n+'  IN  /  '+(20-s.n)+'  RACING':'LEADER    '+runner(sorted[0])):(fin?'FINAL   /   '+(a.act+1)+' OF 3':'TIME LEFT'),1862,39,27,race?lav:gold,'right',235);
  text(c,race?timeString(t):Math.max(0,(fin?54:20)-t).toFixed(1)+'s',1862,83,52,race?white:gold,'right');
  if(race){
   let x=42,y=133,w=1836;
@@ -4540,13 +4791,14 @@ function hud(c,s){
     text(c,TEAM[k].toUpperCase()+' +'+s.last[k]+(diff?'  '+(diff>0?'↑':'↓')+Math.abs(diff):'  –'),696+k*170,202,27,COLORS[k],'left',155)
    }
   }else if(t<7||s.n){
-   let msg=s.n?'Crossed marbles prepare in the ring. Scoring starts with the last arrival.':TRIALS[s.i][1];
-   rect(c,506,163,908,48,11,'#180d2cdb');
-   text(c,msg,960,188,28,white,'center',867)
+   let msg=s.tick<START_TICK?'Silver gates lift together. Follow the currents and charge the far lane.':s.n?'Crossed marbles prepare in the ring. Scoring starts with the last arrival.':TRIALS[s.i][1];
+   let tipX=s.tick<START_TICK+114?1330:960;
+   rect(c,tipX-454,163,908,48,11,'#180d2cdb');
+   text(c,msg,tipX,188,28,white,'center',867)
   }
   if(!s.n&&t>7){
    let u=sorted[0].u,bend=insideFold(m,u),zone=m.districts.find(v=>u+2>v.l&&u<v.h);
-   let msg=passage(m,u)?'SKY LOOM   /   Three separate bridges. Light the far side for 1.65×.':
+   let msg=m.pads.some(p=>Math.abs(p.u-u)<14)?'SPRING RUNE   /   Impact turns the boost and feeds the far lane.':passage(m,u)?'SKY LOOM   /   Three separate bridges. Light the far side for 1.65×.':
     zone&&zone.bank!==undefined&&m.banks[zone.bank].rocks.length>=5?'SWITCHYARD   /   Cross the lit cuts to change lanes.':bend?'DOUBLE BACK   /   Follow the turns. Three decks share the same pass.':
     m.crosses.some(v=>Math.abs(u-v.u)<13)?'CROSSING   /   Opposing lines merge at full speed.':
     zone&&m.valves.some(v=>v.u>u-18&&v.u<u+15)?'RUNE LINK   /   Touch the gold plate to open the far lane.':'';
@@ -4634,6 +4886,7 @@ function renderGame(s,tr,finishCam=null){
  if(s.phase==='final')siegeField(c,s,cam,finishCam);
  actors(c,s,m,tr);if(s.phase==='final')siegeHands(c,s);c.restore();
  if(!finishCam&&s.phase!=='end')hud(c,s);
+ if(s.tick<START_TICK+114)startBadge(c,s,z);
  if(typeof finalImpact==='function')finalImpact(c,s,cam,z,finishCam);
  if(s.phase==='final'&&!finishCam)siegePulse(c,s,cam,z);c.restore()
 }
@@ -5755,9 +6008,10 @@ function pocket(){
  let end=g.phase==='end',race=g.phase==='race',info=race?null:arenaInfo(g),sec=(g.tick-g.start)/120;
  el('phonePlay').textContent=running?'Pause':'Play';
  el('phoneNav').hidden=end;el('phoneResult').hidden=!end;
- let title=end?'Final standings':race?TRIALS[g.i][0]:info.title;
+ let title=g.tick<START_TICK?'Gate opens in '+Math.ceil((START_TICK-g.tick)/120):end?'Final standings':race?TRIALS[g.i][0]:info.title;
  el('phonePhase').innerHTML=title+'<span>'+(end?timeString(g.tick/120):race?'TRIAL '+(g.i+1)+' / 7':Math.ceil((g.i===6?54:20)-sec)+'s')+'</span>';
  el('phoneTip').textContent=end?'Idol Breaker · '+TEAM.filter((n,t)=>g.final[t]===Math.max(...g.final)).join(' & '):race?TRIALS[g.i][1]:info.rule;
+ if(g.tick<START_TICK)el('phoneTip').textContent='All four teams start together. A full rune gives the strongest push.';
  if(g.phase==='final'){
   const a=g.arenas[6],p=IDOL_PHASES[a.act],i=a.siege.index;
   el('phoneTip').textContent=p.goal+' '+p.points+' '+p.unit+'  ·  '+(i+1)+'/8 '+IDOL_MOVES[i].title+' — '+IDOL_MOVES[i].note;
