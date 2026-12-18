@@ -58,6 +58,12 @@ function save(key,data){
  catch{return false}
 }
 function remember(id){
+ try {
+  const rails=Object.fromEntries(all('.rail').map(r=>[r.id,r.scrollLeft]));
+  sessionStorage.setItem(storageKey('launch'),JSON.stringify({
+   id,from:location.pathname+location.search,y:window.scrollY,hero:heroIndex,rails
+  }));
+ }catch{}
  recent=[id,...recent.filter(v=>v!==id)].slice(0,12);
  save('recent',recent);
 }
@@ -246,7 +252,27 @@ main.addEventListener('touchend',e=>{
  touch=null;
 },{passive:true});
 window.addEventListener('popstate',render);
-window.addEventListener('pageshow',e=>{if(e.persisted){recent=recover('recent');render()}});
+// A browser may restore the catalogue from its back/forward cache.
+window.addEventListener('pageshow',e=>{
+ let state=null;
+ try{
+  state=JSON.parse(sessionStorage.getItem(storageKey('restore')));
+  sessionStorage.removeItem(storageKey('restore'));
+ }catch{}
+ const restore=state && state.from===location.pathname+location.search;
+ if(restore && Number.isInteger(state.hero) && feature[state.hero])heroIndex=state.hero;
+ if(e.persisted||restore){
+  favorites.clear();
+  recover('favorites').forEach(id=>favorites.add(id));
+  recent=recover('recent');
+  render();
+ }
+ if(restore)requestAnimationFrame(()=>{
+  if(state.from!==location.pathname+location.search)return;
+  for(const r of all('.rail'))if(Number.isFinite(state.rails?.[r.id]))r.scrollTo({left:state.rails[r.id],behavior:'instant'});
+  if(Number.isFinite(state.y))window.scrollTo({top:state.y,behavior:'instant'});
+ });
+});
 window.addEventListener('storage',e=>{if(e.key===storageKey('favorites')){favorites.clear();recover('favorites').forEach(id=>favorites.add(id));render()}});
 render();
 })();

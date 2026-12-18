@@ -1,4 +1,4 @@
-const CACHE = "iron-shrine-v2";
+const CACHE = "iron-shrine-v2-lab1";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./manifest.webmanifest",
   "./assets/icon.svg", "./assets/icon-192.png", "./assets/icon-512.png",
@@ -11,21 +11,19 @@ const ASSETS = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => Promise.allSettled(ASSETS.map(asset => cache.add(asset))))
+      .then(cache => Promise.allSettled(ASSETS.map(asset => cache.add(new Request(asset, {cache: "reload"})))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+  // Cache storage is shared by all apps on this origin.
+  event.waitUntil(caches.delete("iron-shrine-v2").then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (handleLabScript(event)) return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname.includes("/@vite/") || url.pathname.includes("/node_modules/")) return;
   event.respondWith(
@@ -36,3 +34,28 @@ self.addEventListener("fetch", event => {
     }).catch(() => caches.match("./index.html")))
   );
 });
+
+// Keep the lab menu available offline without making it a requirement for installation.
+const LAB_SCRIPTS = ["/lab-nav.js", "/catalog.js"];
+self.addEventListener("install", event => {
+  event.waitUntil(Promise.allSettled(LAB_SCRIPTS.map(path => labScript(new URL(path, self.location)))));
+});
+
+function handleLabScript(event) {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || !LAB_SCRIPTS.includes(url.pathname)) return false;
+  event.respondWith(labScript(url));
+  return true;
+}
+
+async function labScript(url) {
+  const key = url.pathname;
+  try {
+    const response = await fetch(url, {cache: "no-cache", mode: "same-origin"});
+    if (response.ok && /javascript|ecmascript/i.test(response.headers.get("Content-Type") || "")) {
+      await caches.open(CACHE).then(cache => cache.put(key, response.clone())).catch(() => {});
+      return response;
+    }
+  } catch {}
+  return (await caches.match(key, {cacheName: CACHE})) || Response.error();
+}

@@ -3,18 +3,15 @@
    is enough. Its filename is NOT hardcoded here: the page posts its own URL
    on load, and every successful GET is cached as it goes. Rename the HTML
    file freely — this worker keeps working. */
-const CACHE = "ghost-author-v2";
+const CACHE = "ghost-author-v2-lab1";
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then(() => self.skipWaiting()).catch(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(cache => cache.add(new Request("./", {cache: "reload"}))).catch(() => {}).then(() => self.skipWaiting()));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", event => {
+  // Cache storage is shared by all apps on this origin.
+  event.waitUntil(caches.delete("ghost-author-v2").then(() => self.clients.claim()));
 });
 
 /* the page tells us where it actually lives */
@@ -29,6 +26,7 @@ self.addEventListener("message", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
+  if (handleLabScript(e)) return;
 
   // network first, fall back to cache — updates stay fast, offline still works
   e.respondWith(
@@ -55,3 +53,28 @@ self.addEventListener("fetch", (e) => {
       )
   );
 });
+
+// Keep the lab menu available offline without making it a requirement for installation.
+const LAB_SCRIPTS = ["/lab-nav.js", "/catalog.js"];
+self.addEventListener("install", event => {
+  event.waitUntil(Promise.allSettled(LAB_SCRIPTS.map(path => labScript(new URL(path, self.location)))));
+});
+
+function handleLabScript(event) {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || !LAB_SCRIPTS.includes(url.pathname)) return false;
+  event.respondWith(labScript(url));
+  return true;
+}
+
+async function labScript(url) {
+  const key = url.pathname;
+  try {
+    const response = await fetch(url, {cache: "no-cache", mode: "same-origin"});
+    if (response.ok && /javascript|ecmascript/i.test(response.headers.get("Content-Type") || "")) {
+      await caches.open(CACHE).then(cache => cache.put(key, response.clone())).catch(() => {});
+      return response;
+    }
+  } catch {}
+  return (await caches.match(key, {cacheName: CACHE})) || Response.error();
+}

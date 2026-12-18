@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "kanji-go-neon-v2-20260805";
+const CACHE_NAME = "kanji-go-neon-v2-20260805-lab1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -17,21 +17,19 @@ const APP_SHELL = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_SHELL))
+      .then(cache => cache.addAll(APP_SHELL.map(path => new Request(path, {cache: "reload"}))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+  // Cache storage is shared by all apps on this origin.
+  event.waitUntil(caches.delete("kanji-go-neon-v2-20260805").then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (handleLabScript(event)) return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
@@ -61,3 +59,28 @@ self.addEventListener("fetch", event => {
     })
   );
 });
+
+// Keep the lab menu available offline without making it a requirement for installation.
+const LAB_SCRIPTS = ["/lab-nav.js", "/catalog.js"];
+self.addEventListener("install", event => {
+  event.waitUntil(Promise.allSettled(LAB_SCRIPTS.map(path => labScript(new URL(path, self.location)))));
+});
+
+function handleLabScript(event) {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || !LAB_SCRIPTS.includes(url.pathname)) return false;
+  event.respondWith(labScript(url));
+  return true;
+}
+
+async function labScript(url) {
+  const key = url.pathname;
+  try {
+    const response = await fetch(url, {cache: "no-cache", mode: "same-origin"});
+    if (response.ok && /javascript|ecmascript/i.test(response.headers.get("Content-Type") || "")) {
+      await caches.open(CACHE_NAME).then(cache => cache.put(key, response.clone())).catch(() => {});
+      return response;
+    }
+  } catch {}
+  return (await caches.match(key, {cacheName: CACHE_NAME})) || Response.error();
+}
