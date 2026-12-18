@@ -62,6 +62,35 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-07",
+      "cat": "temp",
+      "title": "Hex to Heavy",
+      "desc": "지팡이를 내려놓고 망치를 들어라! 주술사 구슬 20개가 일곱 훈련장을 달리며 힘 전사로 전직합니다. 마지막 시험은 거대 석상 격파전.",
+      "tags": [
+        "헥스 투 헤비",
+        "주술사",
+        "힘 전사",
+        "전직",
+        "재교육",
+        "망치",
+        "근력 훈련",
+        "석상 격파",
+        "마블레이스",
+        "구슬",
+        "합체",
+        "변신",
+        "미니게임",
+        "관전",
+        "marble race",
+        "shaman",
+        "strength warrior",
+        "war hammer"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/Hex-to-Heavy.html"
+    },
+    {
       "id": "temp-06",
       "cat": "temp",
       "title": "Orchard Express",
