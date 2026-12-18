@@ -64,8 +64,8 @@ window.JJ_CATALOG = {
     {
       "id": "temp-12",
       "cat": "temp",
-      "title": "Starcut Convoy",
-      "desc": "네 팀의 구슬 20개가 보석을 싣고 우주산적의 포위망을 뚫습니다. 빼앗긴 보석을 되찾고 일곱 항로를 지나, 마지막 54초 동안 산적 기함의 금고를 공략하세요.",
+      "title": "Starcut Convoy: Pirate Armada",
+      "desc": "네 팀의 구슬 20개가 보석을 싣고 수송선 내부를 통과해 산적이 탈취한 열차를 가로지릅니다. 일곱 항로를 돌파하고 54초간 펼쳐지는 검은 금고 쟁탈전까지 지켜보세요.",
       "tags": [
         "스타컷 콘보이",
         "보석",
@@ -85,11 +85,20 @@ window.JJ_CATALOG = {
         "Starcut Convoy",
         "marble race",
         "pirates",
-        "gems"
+        "gems",
+        "파이럿 아르마다",
+        "산적 함대",
+        "화물열차",
+        "합체 전함",
+        "수송선",
+        "컨테이너",
+        "Pirate Armada",
+        "freighter"
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Starcut-Convoy.html"
+      "href": "temp/Starcut-Convoy.html",
+      "updated": "2026-12-19"
     },
     {
       "id": "temp-11",
