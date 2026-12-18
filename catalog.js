@@ -62,6 +62,36 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-12",
+      "cat": "temp",
+      "title": "Starcut Convoy",
+      "desc": "네 팀의 구슬 20개가 보석을 싣고 우주산적의 포위망을 뚫습니다. 빼앗긴 보석을 되찾고 일곱 항로를 지나, 마지막 54초 동안 산적 기함의 금고를 공략하세요.",
+      "tags": [
+        "스타컷 콘보이",
+        "보석",
+        "수송",
+        "운송",
+        "우주산적",
+        "우주해적",
+        "우주선",
+        "약탈",
+        "호송",
+        "마블레이스",
+        "구슬",
+        "합체",
+        "변신",
+        "미니게임",
+        "관전",
+        "Starcut Convoy",
+        "marble race",
+        "pirates",
+        "gems"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/Starcut-Convoy.html"
+    },
+    {
       "id": "temp-11",
       "cat": "temp",
       "title": "Vintage Rush · Grand Cuvée",
