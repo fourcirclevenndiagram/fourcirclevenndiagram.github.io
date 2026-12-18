@@ -119,7 +119,7 @@ window.JJ_CATALOG = {
       "id": "temp-07",
       "cat": "temp",
       "title": "Hex to Heavy",
-      "desc": "지팡이를 내려놓고 망치를 들어라! 주술사 구슬 20개가 일곱 훈련장을 달리며 힘 전사로 전직합니다. 마지막 시험은 거대 석상 격파전.",
+      "desc": "주술사 구슬 20개가 힘 전사로 전직합니다. 다섯 갈래 수로와 연속 헤어핀, 장치 광장 21곳을 돌파하고 거대 석상 격파에 도전하세요.",
       "tags": [
         "헥스 투 헤비",
         "주술사",
@@ -138,10 +138,15 @@ window.JJ_CATALOG = {
         "marble race",
         "shaman",
         "strength warrior",
-        "war hammer"
+        "war hammer",
+        "갈림길",
+        "교차로",
+        "헤어핀",
+        "압력판"
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
+      "updated": "2026-12-18",
       "href": "temp/Hex-to-Heavy.html"
     },
     {
