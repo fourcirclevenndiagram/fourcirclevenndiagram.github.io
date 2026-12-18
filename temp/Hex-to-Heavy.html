@@ -3662,8 +3662,70 @@ function crossroads(c,s,m,l,h){
 
 // Three colored viaducts. Moving lights on each feeder are powered by the
 // opposite deck's pressure plate. The bronze center rail uses retracting bumpers.
+// A deck's visible floor and its occluding mask share the same half-D samples.
+// Keep a separate hole per upper deck: a combined even/odd cut would reveal the
+// bottom level at a triple crossing. All masks use track-local coordinates.
+const deckInk=['','#62e8ff','#ffcd66','#dc99ff'],surfaceCache=new WeakMap();
+function bridgeSkin(p,d){
+ let layers=surfaceCache.get(p);
+ if(!layers){layers=[];surfaceCache.set(p,layers)}
+ if(layers[d])return layers[d];
+ let a=[],b=[],mid=[],sides=[[],[]],xlines=[],rim=[],back=[];
+ for(let i=-88;i<=88;i++){
+  let x=i*.5,q=deckBand(p,d,x),y=q.y-p.y;
+  a.push(x,y-q.w);b.unshift(x,y+q.w);mid.push(x,y);
+  sides[0].push(x,y-q.w+.38);sides[1].push(x,y+q.w-.38);
+  let border=q.w+.5*Math.sqrt(1+q.dy*q.dy);
+  rim.push(x,y-border);back.unshift(x,y+border);
+  if(i%4===0)xlines.push([x,y,q.w,q.dy])
+ }
+ let mask=new Path2D(),pts=rim.concat(back);
+ mask.rect(-320,-320,640,640);
+ mask.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)mask.lineTo(pts[i],pts[i+1]);
+ mask.closePath();
+ return layers[d]={a,b,mid,sides,xlines,poly:a.concat(b),mask}
+}
+function deckPips(c,d,x,y,r){
+ const color=deckInk[d];
+ c.save();c.translate(x,y);c.scale(r,r);
+ for(let i=0;i<d;i++){
+  let k=(i-(d-1)*.5)*.63;
+  rect(c,k-.17,-.78,.34,1.56,.12,color)
+ }
+ c.restore()
+}
+function bridgeBadge(c,m,d,x){
+ const p=m.fly,g=deckBand(p,d,x),color=deckInk[d];
+ c.save();c.translate(x,g.y-p.y);
+ c.rotate(-m.a);
+ disc(c,0,0,1.72,'#100f21f0',color,.15);disc(c,0,0,1.43,null,color+'55',.08);
+ deckPips(c,d,0,0,1.16);
+ c.restore()
+}
+function bridgeMap(c,s,m,sorted){
+ // Side by side readout of the deck IDs, even under two stacked spans.
+ text(c,'SKY LOOM',16,21,21,white);
+ text(c,'BRIDGE TRACKER',372,21,20,lav,'right');
+ for(let d=1;d<=3;d++){
+  let hue=deckInk[d],y=22+32*d;
+  rect(c,12,y-14,366,28,6,'#0e0a1c');
+  deckPips(c,d,33,y,11);
+  segment(c,[56,y,331,y],hue+'36',17);
+  segment(c,[56,y,331,y],hue+'b0',2.5);
+  for(let x of [80,136,190,244,298])chevron(c,x,y,0,11,hue+"b5",.18);
+  let count=0;
+  for(let b of sorted.slice().reverse()){
+   if(b.deck!==d)continue;
+   let x=56+clip((b.u-m.fly.u+44)/88,0,1)*275;
+   disc(c,x,y+2.6*clip((b.v-deckLine(m.fly,d,b.u-m.fly.u))/2,-1,1),6.5,COLORS[b.team],b===sorted[0]?white:'#0d061c',1.7);
+   count++
+  }
+  text(c,String(count),368,y,22,hue,'right');
+ }
+}
+
 function skybridge(c,s,m){
- const p=m.fly,k=s.sky[m.i],colors=['','#61e5ff','#ffd282','#e29dff'];
+ const p=m.fly,k=s.sky[m.i],colors=deckInk;
  c.save();c.translate(p.u,p.y);
  for(let x of [-32,0,32]){
   disc(c,x,0,10,'#120a25','#584773',.35);sigil(c,x,0,9,s.tick*.002,'#b987ff',.56);
@@ -3674,18 +3736,16 @@ function skybridge(c,s,m){
  for(let d of [1,2,3]){
   const hue=colors[d],head=d===1?k.a:k.b,connected=d===1?k.b:k.a;
   const lit=d!==2&&connected>=0, hot=d===1?k.bid:k.aid;
-  let a=[],b=[],mid=[],poly=[],sides=[[],[]],xlines=[];
-  for(let i=-88;i<=88;i++){
-   let x=i*.5,q=deckBand(p,d,x),y=q.y-p.y;
-   a.push(x,y-q.w);b.unshift(x,y+q.w);mid.push(x,y);
-   sides[0].push(x,y-q.w+.38);sides[1].push(x,y+q.w-.38);
-   if(i%4===0)xlines.push([x,y,q.w,q.dy])
+  const {a,b,mid,poly,sides,xlines}=bridgeSkin(p,d);
+  if(d>1){
+   c.save();c.translate(.2,.9);
+   for(let w of [3.3,2.1,1.12])path(c,poly,null,'#06041540',w);
+   c.restore()
   }
-  poly=a.concat(b);
   c.save();c.translate(0,.64);path(c,poly,'#070418d9','#0904178c',1.15);c.restore();
   const fill=c.createLinearGradient(-44,0,44,0);
-  let shade=['','#164060','#50354c','#48236a'][d];
-  fill.addColorStop(0,'#2d2143');fill.addColorStop(.46,shade);fill.addColorStop(.79,lit?['','#176067','','#663281'][d]:shade);fill.addColorStop(1,'#332348');
+  let shade=['','#154663','#66422a','#552780'][d];
+  fill.addColorStop(0,['','#183048','#422e29','#37204f'][d]);fill.addColorStop(.46,shade);fill.addColorStop(.79,lit?['','#176067','','#663281'][d]:shade);fill.addColorStop(1,['','#183048','#422e29','#37204f'][d]);
   path(c,poly,fill);
   c.save();c.clip();
   for(let [x,y,w,a] of xlines){
@@ -3705,7 +3765,8 @@ function skybridge(c,s,m){
    segment(c,rail,'#725481',.57);
    segment(c,rail,'#20152a',.35);segment(c,rail,hue,.12)
   }
-  for(let side of sides)segment(c,side,hue+'61',.07);
+  for(let side of sides)segment(c,side,hue+'b9',.112);
+  for(let side of [-1,1])bridgeBadge(c,m,d,side*32.8);
   for(let [x,y,w,dy] of xlines)if(x%4===0)for(let q of [-1,1]){
    disc(c,x,y+w*q,.23,'#17132d',hue,.058);
    disc(c,x,y+w*q,.095,x%12===0?'#ffffff':hue)
@@ -3989,28 +4050,43 @@ function orb(c,b,x,y,r){
  c.drawImage(img,x-r,y-r,2*r,2*r)
 }
 function actors(c,s,m,tr){
- const t=s.tick*DT;
- for(let b of s.balls){
+ if(s.phase!=='race'||!s.balls.some(b=>b.deck)){
+  renderRunners(c,s,m,tr,s.balls,0,[]);
+  return
+ }
+ const world=c.getTransform(),p=m.fly,labels=[];
+ for(let d=0;d<=3;d++){
+  const pack=s.balls.filter(b=>(b.deck||0)===d);
+  if(!pack.length)continue;
+  c.save();
+  if(d>0&&d<3){
+   c.translate(m.x,m.y);c.rotate(m.a);c.translate(p.u,p.y);
+   for(let upper=d+1;upper<=3;upper++)c.clip(bridgeSkin(p,upper).mask,'evenodd');
+   c.setTransform(world)
+  }
+  renderRunners(c,s,m,tr,pack,d,labels);
+  c.restore()
+ }
+}
+function renderRunners(c,s,m,tr,pack,deck,labels){
+ for(let b of pack){
   let col=COLORS[b.team],p=tr.length-1,px=b.x,py=b.y;
   for(let j=p;j>=0;j--){
    let a=tr[j],age=s.tick-a.tick;if(age>24)break;
    let x=a.xy[2*b.id],y=a.xy[2*b.id+1],z=1-age/26;
-   c.globalAlpha=z*(b.deck&&inBelowDeck(m,b)?.17:.57);segment(c,[px,py,x,y],col,.68*z+.01);px=x;py=y
+   c.globalAlpha=z*.57;segment(c,[px,py,x,y],col,.68*z+.01);px=x;py=y
   }
   c.globalAlpha=1
  }
  for(let h of s.bonds){
   let a=s.balls[h.a],b=s.balls[h.b];
+  if((a.deck||b.deck||0)!==deck||(a.deck&&b.deck&&a.deck!==b.deck))continue;
   segment(c,[a.x,a.y,b.x,b.y],dark,.55);segment(c,[a.x,a.y,b.x,b.y],gold,.37);
   segment(c,[a.x,a.y,b.x,b.y],'#fffbe8',.126)
  }
- for(let b of (s.balls.some(b=>b.deck)?s.balls.slice().sort((a,b)=>(a.deck||0)-(b.deck||0)):s.balls)){
+ for(let b of pack){
   let col=COLORS[b.team];
   if(Math.abs(b.x-s.cam.x)>s.cam.w*.64)continue;
-  if(b.deck&&inBelowDeck(m,b)){
-   disc(c,b.x,b.y,.47,col+'9a','#120d24',.09);
-   disc(c,b.x,b.y,.62,null,col+'cd',.07);continue
-  }
   disc(c,b.x+.09,b.y+.18,.58,'#0b041c99');
   if(b.form||b.role||s.tick-b.flash<10)aura(c,b.x,b.y,1.46,col,'88');
   if(b.form){
@@ -4044,8 +4120,9 @@ function actors(c,s,m,tr){
   if(b.rank&&s.phase==='race')disc(c,b.x,b.y,.68,null,col,.08);
   if(b.stuck>42&&!b.rank)disc(c,b.x,b.y,.6+.018*(b.stuck-42),null,'#a2f1ff',.1)
  }
- let labels=[];
  for(let e of s.effects.slice().reverse()){
+  const source=s.balls[e.id];
+  if((source.deck||0)!==deck)continue;
   let age=(s.tick-e.at)/120;
   if(age<.32){
    c.globalAlpha=1-age/.32;
@@ -4053,7 +4130,7 @@ function actors(c,s,m,tr){
     segment(c,[e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,e.x+Math.cos(a)*(r+.26),e.y+Math.sin(a)*(r+.26)],e.color,.072)}
    c.globalAlpha=1
   }
-  if(e.label&&labels.length<4&&age<.92){
+  if(e.label&&labels.length<4&&age<.92&&!(deck&&inBelowDeck(m,source))){
    let b=s.balls[e.id],x=b.x,y=b.y-1.21-1.1*age;
    if(labels.some(z=>Math.abs(z[0]-x)<6&&Math.abs(z[1]-y)<1.04))continue;
    c.globalAlpha=clip((.92-age)*4,0,1);text(c,e.label,x,y,.86,e.color,'center',6,true);c.globalAlpha=1;labels.push([x,y])
@@ -4125,6 +4202,8 @@ function miniRoute(c,s,m,sorted,lev,n){
  }
  c.globalAlpha=.18+.82*near;
  rect(c,0,0,390,176,13,'#120c24ec','#715091',1.3);
+ if(sorted.some(b=>b.deck))bridgeMap(c,s,m,sorted);
+ else{
  text(c,'NEXT',15,22,20,lav);
  text(c,['BREAK THE HEX','IRON PRESS','GUARD DUTY','SHARD VOLLEY','FORGE RELAY','BLADE DANCE','IDOL BREAKER'][m.i],373,22,24,col,'right',272);
  c.save();rect(c,12,39,366,97,8,'#0b0719');c.clip();
@@ -4142,6 +4221,7 @@ function miniRoute(c,s,m,sorted,lev,n){
   disc(c,x,y,b===lead?5.8:4.7,COLORS[b.team],b===lead?white:'#160e2a',1.45)
  }
  c.restore();
+ }
  text(c,'AVG STR   '+lev,16,155,23,gold);
  text(c,n+' / 20 WARRIORS',373,155,23,white,'right');
  c.restore()
@@ -4200,7 +4280,7 @@ function hud(c,s){
   }
   if(!s.n&&t>7){
    let u=sorted[0].u,bend=insideFold(m,u),zone=m.districts.find(v=>u+2>v.l&&u<v.h);
-   let msg=passage(m,u)?'SKY LOOM   /   Light the far bridge for a 1.65× boost.':
+   let msg=passage(m,u)?'SKY LOOM   /   Three separate bridges. Light the far side for 1.65×.':
     zone&&zone.bank!==undefined&&m.banks[zone.bank].rocks.length>=5?'SWITCHYARD   /   Cross the lit cuts to change lanes.':bend?'DOUBLE BACK   /   Follow the turns. Three decks share the same pass.':
     m.crosses.some(v=>Math.abs(u-v.u)<13)?'CROSSING   /   Opposing lines merge at full speed.':
     zone&&m.valves.some(v=>v.u>u-18&&v.u<u+15)?'RUNE LINK   /   Touch the gold plate to open the far lane.':'';
