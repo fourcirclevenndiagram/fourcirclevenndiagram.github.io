@@ -62,6 +62,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-10",
+      "cat": "temp",
+      "title": "The Rose Accord",
+      "desc": "엘라라의 장미를 두고 네 기사가 겨룹니다. 구슬 20개가 기사의 창을 밀어 길을 열고, 하트 모양 성탑을 지나 마지막 48초 동안 장미를 엘라라에게 보냅니다.",
+      "tags": [
+        "더 로즈 어코드",
+        "기사",
+        "히로인 쟁탈전",
+        "엘라라",
+        "장미",
+        "하트",
+        "마블레이스",
+        "구슬",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "marble race",
+        "knights",
+        "rose"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/The-Rose-Accord.html"
+    },
+    {
       "id": "temp-09",
       "cat": "temp",
       "title": "Jinx Rush",
