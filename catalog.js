@@ -62,6 +62,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-08",
+      "cat": "temp",
+      "title": "Fourfold",
+      "desc": "사각사각, 세모세모! 선두가 밟은 발판이 미로를 네 단계로 바꿉니다. 네 팀의 구슬 20개가 변신하고 합체하며 일곱 미로를 달립니다. 마지막 48초에는 거대한 사각 보석을 골대에 튕겨 넣으세요.",
+      "tags": [
+        "포폴드",
+        "사각사각 세모세모",
+        "사각형",
+        "삼각형",
+        "4단 변신",
+        "움직이는 미로",
+        "미로 탐험",
+        "마블레이스",
+        "구슬",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "marble race",
+        "the shifting maze",
+        "fourfold"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-18",
+      "href": "temp/Fourfold.html"
+    },
+    {
       "id": "temp-07",
       "cat": "temp",
       "title": "Hex to Heavy",
