@@ -62,6 +62,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-16",
+      "cat": "temp",
+      "title": "Deepbreak Expedition",
+      "desc": "좁은 틈에서 출발한 네 탐험대가 암벽을 밀어 일곱 동굴을 개척합니다. 앞 팀이 뚫은 틈을 누가 먼저 차지할까요? 갈림길의 수압과 자력, 마지막 54초의 태양석 발사까지 구슬 20개가 한 무대에서 겨룹니다.",
+      "tags": [
+        "딥브레이크",
+        "탐험대",
+        "동굴",
+        "개척",
+        "광맥",
+        "구슬",
+        "마블레이스",
+        "물리",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "Deepbreak Expedition",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Deepbreak-Expedition.html"
+    },
+    {
       "id": "temp-15",
       "cat": "temp",
       "title": "Scorch Bowl: Boiling Point",
