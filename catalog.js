@@ -62,6 +62,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-15",
+      "cat": "temp",
+      "title": "Scorch Bowl: Korean Ramyeon Rush",
+      "desc": "라면 봉지를 뜯고 꼬불꼬불한 면을 밀며 펄펄 끓는 매운 국물 속으로! 네 팀의 구슬 20개가 일곱 코스를 달립니다. 마지막 54초에는 면을 불리고 매운 양념에 버무려 움직이는 젓가락에 올립니다.",
+      "tags": [
+        "스코치 볼",
+        "매운 라면",
+        "한국식 라면",
+        "고추",
+        "젓가락",
+        "구슬",
+        "마블레이스",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "Scorch Bowl",
+        "Ramyeon",
+        "Ramen",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-19",
+      "href": "temp/Scorch-Bowl.html"
+    },
+    {
       "id": "temp-14",
       "cat": "temp",
       "title": "Gridfall: Hex Rebellion",
