@@ -64,8 +64,8 @@ window.JJ_CATALOG = {
     {
       "id": "temp-14",
       "cat": "temp",
-      "title": "Gridfall: The Hex Invasion",
-      "desc": "네모 격자 왕국에 육각 퍼즐 군단이 쳐들어왔습니다. 네 팀의 구슬 20개가 벌집을 깨고 블록을 밀며 여섯 전선을 돌파합니다. 마지막 54초, 육각 조각을 네모로 빚어 빈칸을 채우세요.",
+      "title": "Gridfall: Hex Rebellion",
+      "desc": "육각 군단이 네모 왕국을 침공했습니다. 파란 구슬이 연 문으로 초록 팀이 추월할 수도 있어요. 네 팀의 구슬 20개가 여섯 전선을 돌파하고, 다섯 개가 뭉치면 수호 로봇으로 변신합니다. 마지막 60초는 여왕과의 결전입니다.",
       "tags": [
         "그리드폴",
         "네모 격자",
@@ -80,12 +80,17 @@ window.JJ_CATALOG = {
         "미니게임",
         "관전",
         "Gridfall",
-        "Hex Invasion",
-        "marble race"
+        "marble race",
+        "Hex Rebellion",
+        "수호 로봇",
+        "보스전",
+        "육각 여왕",
+        "소용돌이"
       ],
       "group": "마블레이스",
       "added": "2026-12-19",
-      "href": "temp/Gridfall.html"
+      "href": "temp/Gridfall.html",
+      "updated": "2026-12-19"
     },
     {
       "id": "temp-13",
