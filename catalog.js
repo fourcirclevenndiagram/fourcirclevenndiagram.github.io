@@ -62,6 +62,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-14",
+      "cat": "temp",
+      "title": "Gridfall: The Hex Invasion",
+      "desc": "네모 격자 왕국에 육각 퍼즐 군단이 쳐들어왔습니다. 네 팀의 구슬 20개가 벌집을 깨고 블록을 밀며 여섯 전선을 돌파합니다. 마지막 54초, 육각 조각을 네모로 빚어 빈칸을 채우세요.",
+      "tags": [
+        "그리드폴",
+        "네모 격자",
+        "육각형",
+        "퍼즐",
+        "벌집",
+        "침공",
+        "구슬",
+        "마블레이스",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "Gridfall",
+        "Hex Invasion",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-19",
+      "href": "temp/Gridfall.html"
+    },
+    {
       "id": "temp-13",
       "cat": "temp",
       "title": "The Rose Accord: War of the Four Knights",
