@@ -64,8 +64,8 @@ window.JJ_CATALOG = {
     {
       "id": "temp-15",
       "cat": "temp",
-      "title": "Scorch Bowl: Korean Ramyeon Rush",
-      "desc": "라면 봉지를 뜯고 꼬불꼬불한 면을 밀며 펄펄 끓는 매운 국물 속으로! 네 팀의 구슬 20개가 일곱 코스를 달립니다. 마지막 54초에는 면을 불리고 매운 양념에 버무려 움직이는 젓가락에 올립니다.",
+      "title": "Scorch Bowl: Boiling Point",
+      "desc": "대파가 배수구를 막으면 국물이 넘치고, 면발 다리가 밀려나 새 길이 열립니다. 네 팀 구슬 20개가 매운 한국식 라면의 일곱 코스를 달리고, 마지막 54초 동안 증기와 회전 국자, 젓가락 두 쌍을 넘습니다.",
       "tags": [
         "스코치 볼",
         "매운 라면",
@@ -81,11 +81,15 @@ window.JJ_CATALOG = {
         "Scorch Bowl",
         "Ramyeon",
         "Ramen",
-        "marble race"
+        "marble race",
+        "Boiling Point",
+        "보일링 포인트",
+        "리마스터"
       ],
       "group": "마블레이스",
       "added": "2026-12-19",
-      "href": "temp/Scorch-Bowl.html"
+      "href": "temp/Scorch-Bowl.html",
+      "updated": "2026-12-20"
     },
     {
       "id": "temp-14",
