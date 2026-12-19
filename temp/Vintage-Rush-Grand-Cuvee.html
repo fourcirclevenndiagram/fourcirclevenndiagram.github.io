@@ -1023,6 +1023,8 @@ footer{padding:.85em 0 1.05em;font-size:clamp(11px,1.68vw,15px)}
 <h3>Read the cellar floor</h3>
 <p>The starting gate holds for five seconds. The marbles build speed over three. Watch the <strong>valves</strong> turn under off-center hits. A full ring gives the strongest kick. Silver treads coast, pink jets run upstream and green jets add speed.</p>
 <p>Heavy traffic drains a valve. It cools down, stores energy and feeds the next outlet. Boosts add to each marble’s momentum, so an edge hit can slip past the pack.</p>
+<h3>Race 4 · Hydraulic presses</h3>
+<p>Look for alternating strokes, twin presses and angled jaws. Amber signals a closing head. A linked pair can push it back on impact. The lane stays open briefly for everyone.</p>
 <h3>Watch and replay</h3>
 <p>Press Space to pause or play. Drag the timeline or use ← and → to skip 10s. H or the eye hides controls. Double-tap the picture or press H to bring them back.</p>
 <p>Replay repeats the same seed. New Race draws another. Use Set seed on the title screen to revisit a race.</p>
@@ -1462,8 +1464,22 @@ function liquidPush(g,a,b,field,drag,v){
  if(audit&&field.kind>=0)observe(g,'current'+field.kind,b)
 }
 
+// Decorative shaft angles belong to the deterministic snapshot, not wall-clock time.
+function machineAxleBank(){
+ return world.map(a=>({charge:0,angles:a.units.map(()=>0)}));
+}
+function advanceMachineAxles(g){
+ for(let i=0;i<g.machineAxles.length;i++){
+  let a=g.machineAxles[i],desired=i===g.s?clamp(g.load,0,1):0;
+  // Ease the visual charge indicator independently of gameplay pressure.
+  // A changing load alters angular speed, never accumulated phase.
+  a.charge+=(desired-a.charge)*min(1,6*dt);
+  let delta=(.55+.18*a.charge)*dt;
+  for(let j=0;j<a.angles.length;j++)a.angles[j]+=j%2?-delta:delta;
+ }
+}
 function fresh(seed){
- let g={tick:0,seed,rng:seed>>>0,at:0,s:0,phase:0,score:four(),minis:four(),final:four(),gain:four(),recent:four(),last:four(),oak:four(),grade:four(),links:[],fx:[],pop:[],news:[],balls:[],cam:{x:13,y:0,z:69},order:[0,1,2,3],history:[],prev:null};
+ let g={tick:0,seed,rng:seed>>>0,at:0,s:0,phase:0,score:four(),minis:four(),final:four(),gain:four(),recent:four(),last:four(),oak:four(),grade:four(),links:[],fx:[],pop:[],news:[],balls:[],cam:{x:13,y:0,z:69},order:[0,1,2,3],history:[],prev:null,machineAxles:machineAxleBank()};
  function shuffle(a){for(let i=a.length-1;i>0;i--){let j=floor(rand(g)*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
  shuffle(g.order);let grid=shuffle(list(20,i=>i));
  // Preserve the seeded grid and RNG sequence used by previous races.
@@ -1471,7 +1487,133 @@ function fresh(seed){
  return {id,t:floor(id/5),x:-3+floor(j/5)*2.35,y,vx:0,vy:0,m:1,r:.5,form:0,ang:0,spin:0,tail:[],work:0,rec:0,impact:-18,boost:-1,gas:0,pulse:0}});
  beginRace(g);g.at=GRID;for(let b of g.balls)b.since=GRID;return g
 }
+// Cross Press only. Local coordinates u run along the lane, v across it.
+// Left and right faces move on independent damped hydraulic slides.
+const dieNames=['Alternating feed','Twin press','Crosscut'],
+ diePaint=['#ffb759','#57f1ed','#ff82bd'];
+function pressBuild(){
+ const pairs=[
+ // bank, centre, lane angle, half-width, lateral offset, ram seats [stop, open, base]
+ [0,29,-8,0,3.25,0,null,[-3.35,7.9,18]],
+ [0,66,17,90,3.8,.4,[-6.6,5.8,18.5],null],
+ [0,103,72,0,3.8,.9,null,[-1.95,9.3,20]],
+ [0,104,1,0,3.5,1.5,[1.7,10.4,17],[1.35,5.2,10.4]],
+ [1,191,70,90,3.35,.3,[-3,10,18],null],
+ [1,191,57,90,3.45,.2,[1.05,8.6,17],[1.05,8.6,17]],
+ [1,176,-64,90,3.75,.05,[1.1,6.3,11.5],[1.15,9.5,17]],
+ [1,203,-64,90,3.75,1.2,[1.15,9.5,17],[1.1,6.3,11.5]],
+ [2,142,-62,45,3.75,.1,[-.65,8.25,17],null],
+ [2,259,-83,-6,3.65,.3,[1.3,11,20],[1.45,4.6,9]],
+ [2,260,-9,-17,3.7,1.5,[1.24,7.3,13],[1.3,9,17]],
+ [2,304,-36,72,3.3,.1,[1.45,7.2,13],[1.16,10.6,19]],
+ [2,327,1,32,3.65,.7,[1.15,8,14],[1.1,7.7,14]]
+ ];
+ return pairs.map(([bank,x,y,degrees,half,shift,L,R],i)=>{
+  const angle=degrees*PI/180,ux=cos(angle),uy=sin(angle);
+  return {bank,x,y,half,angle,ux,uy,shift,faces:[L,R].map((f,k)=>f&&({side:k?1:-1,lo:f[0],hi:f[1],base:f[2]})).filter(Boolean)}
+ })
+}
+const pressBed=pressBuild();
+function pressInit(g){
+ g.presses=pressBed.map((q,i)=>({jaws:q.faces.map((f,k)=>({
+  x:f.hi,v:0,light:0,team:-1,linked:0,hold:0,cool:0,relief:0,hits:0,boosts:0
+ }))}));
+ g.pressFlash=null;
+}
+function pressCycle(g){
+ const sec=(g.tick-g.at)*dt;
+ for(let i=0;i<pressBed.length;i++){
+  const q=pressBed[i],p=g.presses[i];
+  for(let k=0;k<p.jaws.length;k++){
+   const f=q.faces[k],z=p.jaws[k];
+   let ph=(sec+q.shift+(q.bank===2?k*.7:0)+(g.seed%31)*.026)*TAU/[2.62,2.12,2.42][q.bank];
+   let target=mix(f.lo,f.hi,smooth(.41+.71*cos(ph)));
+   if(z.hold>g.tick||z.relief>g.tick)target=f.hi;
+   z.v+=dt*(112*(target-z.x)-17*z.v);
+   z.v=clamp(z.v,-16,21);
+   z.x+=dt*z.v;if(z.x<f.lo){z.x=f.lo;z.v=max(0,z.v)}if(z.x>f.hi){z.x=f.hi;z.v=min(0,z.v)}
+   z.light*=.947;z.linked=max(0,z.linked-dt*1.07);
+  }
+ }
+}
+// Local fluid follows the aperture as it shifts. Only bias the approaching
+// stream, leaving the linked bodies and other runners free to push the heads.
+function pressCurrent(g,b,x,y,fx,fy){
+ for(let i=0;i<pressBed.length;i++){
+  let q=pressBed[i],dx=x-q.x,dy=y-q.y;
+  if(abs(dx)>25||abs(dy)>25)continue;
+  let u=dx*q.ux+dy*q.uy,v=dy*q.ux-dx*q.uy,forward=fx*q.ux+fy*q.uy,edge=abs(u)-q.half;
+  if(edge>10||abs(v)>19||edge>0&&u*forward>.12)continue;
+  let lo=-9,hi=9,reach=false;
+  for(let j=0;j<q.faces.length;j++){
+   let f=q.faces[j],z=g.presses[i].jaws[j],expected=z.x+min(0,z.v)*.11;
+   if(f.side<0)lo=-max(f.lo,expected);else hi=max(f.lo,expected);
+   if(v*f.side>-2.9&&v*f.side<f.base+2)reach=true
+  }
+  if(!reach&&q.faces.length===1)continue;
+  if(g.tick-b.since>100&&edge<4){
+    for(let z of g.presses[i].jaws)z.relief=g.tick+64;
+  }
+  let desired=clamp(v,lo+1.02,hi-1.02),slip=fy*q.ux-fx*q.uy;
+  if(abs(desired-v)<.01)continue;
+  let w=smooth((10-edge)/9)*clamp((20-abs(v))*.5,0,1);
+  let bias=clamp((desired-v)*.39-slip*.82,-1.45,1.45)*w;
+  fx-=q.uy*bias;fy+=q.ux*bias
+ }
+ return [fx,fy]
+}
+// Continuous pressure surface. Resolve the same rounded rectangle used by
+// the visible head, including the extra contact lobes of transformed racers.
+function pressHit(g,a,b,q,f,z,i,ox,oy,r){
+ let dx=(b.x+ox-a.o.x)*a.u-q.x,dy=(b.y+oy-a.o.y)*a.u-q.y;
+ let u=dx*q.ux+dy*q.uy,v=f.side*(dy*q.ux-dx*q.uy);
+ if(abs(u)>q.half+r||v<z.x-r||v>f.base+r)return;
+ const cr=.68;
+ let du=u-clamp(u,-q.half+cr,q.half-cr),dv=v-clamp(v,z.x+cr,f.base-cr);
+ let d=norm(du,dv);if(d>=r+cr)return;
+ if(d<1e-7){
+  let a0=q.half-cr-abs(u),b0=v-z.x-cr,c0=f.base-cr-v;
+  if(a0<min(b0,c0)){du=u<0?-1:1;dv=0;d=-a0}
+  else{du=0;dv=b0<c0?-1:1;d=-min(b0,c0)}
+ }else{du/=d;dv/=d}
+ const nx=(du*q.ux-dv*q.uy*f.side)*a.u,ny=(du*q.uy+dv*q.ux*f.side)*a.u;
+ const pushFace=clamp(-dv,0,1),faceV=pushFace?-z.v*pushFace:0;
+ let depth=r+cr-d;
+ b.x+=nx*depth;b.y+=ny*depth;
+ const rel=b.vx*nx+b.vy*ny-faceV;
+ if(rel>=0)return;
+ let impulse=-rel*1.13/(1/b.m+pushFace*pushFace/9.5);
+ b.vx+=nx*impulse/b.m;b.vy+=ny*impulse/b.m;
+ b.spin=clamp(b.spin+(ox*ny-oy*nx)*impulse,-30,30);
+ z.v=min(21,z.v+impulse*pushFace/9.5);
+ if(impulse>2){z.light=1;glow(g,b,diePaint[q.bank],impulse*.55);z.hits++;if(audit)observe(g,'piston',b,i,impulse)}
+ if(z.cool>g.tick||pushFace<.12||impulse<1.25||z.x>f.hi-.85)return;
+ let link=g.links.find(l=>l.a===b.id||l.b===b.id);if(!link)return;
+ // A linked pair can depress the return valve. Force is transferred on
+ // contact only, and the open path stays available to all teams.
+ let ids=component(g,b.id),massSum=0;
+ for(let id of ids)massSum+=g.balls[id].m;
+ z.v=min(21,z.v+min(16,5+massSum*2.2+link.p*2.7));
+ z.hold=g.tick+round(Hz*min(.94,.36+.092*ids.length+.13*link.p));
+ z.boosts++;z.team=b.t;z.linked=1;z.cool=z.hold+14;
+ g.pressFlash={at:g.tick,i,side:f.side,ids,team:b.t};
+ if(audit)observe(g,'backdrive',b,i,ids);
+}
+function pressContact(g,a,b){
+ const x=(b.x-a.o.x)*a.u,y=(b.y-a.o.y)*a.u;
+ for(let i=0;i<pressBed.length;i++){
+  const q=pressBed[i],dx=x-q.x,dy=y-q.y;
+  if(abs(dx)>23||abs(dy)>23||abs(dx*q.ux+dy*q.uy)>q.half+1.25)continue;
+  for(let k=0;k<q.faces.length;k++){
+   let f=q.faces[k],z=g.presses[i].jaws[k];
+   pressHit(g,a,b,q,f,z,i,0,0,b.r);
+   if(b.form)for(let p of formsDef[b.form])pressHit(g,a,b,q,f,z,i,...p)
+  }
+ }
+}
+
 function beginRace(g){
+ if(g.s===3)pressInit(g);else if(g.presses){delete g.presses;delete g.pressFlash}
  let a=world[g.s];g.at=g.tick;g.phase=0;g.hub=a.hub;g.finish=[];g.open=false;g.doorTicks=0;g.recent=four();g.gain=four();
  g.valves=valveBank(a,g.seed);g.parts=plant(a);g.hits=a.jobs.map(j=>j.options.map(()=>0));g.load=0;g.sorted=list(20,i=>i);g.lead=0;
  for(let b of g.balls){b.rank=0;b.mask=0;b.job=0;b.left=0;b.hold=0;b.end=0;b.wake=0;select(g,a,b)}
@@ -1622,6 +1764,7 @@ function steer(g,a,b){
  if(g.s===7){let go=sin(theta*.66+y*.04)>0;v*=1+.27*w*(go=== (abs(fx)>abs(fy))?1:-1)}
  }
  if(!b.riding&&dist<1.6&&gap>4){drag=max(10,drag)}
+ if(g.s===3&&!b.riding)[fx,fy]=pressCurrent(g,b,x,y,fx,fy);
  if(g.prev&&x<31)sportExit(g.prev,b)
  if(g.tick>=b.boost&&launch===1)for(let k=0;k<a.pads.length;k++){
   let z=a.pads[k];if((x-z.x)**2+(y-z.y)**2<=12.25){pressPad(g,a,b,x,y,k,v);break}
@@ -1633,34 +1776,90 @@ function steer(g,a,b){
  else push(b,v*(fx*a.u-fy*a.v),v*(fy*a.u+fx*a.v),drag)
 }
 function updateCam(g){
- let h=g.hub,c=g.cam,tx=h.x,ty=h.y,z=26,rate=4.3;
+ // Broadcast camera state is independent of the official race order and is saved in each seed checkpoint.
+ const h=g.hub,c=g.cam,A=g.balls;
+ if(!g.phase&&g.tick%6===0){
+  // Preserve the official live scoreboard order and leader exactly as before.
+  g.sorted.sort((i,j)=>{let a=A[i],b=A[j];return (a.rank||99)-(b.rank||99)||b.job-a.job||a.left-b.left});
+  g.lead=g.sorted[min(19,g.finish.length)]
+ }
+ if(c.vx===undefined)Object.assign(c,{vx:0,vy:0,vz:0,ax:0,ay:0,az:0,subject:-1,stage:-1,chosenAt:-1,challenger:-1,challengeSince:-1});
+ let tx=h.x,ty=h.y,z=29;
  if(!g.phase){
- let A=g.balls;
- if(g.tick%6===0){
- g.sorted.sort((i,j)=>{let a=A[i],b=A[j];return (a.rank||99)-(b.rank||99)||b.job-a.job||a.left-b.left});
- g.lead=g.sorted[min(19,g.finish.length)]
+  const preferred=A[g.lead];
+  const current=A[c.subject];
+  if(c.stage!==g.s||!current||current.rank){
+   c.stage=g.s;c.subject=g.lead;c.chosenAt=g.tick;c.challenger=-1;c.challengeSince=-1;
+  }else if(preferred&&!preferred.rank&&preferred.id!==current.id){
+   // A brief ranking oscillation does not create a camera cut. Only a sustained,
+   // significant lead or an out-of-frame subject can replace the current focus.
+   const separation=norm(preferred.x-current.x,preferred.y-current.y),
+      advance=preferred.job-current.job,
+      distanceGain=current.left-preferred.left,
+      qualifies=advance>1||(advance===1&&separation>18)||(advance===0&&distanceGain>10&&separation>15),
+      watch=separation>38&&advance>=0;
+   if(qualifies||watch){
+    if(c.challenger!==preferred.id){c.challenger=preferred.id;c.challengeSince=g.tick}
+    if(g.tick-c.chosenAt>=round(Hz*.7)&&g.tick-c.challengeSince>=round(Hz*.30)){
+     c.subject=preferred.id;c.chosenAt=g.tick;c.challenger=-1;c.challengeSince=-1
+    }
+   }else{c.challenger=-1;c.challengeSince=-1}
+  }else{c.challenger=-1;c.challengeSince=-1}
+  const b=A[c.subject]||preferred;
+  let sum=0,mx=0,my=0,mvx=0,mvy=0,spreadX=0,spreadY=0;
+  for(let o of A){
+   if(o.rank)continue;
+   const dx=o.x-b.x,dy=o.y-b.y,d2=(dx/31)**2+(dy/18)**2;
+   // Soft spatial falloff, not a rectangular inclusion test: no pack members pop in or out.
+   const w=1/(1+d2*d2)*Math.pow(.72,min(6,abs(o.job-b.job)));
+   mx+=w*o.x;my+=w*o.y;mvx+=w*o.vx;mvy+=w*o.vy;
+   spreadX+=w*dx*dx;spreadY+=w*dy*dy;sum+=w
+  }
+  sum=max(sum,1e-6);
+  const cx=mx/sum,cy=my/sum,wx=mvx/sum,wy=mvy/sum;
+  tx=mix(b.x,cx,.38)+.29*clamp(mix(b.vx,wx,.55),-36,36);
+  ty=mix(b.y,cy,.42)+.26*clamp(mix(b.vy,wy,.55),-36,36);
+  z=clamp(35+.34*sqrt(spreadY/sum)+.13*sqrt(spreadX/sum)+.10*abs(wy),35,49);
+  // Give some weight to the actual leader so a long-lived broadcast subject does
+  // not let the race disappear off-screen. The camera spring filters these changes.
+  if(preferred&&!preferred.rank){
+   const sep=norm(preferred.x-b.x,preferred.y-b.y),pull=.20+.18*smooth((sep-13)/35);
+   tx=mix(tx,preferred.x+.22*clamp(preferred.vx,-36,36),pull);
+   ty=mix(ty,preferred.y+.20*clamp(preferred.vy,-36,36),pull);
+   z+=clamp((abs(preferred.y-b.y)-10)*.30,0,9)
+  }
+  // Blend to the finish hub rather than switching zoom and target on the first arrival.
+  let d=dist(b,h),approach=b.job===world[g.s].jobs.length-1?smooth(1-d/39):0,
+      gather=smooth(g.finish.length/6),preFinish=max(approach,gather);
+  tx=mix(tx,h.x,preFinish);ty=mix(ty,h.y,preFinish);
+  z=mix(z,31,preFinish);
+ }else if(g.s<7){
+  let p=smooth(((g.tick-g.at)/Hz-18)*.50),a=world[g.s+1];
+  tx+=a.u*2.2*p;ty+=a.v*1.3*p;z+=3*p
  }
- let b=A[g.lead],n=0,mx=0,my=0;
- for(let j of g.sorted){let v=A[j];if(v.rank||abs(v.x-b.x)>34||abs(v.y-b.y)>17)continue;mx+=v.x;my+=v.y;n++}
- if(!g.finish.length){
- tx=b.x+b.vx*.44+((mx/(n||1))-b.x)*.37;ty=b.y+b.vy*.41+((my/(n||1))-b.y)*.4;
- z=clamp(34+abs(b.vy)*.18+(n<6?6:0),34,46);
- let d=dist(b,h);if(d<34&&b.job===world[g.s].jobs.length-1){let f=smooth(1-d/34);tx=mix(tx,h.x,f);ty=mix(ty,h.y,f);z=mix(z,30,f)}
- }else{
- z=32;let k=g.finish.length<19?.33:.21;tx+=clamp((b.x-h.x)*k,-9,9);ty+=clamp((b.y-h.y)*k,-3.5,3.5);
+ // One gradual transition out of the starting overview; no zoom pulse before tracking.
+ if(g.tick<GRID+7*Hz){
+  const sec=(g.tick-GRID)/Hz,pan=smooth((sec-.45)/3.35),tilt=smooth((sec-1.25)/4.0),
+        zoom=smooth((sec-1.4)/5.6);
+  tx=mix(13,tx,pan);ty=mix(0,ty,tilt);z=mix(69,z,zoom)
  }
- }else if(g.s<7){let p=smooth(((g.tick-g.at)/Hz-18)*.5),a=world[g.s+1];tx+=a.u*2.2*p;ty+=a.v*1.3*p;z+=3*p}
- if(g.tick<GRID+RAMP){
-  let rise=smooth((g.tick-GRID)/RAMP);
-  tx=mix(13,tx,rise);ty=0;z=69-7*rise
- }else if(g.tick<GRID+6*Hz){
-  // Stay wide through the two moving valves, then follow the race leader.
-  let f=smooth(((g.tick-GRID)/Hz-4.24)/1.76);
-  let incoming=62+35*smooth(((g.tick-GRID)/Hz-3)/1.12);
-  ty*=f;z=mix(incoming,z,f)
- }
- let dx=tx-c.x,dy=ty-c.y,d=norm(dx,dy),k=min(rate*dt,dt*62/(d||1));
- c.x+=dx*k;c.y+=dy*k;c.z+=(z+clamp((d-14)*.45,0,17)-c.z)*dt*3.2
+ // Zoom out gradually if the camera must bridge a larger gap; use a bounded, critically
+ // damped spring for position and zoom. Both acceleration and change of acceleration are limited.
+ let dx=tx-c.x,dy=ty-c.y,d=norm(dx,dy);
+ z=clamp(z+clamp((d-11)*.40,0,22),28,81);
+ let wx=3.8*dx,wy=3.8*dy,w=norm(wx,wy);
+ if(w>56){wx*=56/w;wy*=56/w}
+ let ax=8.4*(wx-c.vx),ay=8.4*(wy-c.vy),mag=norm(ax,ay);
+ if(mag>130){ax*=130/mag;ay*=130/mag}
+ let jx=ax-c.ax,jy=ay-c.ay,j=norm(jx,jy),maxJ=780*dt;
+ if(j>maxJ){jx*=maxJ/j;jy*=maxJ/j}
+ c.ax+=jx;c.ay+=jy;
+ c.vx+=c.ax*dt;c.vy+=c.ay*dt;
+ c.x+=c.vx*dt;c.y+=c.vy*dt;
+ let wz=clamp((z-c.z)*2.65,-14,14),az=clamp(5.7*(wz-c.vz),-30,30);
+ c.az+=clamp(az-c.az,-150*dt,150*dt);
+ c.vz+=c.az*dt;
+ c.z+=c.vz*dt
 }
 function physics(g,a){
  let balls=g.balls;
@@ -1684,6 +1883,7 @@ function physics(g,a){
  for(let b of balls){
  if(g.phase||b.rank)bound(g,b);
  else{
+ if(g.s===3)pressContact(g,a,b);
  fence(g,a,b,0,0,.5);
  if(b.form)for(let k of formsDef[b.form])fence(g,a,b,...k)
  }
@@ -1697,13 +1897,14 @@ function physics(g,a){
 function tick(g){
  if(g.phase===2)return;
  let a=world[g.s];g.tick++;
- if(g.tick<=GRID){startingGate(g);return}
+ if(g.tick<=GRID){startingGate(g);advanceMachineAxles(g);return}
  if(!g.phase){
  g.load*=.9987;processPlant(g,a);vanes(g,a);
+ if(g.s===3)pressCycle(g);
  for(let b of g.balls)steer(g,a,b);balanceBank(g)
  }
  if(g.phase===1||g.finish.length){if(g.s===7)grandStep(g);else sportStep(g)}
- physics(g,a);updateCam(g);
+ physics(g,a);updateCam(g);advanceMachineAxles(g);
  while(g.fx.length&&g.fx[0].t<g.tick-52)g.fx.shift();
  while(g.pop.length&&g.pop[0].at<g.tick-80)g.pop.shift();
  if(!g.phase&&g.finish.length===20){
@@ -2855,12 +3056,21 @@ function grandFX(g,post=0){
 // Eight circular machine cutaways. Static metalwork is rasterized once, moving parts
 // use the physical axle angle. Charge actuates the secondary machinery.
 const mfLayers=new Map();
+function machineAt(g,stage,m,r){
+ let a=g.machineAxles[stage];
+ machineFace(stage,m.x,m.y,r,(g.visualTick??g.tick)/Hz,a.angles[m.id],a.charge);
+}
 function machineFace(stage,x,y,r,t,angle,p){
  if(!(r>0))return;
  const tau=2*Math.PI,K='#110a25',D='#241639',C='#ffd48d',T='#58ffeb',W='#fff6e3',R='#ff507b',V='#ba8bff',U=['#d781ff','#ff9061','#ff508a','#79e6ff','#ffbe69','#5effe4','#da97ff','#ffaf48'][stage],
  {cos,sin}=Math;
  p=Math.max(0,Math.min(1,p||0));angle=angle||0;
  let ctx=c;
+ function transit(q,draw){
+  let alpha=ctx.globalAlpha;
+  ctx.globalAlpha=alpha*Math.max(0,Math.min(1,q*8,(1-q)*8));
+  draw();ctx.globalAlpha=alpha;
+ }
  function at(x,y,a,f){ctx.save();ctx.translate(x,y);if(a)ctx.rotate(a);f();ctx.restore()}
  function layer(key,draw){
   let k=stage+key,b=mfLayers.get(k);
@@ -2939,12 +3149,12 @@ function machineFace(stage,x,y,r,t,angle,p){
   }));
   at(0,-78,0,()=>{line([-73,-34,73,-34,46,18,-46,18],K,4,brass(-70,140));rect(-53,-14,106,25,4,K);for(let j=0;j<6;j++)ball(17*j-42,1+sin(5*t+j)*3,10,j)});
   for(let i=0;i<3;i++){
-   let j=45*((t*.85+i/3)%1);
-   ball(sin(j*.41)*(6+7*p),-61+j,7.3,i)
+   let u=(t*.85+i/3)%1,j=45*u;
+   transit(u,()=>ball(sin(j*.41)*(6+7*p),-61+j,7.3,i))
   }
   for(let k of [-1,1])at(k*26,77,.24*k,()=>{line([4,-14,-6,22,10,12],'#b6d979',4);leaf(0,4,k*.72+.32*sin(t*5+k))});
   rect(-50,44,100,13,3,silver(44,13),K,2);led(0,50,61,p>.2?R:C);
-  for(let i=0;i<6;i++){let v=(t*1.18+i*.63)%1;disc((26+19*p)*sin(i*3.9)*v,60+57*v,4.8-3*v,R)}
+  for(let i=0;i<6;i++){let v=(t*1.18+i*.63)%1;transit(v,()=>disc((26+19*p)*sin(i*3.9)*v,60+57*v,4.8-3*v,R))}
   break
  }
  case 2:{
@@ -2968,7 +3178,7 @@ function machineFace(stage,x,y,r,t,angle,p){
   each(3,()=>{
    rect(-14,-112,28,39,4,steel(-14,28),K,2.3);rect(-17,-84,34,11,3,silver(-85,11),K,2);
    wire('M-8 -73 C-8 -46 8 -43 25 -42 C5 -52 6 -59 8 -73Z','#ff7d9085');
-   for(let i=0;i<3;i++){let u=(t*1.6+i/3)%1;disc((16+10*p)*u*u,-75+u*(29+11*p),3.1-u,'#ffd2bd')}
+   for(let i=0;i<3;i++){let u=(t*1.6+i/3)%1;transit(u,()=>disc((16+10*p)*u*u,-75+u*(29+11*p),3.1-u,'#ffd2bd'))}
   },-.2);
   break
  }
@@ -3032,7 +3242,7 @@ function machineFace(stage,x,y,r,t,angle,p){
   }));
   for(let j=0;j<18;j++){
    let u=(t*.45+j*.449)%1,d=22+73*u,a=j*tau/18+angle;
-   disc(d*cos(a),d*sin(a),2+1.3*p,d<53?R:T,W,.55)
+   transit(u,()=>disc(d*cos(a),d*sin(a),2+1.3*p,d<53?R:T,W,.55))
   }
   pipe('M-10 -112 V-70 Q-10 -59 -29 -56 Q-50 -54 -50 -30 V-19 Q-50 -2 -27 -2',R,10);
   pipe('M27 2 Q50 2 50 19 V30 Q50 54 29 56 Q10 59 10 70 V112',T,10);
@@ -3155,6 +3365,8 @@ function propArt(s,x,y,r,angle,hit,tm){
 // The neon rim is the zero contour of the very same signed field used for collisions.
 // Cache the topology and a camera-sized patch of the stationary plating and light pipes.
 const groundShapes=new WeakMap(),groundViews=[];
+const groundCapacity=36,groundKey=(a,i,j)=>a.s+':'+i+':'+j;
+let groundProtected=new Set(),groundQueue=[],groundIdle=false,groundPlanKey='';
 function groundMesh(a){
  if(groundShapes.has(a))return groundShapes.get(a);
  let f=a.field,links=new Map(),rim=[],shape=new Path2D();
@@ -3319,45 +3531,103 @@ function groundRaster(d,a,left,top,ww,hh,z,tiles,palette){
  }
  d.putImageData(image,0,0)
 }
-function groundPlate(a,x,y,w,h){
- let {rim,tiles,palette}=groundMesh(a),col=tint[a.s],z=18;
- let x0=x-w*.5,x1=x+w*.5,y0=y-h*.5,y1=y+h*.5;
- let xlo=max(-1,floor((x0-10)/32)),xhi=min(12,floor((x1+10)/32));
- let ylo=max(-5,floor((y0-10)/32)),yhi=min(4,floor((y1+10)/32));
- let next,dist=11;
- // Overscan by one diameter. Adjacent plates share the same texture coordinates,
- // so subpixel camera motion cannot open cracks between them.
- function obtain(i,j){
-  let idx=groundViews.findIndex(q=>q.a===a&&q.i===i&&q.j===j);
-  if(idx!==-1){
-   let old=groundViews.splice(idx,1)[0];groundViews.unshift(old);return old.b
-  }
-  let b=groundViews.length>=36?groundViews.pop().b:document.createElement('canvas');
-  groundViews.unshift({a,i,j,b});
-  if(b.width!==34*z)b.width=b.height=34*z;
-  let left=i*32-1,top=j*32-1,d=b.getContext('2d');
-  d.resetTransform();groundRaster(d,a,left,top,34,34,z,tiles,palette);
-  d.setTransform(z,0,0,z,-left*z,-top*z);d.lineCap='round';d.lineJoin='round';
-  for(let lane of rim)for(let k=0;k<lane.length;k+=2){
-   let {x,y,dx,dy}=lane[k];
-   if(x<left-4||y<top-4||x>left+38||y>top+38)continue;
-   d.save();d.translate(x,y);d.rotate(Math.atan2(dy,dx));
-   d.fillStyle='#0f0722';d.fillRect(.62,-.39,2.28,.78);
-   d.fillStyle='#736192';d.fillRect(.71,-.29,2.12,.58);
-   d.fillStyle='#34234f';d.fillRect(.9,-.22,1.77,.44);
-   d.fillStyle=col;d.fillRect(1.29,-.11,.92,.22);
-   d.fillStyle='#d9c1ef';d.fillRect(.78,-.24,.12,.48);d.fillRect(2.56,-.24,.14,.48);
-   d.restore()
-  }
-  return b
+function groundFind(a,i,j){return groundViews.findIndex(q=>q.a===a&&q.i===i&&q.j===j)}
+function groundObtain(a,i,j,warm=false){
+ let idx=groundFind(a,i,j);
+ if(idx!==-1){
+  let old=groundViews.splice(idx,1)[0];groundViews.unshift(old);return old.b
  }
+ let victim=-1;
+ if(groundViews.length>=groundCapacity){
+  for(let k=groundViews.length-1;k>=0;k--){
+   let q=groundViews[k];if(!groundProtected.has(groundKey(q.a,q.i,q.j))){victim=k;break}
+  }
+  // Speculation never evicts a tile in the present camera patch.
+  if(victim<0&&warm)return null;
+  if(victim<0)victim=groundViews.length-1;
+ }
+ let {rim,tiles,palette}=groundMesh(a),col=tint[a.s],z=18;
+ let b=victim<0?document.createElement('canvas'):groundViews.splice(victim,1)[0].b;
+ groundViews.unshift({a,i,j,b});
+ if(b.width!==34*z)b.width=b.height=34*z;
+ let left=i*32-1,top=j*32-1,d=b.getContext('2d');
+ d.resetTransform();groundRaster(d,a,left,top,34,34,z,tiles,palette);
+ d.setTransform(z,0,0,z,-left*z,-top*z);d.lineCap='round';d.lineJoin='round';
+ for(let lane of rim)for(let k=0;k<lane.length;k+=2){
+  let {x,y,dx,dy}=lane[k];
+  if(x<left-4||y<top-4||x>left+38||y>top+38)continue;
+  d.save();d.translate(x,y);d.rotate(Math.atan2(dy,dx));
+  d.fillStyle='#0f0722';d.fillRect(.62,-.39,2.28,.78);
+  d.fillStyle='#736192';d.fillRect(.71,-.29,2.12,.58);
+  d.fillStyle='#34234f';d.fillRect(.9,-.22,1.77,.44);
+  d.fillStyle=col;d.fillRect(1.29,-.11,.92,.22);
+  d.fillStyle='#d9c1ef';d.fillRect(.78,-.24,.12,.48);d.fillRect(2.56,-.24,.14,.48);
+  d.restore()
+ }
+ return b
+}
+function groundCandidates(a,x,y,w,h,pad,queue){
+ if(x+w*.5+pad<-30||x-w*.5-pad>410||y+h*.5+pad<-161||y-h*.5-pad>161)return;
+ let x0=x-w*.5,x1=x+w*.5,y0=y-h*.5,y1=y+h*.5;
+ let xlo=max(-1,floor((x0-pad-.0001)/32)),xhi=min(12,floor((x1+pad)/32));
+ let ylo=max(-5,floor((y0-pad-.0001)/32)),yhi=min(4,floor((y1+pad)/32));
  for(let i=xlo;i<=xhi;i++)for(let j=ylo;j<=yhi;j++){
   let xx=i*32,yy=j*32,off=max(x0-xx-32,y0-yy-32,xx-x1,yy-y1);
-  if(off<=0)c.drawImage(obtain(i,j),xx-1,yy-1,34,34);
-  else if(off<dist&&!groundViews.some(q=>q.a===a&&q.i===i&&q.j===j)){next=[i,j];dist=off}
+  if(off<=pad)queue.push({a,i,j,off})
  }
- if(next)obtain(...next)
 }
+function groundPlate(a,x,y,w,h){
+ let visible=[];groundCandidates(a,x,y,w,h,0,visible);
+ for(let {i,j} of visible)c.drawImage(groundObtain(a,i,j),i*32-1,j*32-1,34,34)
+}
+// Keep high-resolution tiles (and identical 1-unit overlaps), but prepare
+// the next camera neighborhood in idle work, never synchronously off-screen.
+// At most one speculative 612x612 raster per task; the LRU still owns 36 canvases.
+function scheduleGroundWarm(){
+ if(groundIdle||!groundQueue.length||document.hidden)return;
+ groundIdle=true;
+ const work=deadline=>{
+  groundIdle=false;
+  if(document.hidden)return;
+  // During playback yield to the next frame instead of forcing a raster on a tight deadline.
+  if(deadline&&!deadline.didTimeout&&!intro.hidden&&deadline.timeRemaining()<2){scheduleGroundWarm();return}
+  if(deadline&&intro.hidden&&playing&&deadline.timeRemaining()<7){scheduleGroundWarm();return}
+  while(groundQueue.length){
+   const item=groundQueue.shift();
+   if(groundFind(item.a,item.i,item.j)!==-1)continue;
+   if(!groundObtain(item.a,item.i,item.j,true))continue;
+   break
+  }
+  scheduleGroundWarm()
+ };
+ if(typeof requestIdleCallback==='function')requestIdleCallback(work,intro.hidden?{}:{timeout:180});
+ else setTimeout(()=>work(null),intro.hidden?72:15)
+}
+function groundWarmFor(g,force=false){
+ if(!g)return;
+ const {x,y,z}=g.cam,w=z*1920/826,h=z,a=world[g.s];
+ const key=[g.s,floor(x/6),floor(y/6),floor(z/5)].join(':');
+ if(!force&&key===groundPlanKey){scheduleGroundWarm();return}
+ groundPlanKey=key;
+ const q=local(a,{x,y}),ww=a.v?h:w,hh=a.v?w:h,candidates=[];
+ groundCandidates(a,q.x,q.y,ww,hh,26,candidates);
+ // Prewarm both sides of a stage handoff slightly before they are painted.
+ for(let i of [g.s-1,g.s+1]){
+  let d=world[i];if(!d)continue;
+  if(i<g.s?q.x>55+ww*.5:q.x<324-ww*.5)continue;
+  let pos=local(d,{x,y});groundCandidates(d,pos.x,pos.y,d.v?h:w,d.v?w:h,26,candidates)
+ }
+ const unique=new Map();
+ for(let q of candidates){
+  let k=groundKey(q.a,q.i,q.j),prev=unique.get(k);
+  if(!prev||q.off<prev.off)unique.set(k,q)
+ }
+ groundProtected=new Set([...unique].filter(([_,q])=>q.off<=6).map(([k])=>k));
+ groundQueue=[...unique.values()].filter(q=>groundFind(q.a,q.i,q.j)===-1)
+  .sort((a,b)=>a.off-b.off||a.a.s-b.a.s||a.i-b.i||a.j-b.j).slice(0,groundCapacity);
+ scheduleGroundWarm()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleGroundWarm()});
 function groundRoute(a,g,x,y,w,h,tm){
  let b=g.balls[g.lead],j=b&&a.jobs[b.job];if(!j||b.rank)return;
  let nav=j.choices?.[b.pick]||(!g.open&&j.closed)||j.nav;if(!nav)return;
@@ -3524,7 +3794,7 @@ function groundDoor(p,open,tm){
 }
 function ground(a,g,x,y,w,h){
  if(x+w*.5<-30||x-w*.5>410||y-h*.5>161||y+h*.5< -161)return;
- let tm=g.tick/Hz;
+ let tm=(g.visualTick??g.tick)/Hz;
  c.save();c.lineCap='round';c.lineJoin='round';
  groundPlate(a,x,y,w,h);
  for(let lane of groundMesh(a).rim){
@@ -3694,7 +3964,7 @@ function station(a,g,z,j,k,lit){
  c.restore()
 }
 function racer(g,b){
- let {x,y,t,form:f}=b,col=colors[t],clock=g.tick/Hz;
+ let {x,y,t,form:f}=b,col=colors[t],clock=(g.visualTick??g.tick)/Hz;
  c.save();c.translate(x,y);
  if(b.wake>g.tick){dot(0,0,1+.5*sin(22*clock),null,mint,.09)}
  if(b.rank&&!g.phase)dot(0,0,.66,null,mint,.07);
@@ -3755,6 +4025,167 @@ function actors(g,x,y,w,h){
  box(p.x-.69,y-.45,1.38,.92,.28,'#180d2ad9');txt('+'+p.pts,p.x,y,.83,colors[p.t],'center',cond);c.globalAlpha=1}
 }
 let expanded=false;
+// Pressure rail. Local +x points toward the moving platen. The lit edge
+// and the rounded ends share the boundary used by the contact solver.
+function pistonArt(len,half,hue,state,t){
+ if(!(len>0&&half>0))return;
+ const steel='#14122b',lip='#fff9ea',open=clamp(state.open,0,1),join=clamp(state.linked,0,1),
+  hit=clamp(state.hit,0,1),h=half,L=len,team=colors[state.team],
+  tint=join>.025&&team?team:state.relief?'#4cffe1':hue,
+  caution=state.closing&&!state.relief&&join<.08,
+  edgeCol=join>.025||state.relief?tint:caution?'#ff8254':'#69ffe3',
+  width=Math.min(1.94,L*.40),face=L-width,
+  cylinder=Math.min(face-.22,3.32),
+  glint=(v,w)=>ramp(0,v,0,v+w,'#413761','#ad9ec8','#fff6e6','#a6a0c6','#706690','#352b56','#8279a8','#38324b');
+ c.save();c.lineJoin='round';c.lineCap='round';
+ // The dark outer casting is solid across the entire reach.
+ box(0,-h,L,h*2,.68,'#0e091e','#0a061c',.22);
+ c.clip();
+ box(0,-h,L,2*h,.68,ramp(0,-h,0,h,'#b29cbf','#473863','#17132d','#362348','#7a759b'));
+ box(.13,-h+.15,L-.26,2*h-.30,.51,'#15102b','#141024',.11);
+ for(let d of [-1,1]){
+  let y=d*(h-.47);
+  box(.25,y-.21,L-.44,.42,.16,glint(y-.21,.42));
+  box(.6,y-.07,L-.9,.14,.06,tint);
+  box(.43,d*h*.62-.12,L-.62,.24,.07,'#56436e');
+  // Recessed pressure lines carry the direction of motion.
+  let py=d*h*.735;
+  box(.52,py-.112,L-.86,.224,.102,'#05051a',tint+'88',.044);
+  box(.62,py-.056,L-1,.112,.05,tint+'75');
+  let phase=(caution?1:-1)*t*2.8;
+  for(let u=1+phase-2.8*Math.floor(phase/2.8);u<face;u+=2.8){
+   let end=Math.min(u+.74,face);path([[u,py],[end,py]],tint,.12)
+  }
+ }
+ // Chromed ram, sliding out from the stepped gland.
+ let rod=h*.46;
+ box(.6,-rod,L-.68,rod*2,.18,glint(-rod,rod*2),steel,.12);
+ box(.76,-rod*.67,L-.94,.065,.03,'#fffff6');
+ box(.76,rod*.31,L-.94,.18,.04,'#2219347a');
+ box(.64,-rod,L-.85,2*rod,.12,ramp(0,0,L,0,'#100a28ee','#180d3800','#b794fe1b','#1c0b3dca'));
+ for(let u=face-1.16;u>cylinder;u-=1.4){
+  path([[u,-.18*rod],[u,.18*rod]],'#3f365566',.074);
+ }
+ let body=cylinder+.25;
+ box(.23,-h*.86,body-.23,1.72*h,.39,glint(-h*.86,1.72*h),steel,.13);
+ box(.42,-h*.685,body-.54,1.37*h,.31,ramp(.38,0,body,0,'#292040','#463863','#231831'),steel,.09);
+ for(let d of [-1,1]){
+  let y=d*h*.742;
+  dot(.68,y,.194,steel);dot(.68,y,.116,'#d7cdeb');dot(.68,y,.054,'#54475e');
+  if(body>2.68){dot(body-.58,y,.18,steel);dot(body-.58,y,.086,'#c2b6e1')}
+ }
+ // A vertical fluid column shows stroke pressure. The cross cuts are fixed.
+ let R=body-1.15;
+ box(.63,-h*.55,R,1.1*h,.2,'#0b0923','#a090ae',.06);
+ let fill=.09+.89*(1-open);
+ box(.73,h*.48*(1-2*fill),R-.20,h*.96*fill,.09,ramp(.73,0,.63+R,0,tint+'9a',tint,tint+'67'));
+ for(let k=-2;k<=2;k++)path([[.72,h*k*.16],[.72+R*(k===0?.33:.19),h*k*.16]],'#0d0b2699',.072);
+ box(.8,-h*.42,.072,h*.84,.03,'#fff9e6ae');
+ box(body-.32,-h*.81,.35,h*1.62,.13,glint(-h*.81,h*1.62),steel,.076);
+ // Rubber collar, heavy plate and hazard inlay.
+ box(face-.43,-h*.63,.59,h*1.26,.14,glint(-h*.63,h*1.26),steel,.11);
+ box(face-.27,-h*.62,.086,h*1.24,.04,steel);
+ box(face,-h,width,2*h,.46,glint(-h,2*h),steel,.12);
+ box(face+.11,-h+.17,width-.27,2*h-.34,.35,ramp(face,0,L,0,'#696184','#13122b','#493a59','#1b1530'),steel,.07);
+ let inset=face+.23,sw=width-.78;
+ c.save();
+ box(inset,-h+.49,sw,2*h-.98,.13,caution?'#ffc454':edgeCol,steel,.081);c.clip();
+ for(let y=-h-1;y<h+1;y+=1.2){
+  path([[inset-.15,y+.64],[inset+sw+.15,y-.18]],'#20172f',.53)
+ }
+ c.restore();
+ for(let d of [-1,1]){
+  dot(face+.36,d*(h-.28),.09,'#e2dcf8');
+  dot(face+.36,d*(h-.28),.043,'#36263f');
+ }
+ let a=face+.22+sw*.5;
+ box(a-.6,-1.02,1.20,2.04,.24,'#100b20',edgeCol,.082);
+ for(let i of [-1,1]){
+  let u=caution?1:-1;
+  path([[a-.14*u,i*.38-.265],[a+.122*u,i*.38],[a-.14*u,i*.38+.265]],edgeCol,.151)
+ }
+ box(L-.41,-h+.31,.36,2*h-.62,.17,edgeCol);
+ box(L-.23,-h+.54,.085,2*h-1.08,.042,lip);
+ if(hit>.01||join>.01){
+  c.save();c.globalAlpha*=Math.min(.94,hit*.82+join*.63);
+  box(0,-h,L,h*2,.68,ramp(face-.62,0,L,0,tint+'00',tint+'61',lip),tint,.38);
+  c.restore()
+ }
+ c.restore()
+}
+
+function drawPress(g,x,y,w,h,small=false){
+ if(!g.presses)return;
+ const clock=(g.visualTick??g.tick)/Hz;
+ for(let i=0;i<pressBed.length;i++){
+  let q=pressBed[i],p=g.presses[i],color=diePaint[q.bank];
+  if(!small&&(abs(x-q.x)>w*.5+24||abs(y-q.y)>h*.5+24))continue;
+  c.save();c.translate(q.x,q.y);c.rotate(q.angle);
+  for(let k=0;k<p.jaws.length;k++){
+   let z=p.jaws[k],f=q.faces[k],len=f.base-z.x,
+    hue=z.linked>.02?colors[z.team]:color,lo=f.lo,hi=f.hi,
+    action=z.hold>g.tick,relief=z.relief>g.tick;
+   c.save();c.translate(0,f.side*f.base);c.rotate(-f.side*PI/2);
+   let H=q.half;
+   if(small){
+    box(0,-H,len,H*2,1,hue,'#100a23',.6);
+    path([[len,-H],[len,H]],z.v < -1?rose:cream,.85)
+   }else{
+    let D=f.base-lo;
+    box(-.32,-H-.39,D+.6,2*H+.78,.8,'#100d2973',color+'7d',.083);
+    for(let m of [-1,1]){
+     let v=m*(H+.23);
+     path([[0,v],[D,v]],'#090819',.27);
+     for(let j=.4;j<D-.1;j+=.84)path([[j-.18,v],[j+.18,v]],j<=len?color+'7b':hue,.13);
+     path([[D-1.07,m*(H+.87)],[D+.35,m*(H+.87)],[D+.35,m*(H-.58)]],hue,.125)
+    }
+    for(let j=1;j<4;j++){
+     let x1=D-j*1.64;
+     if(x1>len+.2)arrow(x1,0,0,.86,hue+'89')
+    }
+    let lev=(z.x-lo)/(hi-lo);
+    pistonArt(len,H,color,{open:lev,linked:z.linked,team:z.team,hit:z.light,closing:z.v<-.6,relief},clock);
+    if(action||z.linked>0){
+     c.save();c.globalAlpha=z.linked;
+     let j=len+(.95-z.linked)*5;
+     path([[len,-H+.7],[len,H-.7]],'#fffced',.18);
+     for(let sign of [-1,1])path([[j,sign*H],[len,sign*(H*.78)]],hue,.17);
+     dot(len,0,1+3*(1-z.linked),null,hue,.12);
+     c.restore()
+    }
+   }
+   c.restore()
+  }
+  c.restore()
+ }
+}
+function pressCaption(g){
+ if(!g.presses||g.phase||expanded||g.finish.length)return;
+ const b=g.balls[g.cam.subject]||g.balls[g.lead],q=local(world[3],b);
+ let nearest=0,best=Infinity;
+ for(let i=0;i<pressBed.length;i++){
+  let r=pressBed[i],d=norm(q.x-r.x,q.y-r.y);
+  if(d<best){best=d;nearest=i}
+ }
+ let f=g.pressFlash,lit=f&&g.tick-f.at<Hz*1.65,idx=lit?f.i:nearest,
+    bed=pressBed[idx],bank=bed.bank,shade=lit?colors[f.team]:diePaint[bank],
+    y=448+(g.links.length?81:0);
+ if(!lit&&best>25)return;
+ let data=g.presses[idx].jaws;
+ c.save();
+ box(25,y,323,78,12,'#100a22f0',shade+'ab',1.6);
+ let cap=lit?f.ids.map(i=>name(g.balls[i])).join(' + ')+'   /   PUSH':'PRESS   '+(bank+1)+' / 3     '+dieNames[bank].toUpperCase();
+ txt(cap,42,y+22,23,shade,'left',cond,290);
+ txt(lit?'Linked hit opens the lane':data.some(z=>z.relief>g.tick)?'Pressure released':data.some(z=>z.v< -1)?'Closing   •   Link up to push':'Opening   •   Watch the gap',42,y+48,21,cream,'left',face,286);
+ for(let j=0;j<data.length;j++){
+  let f=bed.faces[j],w=(288-6*(data.length-1))/data.length,x=42+j*(w+6);
+  box(x,y+65,w,5,2,'#463759');
+  let L=clamp((data[j].x-f.lo)/(f.hi-f.lo),0,1);
+  if(L>.005)box(x,y+65,w*L,5,2,shade)
+ }
+ c.restore()
+}
+
 function chart(g,a,big=false){
  let top=big?188:193,left=big?111:25,w=big?1698:323,h=big?790:242,area=h-49;
  c.save();box(left,top,w,h,18,'#100922ed','#9677be96',2);
@@ -3763,8 +4194,9 @@ function chart(g,a,big=false){
  let s=min((w-32)/(a.v?300:440),(area-18)/(a.v?440:303)),j=a.jobs[g.balls[g.lead].job];
  c.translate(left+w*.5,top+42+area*.5);c.scale(s,s);c.rotate(Math.atan2(a.v,a.u));c.translate(-190,0);
  let fill=groundMesh(a).shape;c.fillStyle='#493662';c.fill(fill,'evenodd');c.strokeStyle=tint[g.s];c.lineWidth=1.4/s;c.stroke(fill);
+ if(g.s===3)drawPress(g,0,0,0,0,true);
  for(let p of g.parts){let k=local(a,p);dot(k.x,k.y,big?2.35:1.66,p.last<0?tint[g.s]:colors[p.last])}
- for(let p of a.units){dot(p.x,p.y,p.r,'#2a1737',gold,.9/s);if(big)machineFace(a.s,p.x,p.y,p.r*.94,g.tick/Hz,g.tick*.01,g.load)}
+ for(let p of a.units){dot(p.x,p.y,p.r,'#2a1737',gold,.9/s);if(big)machineAt(g,a.s,p,p.r*.94)}
  if(!g.open)for(let p of a.doors)path([[p.x,p.y],[p.x2,p.y2]],rose,3/s);
  for(let [i,z] of a.jobs.entries())for(let p of z.options){
  if(z===j)dot(p.x,p.y,(big?17:7)/s,null,mint,(big?4:2)/s);
@@ -3789,7 +4221,7 @@ function floorWorld(g,x,y,w,h){
  let m=local(d,{x,y});
  c.save();c.translate(d.o.x,d.o.y);c.rotate(Math.atan2(d.v,d.u));
  ground(d,g,m.x,m.y,d.v?h:w,d.v?w:h);
- for(let m1 of d.units)if(abs(m1.x-m.x)<(d.v?h:w)/2+m1.r&&abs(m1.y-m.y)<(d.v?w:h)/2+m1.r)machineFace(i,m1.x,m1.y,m1.r-.37,g.tick/Hz,g.tick*.0046,0);
+ for(let m1 of d.units)if(abs(m1.x-m.x)<(d.v?h:w)/2+m1.r&&abs(m1.y-m.y)<(d.v?w:h)/2+m1.r)machineAt(g,i,m1,m1.r-.37);
  c.restore()
  }
  if(q.x<29+W*.5)adjacent(g.s-1);
@@ -3797,7 +4229,7 @@ function floorWorld(g,x,y,w,h){
  ground(a,g,q.x,q.y,W,H);
  for(let m of a.units){
  if(abs(m.x-q.x)>W*.5+m.r+1||abs(m.y-q.y)>H*.5+m.r+1)continue;
- machineFace(g.s,m.x,m.y,m.r-.37,g.tick/Hz,(g.tick/Hz)*(.55+.18*g.load)*(m.id%2?-1:1),g.load)
+ machineAt(g,g.s,m,m.r-.37)
  }
  for(let p of g.parts){
  let pos=local(a,p),anchor=local(a,{x:p.cx,y:p.cy}),col=p.last<0?tint[g.s]:colors[p.last],hit=clamp(1-(g.tick-p.hit)/56,0,1);
@@ -3812,6 +4244,7 @@ function floorWorld(g,x,y,w,h){
  path([[anchor.x,anchor.y],[pos.x,pos.y]],col,.17);
  propArt(g.s,pos.x,pos.y,p.r,p.ang,hit,g.tick/Hz)
  }
+ if(g.s===3)drawPress(g,q.x,q.y,W,H);
  c.restore();
  if(!g.phase){
  for(let i=0;i<a.jobs.length-1;i++){
@@ -3848,10 +4281,15 @@ function paint(g,post=0){
  let h=z,w=z*1920/826;
  c.setTransform(1,0,0,1,0,0);c.fillStyle=ramp(0,0,0,1080,'#100820','#251537','#0c071b');c.fillRect(0,0,1920,1080);
  c.save();c.lineJoin='round';c.lineCap='round';c.translate(960,583);c.scale(826/z,826/z);c.translate(-x,-y);
- for(let j=floor((y-z*.66)/4)*4;j<y+z*.64;j+=4)for(let i=floor((x-w*.5)/4)*4;i<x+w*.5;i+=4){path([[i-.22,j],[i+.22,j]],'#bc93d62e',.044);path([[i,j-.22],[i,j+.22]],'#bc93d62e',.044)}
+ for(let axis=0;axis<2;axis++){
+  c.beginPath();for(let j=floor((y-z*.66)/4)*4;j<y+z*.64;j+=4)for(let i=floor((x-w*.5)/4)*4;i<x+w*.5;i+=4){
+   if(axis){c.moveTo(i,j-.22);c.lineTo(i,j+.22)}
+   else{c.moveTo(i-.22,j);c.lineTo(i+.22,j)}
+  }c.strokeStyle='#bc93d62e';c.lineWidth=.044;c.stroke()
+ }
  floorWorld(g,x,y,w,h);actors(g,x,y,w,h);c.restore();
  drawHUD(g,post);
- if(!g.phase){chart(g,world[g.s],expanded);roleBadge(g);
+ if(!g.phase){chart(g,world[g.s],expanded);roleBadge(g);if(g.s===3)pressCaption(g);
  let link=g.links.at(-1);
  if(!expanded&&link){
  let b=g.balls[link.tail];box(25,448,323,69,12,'#120b23ea',colors[b.t]+'88',1.4);
@@ -4207,7 +4645,80 @@ function portrait(g){
 }
 window.addEventListener('resize',()=>repaint=true);
 const el=id=>document.getElementById(id),intro=el('intro'),rules=el('rules'),start=el('begin'),go=el('goText'),modal=el('resultButtons');
-let coast=null;
+let coast=null,renderPrev=null,coastRenderPrev=null;
+// Presentation data only: never integrate, reorder, or mutate a race for display.
+const renderBallKeys=['x','y','vx','vy','ang','arc'];
+const renderPartKeys=['x','y','ang','r'],renderValveKeys=['angle','fill','flash','store'];
+const renderPropKeys=['x','y','angle','turn'],renderDockKeys=['d','press','spin'];
+function renderFields(o,keys,discrete=[]){
+ return Object.fromEntries([...keys,...discrete].map(k=>[k,o[k]]))
+}
+function captureRenderTick(g){
+ return {tick:g.tick,s:g.s,phase:g.phase,open:g.open,
+  finish:g.finish.length,cam:renderFields(g.cam,['x','y','z']),
+  balls:g.balls.map(b=>renderFields(b,renderBallKeys,['id','form','rank','riding'])),
+  parts:g.parts.map(p=>renderFields(p,renderPartKeys)),valves:g.valves.map(p=>renderFields(p,renderValveKeys,['over'])),
+  prop:g.event.prop?.map(p=>renderFields(p,renderPropKeys,['tag','hp','goal'])),
+  docks:g.event.docks?.map(d=>renderFields(d,renderDockKeys,['t','state','loaded'])),
+  press:g.presses?.map(r=>r.jaws.map(z=>renderFields(z,["x","v","linked","light"]))),
+  axles:g.machineAxles?.map(row=>({charge:row.charge,angles:row.angles.slice()}))
+ }
+}
+function renderBlend(o,p,keys,alpha){
+ if(!p)return o;
+ let out={...o};
+ for(let key of keys){
+  if(!Number.isFinite(o[key])||!Number.isFinite(p[key]))continue;
+  let delta=o[key]-p[key];
+  if(key==='ang'||key==='angle'||key==='turn'||key==='spin')delta=wrap(delta);
+  out[key]=p[key]+alpha*delta
+ }return out
+}
+function renderBallClear(g,b,x,y){
+ if(g.phase||b.rank)return abs(x-g.hub.x)<=20.5001&&abs(y-g.hub.y)<=10.5001;
+ let a=world[g.s],f=g.open?a.field:a.shut;
+ const clear=(ox,oy,r)=>{
+  const dx=x+ox-a.o.x,dy=y+oy-a.o.y;
+  return gridAt(f,dx*a.u+dy*a.v,dy*a.u-dx*a.v)>=r-.0001
+ };
+ if(!clear(0,0,b.r))return false;
+ for(let [ox,oy,r] of formsDef[b.form])if(!clear(ox,oy,r))return false;
+ return true
+}
+function renderView(g,p,alpha){
+ // Use current authoritative tick and ALL categorical events. In particular, no
+ // interpolation across stage/gate/phase transitions or a skipped/missing tick.
+ if(!p||p.tick!==g.tick-1||p.s!==g.s||p.phase!==g.phase||p.open!==g.open||
+    (p.tick<GRID&&g.tick>=GRID)||alpha>=.9999)return g;
+ alpha=clamp(alpha,0,1);
+ const view={...g,visualTick:p.tick+alpha,cam:renderBlend(g.cam,p.cam,['x','y','z'],alpha)};
+ view.balls=g.balls.map((b,i)=>{
+  let prior=p.balls[i];
+  if(!prior||prior.id!==b.id||prior.form!==b.form||prior.rank!==b.rank||prior.riding!==b.riding)return b;
+  // A recovery/projected collision can correct a position abruptly. Don't
+  // draw an intermediate marble inside a wall or sweep it through a thin rim.
+  let dx=b.x-prior.x,dy=b.y-prior.y;
+  if(dx*dx+dy*dy>1.25*1.25)return b;
+  let q=renderBlend(b,prior,renderBallKeys,alpha);
+  if(!renderBallClear(g,b,q.x,q.y)||!renderBallClear(g,b,(q.x+b.x)*.5,(q.y+b.y)*.5))return b;
+  if(g.tick%3===0&&b.tail.length){let tail=b.tail.at(-1);if(tail[0]===b.x&&tail[1]===b.y)q.tail=b.tail.slice(0,-1)}
+  return q
+ });
+ if(g.presses&&p.press)view.presses=g.presses.map((r,i)=>({jaws:r.jaws.map((z,k)=>renderBlend(z,p.press[i][k],["x","v","linked","light"],alpha))}));
+ view.parts=g.parts.map((o,i)=>renderBlend(o,p.parts[i],renderPartKeys,alpha));
+ view.valves=g.valves.map((o,i)=>o.over===p.valves[i]?.over?renderBlend(o,p.valves[i],renderValveKeys,alpha):o);
+ if(g.event.prop&&p.prop)view.event={...g.event,prop:g.event.prop.map((o,i)=>{
+  let q=p.prop[i];return q&&o.tag===q.tag&&o.goal===q.goal&&(o.hp>0)===(q.hp>0)&&dist(o,q)<1.25?
+    renderBlend(o,q,renderPropKeys,alpha):o
+ })};
+ if(g.event.docks&&p.docks)view.event={...g.event,docks:g.event.docks.map((o,i)=>{
+  let q=p.docks[i];return q&&q.t===o.t&&q.loaded===o.loaded&&q.state===o.state?renderBlend(o,q,renderDockKeys,alpha):o
+ })};
+ if(g.machineAxles&&p.axles)view.machineAxles=g.machineAxles.map((row,i)=>{
+  let old=p.axles[i];return old?{...row,charge:mix(old.charge,row.charge,alpha),angles:row.angles.map((v,j)=>mix(old.angles[j],v,alpha))}:row
+ });
+ return view
+}
 let seed=0,sim,saves=[],marks=[],end=0,playing=false,tickTime=0,rate=1,post=0,last=0,repaint=true,resume=false,backToRace=false,ready=false;
 const every=Hz*3;
 function tag(g){
@@ -4216,10 +4727,10 @@ function tag(g){
 let prep=0;
 function prepare(id,auto=false){
  const req=++prep;expanded=false;el('seedBox').value=id;
- coast=null;ready=false;end=0;playing=false;rate=1;tickTime=0;post=0;seed=id;
+ coast=null;renderPrev=null;coastRenderPrev=null;ready=false;end=0;playing=false;rate=1;tickTime=0;post=0;seed=id;
  intro.hidden=false;rules.hidden=true;modal.hidden=true;start.disabled=true;
  el('lot').textContent='SEED  '+seed;
- sim=fresh(seed);let run=fresh(seed);saves=[];marks=[{time:0,name:"Starting gate",final:false},{...tag(run),time:GRID/Hz}];
+ sim=fresh(seed);groundWarmFor(sim,true);let run=fresh(seed);saves=[];marks=[{time:0,name:"Starting gate",final:false},{...tag(run),time:GRID/Hz}];
  el('drawOrder').textContent='Dock draw  •  '+run.order.map(t=>teams[t]).join('   /   ');
  go.textContent='Preparing…';
  function chunk(){if(req!==prep)return;
@@ -4243,10 +4754,10 @@ function prepare(id,auto=false){
 }
 function seek(t){
  if(!ready)return;
- coast=null;let k=clamp(round(t*Hz),0,end),base=floor(k/every);
+ coast=null;renderPrev=null;coastRenderPrev=null;let k=clamp(round(t*Hz),0,end),base=floor(k/every);
  if(k<sim.tick||k-sim.tick>every)sim=JSON.parse(saves[min(saves.length-1,base)]);
  while(sim.tick<k&&sim.phase!==2)tick(sim);
- tickTime=k;post=k===end?2:0;modal.hidden=post<1.4;if(post)playing=false;repaint=true
+ tickTime=k;groundWarmFor(sim,true);post=k===end?2:0;modal.hidden=post<1.4;if(post)playing=false;repaint=true
 }
 function launch(){
  if(!ready)return;intro.hidden=true;playing=true;last=performance.now();repaint=true
@@ -4267,15 +4778,20 @@ function loop(now){
  if(intro.hidden&&sim){
  if(playing&&ready){
  tickTime=min(end,tickTime+sec*Hz*rate);
- while(sim.tick<floor(tickTime)&&sim.phase!==2)tick(sim);
- if(sim.phase===2){playing=false;post=0;coast=JSON.parse(JSON.stringify(sim))}
+ let targetTick=floor(tickTime);
+ while(sim.tick<targetTick&&sim.phase!==2){
+  if(sim.tick+1===targetTick)renderPrev=captureRenderTick(sim);
+  tick(sim)
+ }
+ if(sim.phase===2){playing=false;post=0;renderPrev=null;coastRenderPrev=null;coast=JSON.parse(JSON.stringify(sim))}
  repaint=true
  }
  if(sim.phase===2){post+=sec;modal.hidden=post<1.4;repaint=true}
  if(repaint){
  if(coast&&post<1.5){
  while(coast.tick<end+floor(post*Hz*.22)){
- coast.tick++;joints(coast);
+ if(coast.tick+1===end+floor(post*Hz*.22))coastRenderPrev=captureRenderTick(coast);
+ coast.tick++;advanceMachineAxles(coast);joints(coast);
  for(let b of coast.balls){
  b.x+=b.vx*dt;b.y+=b.vy*dt;b.vx*=.979;b.vy*=.979;b.ang+=b.spin*dt;
  for(let o of coast.balls)if(b.id<o.id)collide(b,o);
@@ -4284,7 +4800,9 @@ function loop(now){
  }
  }
  }
- paint(coast||sim,post);repaint=false
+ const actual=coast||sim,frac=coast?(post<1.5?post*Hz*.22%1:1):tickTime%1;
+ const shown=renderView(actual,coast?coastRenderPrev:renderPrev,frac);
+ paint(shown,post);groundWarmFor(shown);repaint=false
  }
  ui()
  }
