@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0614">
+<title>PURPLE AIRMAIL · Seven Letters · Grand Post III</title>
+<style>
+html,body{margin:0;height:100%;background:#07040d;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;height:100vh;height:100dvh;box-sizing:border-box;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{display:block;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+</style>
+<script defer src="/lab-nav.js" data-work="purple-airmail-grand3"></script>
+</head><body><canvas id="cv"></canvas><script>
+'use strict';
+// ===================== PURPLE AIRMAIL · GRAND POST (200 letters) =====================
+const VW = 1920, VH = 1080;
+// main map world (drawn at half scale into the left panel)
+const MX = 0, MW = 2720, MH = 2040, DROP = 200, SLP = DROP / MW, SY0 = 320, SP = 282, BT = 12;
+const VIEW = { x: 24, y: 54, s: 0.5 };
+const NSLOT = 6, PER = 50, NB = 200, GAMES = 7, TCAP = 130;
+const BR = 9, GRAV = 2450, DT = 1 / 480;
+let DRAG = 0.0007;
+const F_STATIC = 0.0004, F_KIN = 0.0006, F_BELT = 0.07;
+const ST_RACK = 0, ST_RUN = 1, ST_TUBE = 2, ST_FLY = 3, ST_DONE = 4, ST_WARP = 5, ST_HIDE = 6, ST_LIFT = 7, ST_TOWER = 8;
+const TEAMS = [
+  { name: 'RED', c: '#ff4a5f', d: '#9c1027', l: '#ffc0c8', dest: 'CITY' },
+  { name: 'BLUE', c: '#4a8cff', d: '#173b98', l: '#c2d8ff', dest: 'OCEAN' },
+  { name: 'YELLOW', c: '#ffd03a', d: '#a07a08', l: '#fff1b8', dest: 'MOUNTAIN' },
+  { name: 'GREEN', c: '#38d977', d: '#0f7436', l: '#bff7d2', dest: 'FOREST' }
+];
+const base = x => SLP * x;
+const ceilY = x => -70 - SLP * x;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const TAU = Math.PI * 2;
+
+function RNG(seed) {
+  let a = seed >>> 0;
+  const f = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  f.r = (x, y) => x + (y - x) * f();
+  f.i = n => Math.floor(f() * n);
+  return f;
+}
+let srng = RNG(1);           // simulation rng
+const frng = RNG(777);       // fx rng (tick-time only, never during render)
+
+// ---------- shapes ----------
+function mkSeg(ax, ay, bx, by, r, e, f) {
+  const s = { t: 0, ax, ay, bx, by, r, e: e == null ? 0.3 : e, f: f == null ? F_STATIC : f, mv: false, vax: 0, vay: 0, vbx: 0, vby: 0, l2: 1, q: 0 };
+  s.l2 = Math.max(1e-6, (bx - ax) ** 2 + (by - ay) ** 2);
+  return s;
+}
+function setSeg(s, ax, ay, bx, by) { s.ax = ax; s.ay = ay; s.bx = bx; s.by = by; s.l2 = Math.max(1e-6, (bx - ax) ** 2 + (by - ay) ** 2); }
+function mkCirc(x, y, r, e, f) { return { t: 1, x, y, r, e: e == null ? 0.4 : e, f: f == null ? F_STATIC : f, vx: 0, vy: 0, q: 0 }; }
+
+class World {
+  constructor(x0, y0, w, h, cs) {
+    this.x0 = x0; this.y0 = y0; this.cs = cs;
+    this.nx = Math.ceil(w / cs) + 2; this.ny = Math.ceil(h / cs) + 2;
+    this.dcs = 64; this.dnx = Math.ceil(w / 64) + 2; this.dny = Math.ceil(h / 64) + 2;
+    this.dcells = []; this.dgen = new Int32Array(this.dnx * this.dny); this.dg = 1;
+    for (let i = 0; i < this.dnx * this.dny; i++) this.dcells.push([]);
+    this.reset();
+  }
+  reset() {
+    this.cells = []; for (let i = 0; i < this.nx * this.ny; i++) this.cells.push([]);
+    this.dyn = []; this.qid = 1; this.statics = []; this.dg++;
+  }
+  add(s) {
+    this.statics.push(s);
+    const [x0, y0, x1, y1] = shapeBB(s);
+    const cx0 = clamp(((x0 - this.x0) / this.cs) | 0, 0, this.nx - 1), cx1 = clamp(((x1 - this.x0) / this.cs) | 0, 0, this.nx - 1);
+    const cy0 = clamp(((y0 - this.y0) / this.cs) | 0, 0, this.ny - 1), cy1 = clamp(((y1 - this.y0) / this.cs) | 0, 0, this.ny - 1);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) this.cells[cy * this.nx + cx].push(s);
+  }
+  indexDyn() { // bucket dynamic shapes into a coarse grid (called after each device emit)
+    const g = ++this.dg, cs = this.dcs;
+    for (const s of this.dyn) {
+      const [x0, y0, x1, y1] = shapeBB(s);
+      const cx0 = clamp(((x0 - this.x0) / cs) | 0, 0, this.dnx - 1), cx1 = clamp(((x1 - this.x0) / cs) | 0, 0, this.dnx - 1);
+      const cy0 = clamp(((y0 - this.y0) / cs) | 0, 0, this.dny - 1), cy1 = clamp(((y1 - this.y0) / cs) | 0, 0, this.dny - 1);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const k = cy * this.dnx + cx;
+        if (this.dgen[k] !== g) { this.dgen[k] = g; this.dcells[k].length = 0; }
+        this.dcells[k].push(s);
+      }
+    }
+  }
+  collide(b) {
+    const q = ++this.qid, rr = b.r + 1;
+    // dynamic first (static boards win last, so balls are never shoved through floors)
+    const cs = this.dcs, g = this.dg;
+    const dx0 = clamp(((b.x - rr - this.x0) / cs) | 0, 0, this.dnx - 1), dx1 = clamp(((b.x + rr - this.x0) / cs) | 0, 0, this.dnx - 1);
+    const dy0 = clamp(((b.y - rr - this.y0) / cs) | 0, 0, this.dny - 1), dy1 = clamp(((b.y + rr - this.y0) / cs) | 0, 0, this.dny - 1);
+    for (let cy = dy0; cy <= dy1; cy++) for (let cx = dx0; cx <= dx1; cx++) {
+      const k = cy * this.dnx + cx; if (this.dgen[k] !== g) continue;
+      const L = this.dcells[k];
+      for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.q === q) continue; s.q = q; hitShape(b, s); }
+    }
+    const cx0 = clamp(((b.x - rr - this.x0) / this.cs) | 0, 0, this.nx - 1), cx1 = clamp(((b.x + rr - this.x0) / this.cs) | 0, 0, this.nx - 1);
+    const cy0 = clamp(((b.y - rr - this.y0) / this.cs) | 0, 0, this.ny - 1), cy1 = clamp(((b.y + rr - this.y0) / this.cs) | 0, 0, this.ny - 1);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const L = this.cells[cy * this.nx + cx];
+      for (let i = 0; i < L.length; i++) { const s = L[i]; if (s.q === q) continue; s.q = q; hitShape(b, s); }
+    }
+  }
+}
+function shapeBB(s) {
+  if (s.t === 0) return [Math.min(s.ax, s.bx) - s.r, Math.min(s.ay, s.by) - s.r, Math.max(s.ax, s.bx) + s.r, Math.max(s.ay, s.by) + s.r];
+  return [s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r];
+}
+
+function hitShape(b, s) {
+  if (s.off) return;
+  if (s.skip && s.skip(b)) return;
+  let px, py, svx = 0, svy = 0, rr, nx, ny, d2;
+  if (s.t === 0) {
+    const dx = s.bx - s.ax, dy = s.by - s.ay;
+    let t = ((b.x - s.ax) * dx + (b.y - s.ay) * dy) / s.l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    px = s.ax + dx * t; py = s.ay + dy * t; rr = b.r + s.r;
+    nx = b.x - px; ny = b.y - py; d2 = nx * nx + ny * ny;
+    if (d2 >= rr * rr) return;
+    if (s.mv) { svx = s.vax + (s.vbx - s.vax) * t; svy = s.vay + (s.vby - s.vay) * t; }
+  } else {
+    rr = b.r + s.r; nx = b.x - s.x; ny = b.y - s.y; d2 = nx * nx + ny * ny;
+    if (d2 >= rr * rr) return;
+    svx = s.vx; svy = s.vy;
+  }
+  const d = Math.sqrt(d2);
+  if (d < 1e-6) { nx = 0; ny = -1; } else { nx /= d; ny /= d; }
+  contact(b, nx, ny, rr - d, svx, svy, s);
+}
+function contact(b, nx, ny, pen, svx, svy, s) {
+  b.x += nx * pen; b.y += ny * pen;
+  let rvx = b.vx - svx, rvy = b.vy - svy;
+  const vn = rvx * nx + rvy * ny;
+  if (vn < 0) {
+    const e = -vn > 70 ? s.e : 0;
+    rvx -= vn * nx * (1 + e); rvy -= vn * ny * (1 + e);
+    if (-vn > 160) { const tx = -ny, ty = nx, vt = rvx * tx + rvy * ty; rvx -= vt * tx * 0.04; rvy -= vt * ty * 0.04; }
+  }
+  const tx = -ny, ty = nx;
+  const vt = rvx * tx + rvy * ty;
+  if (s.f) { rvx -= vt * tx * s.f; rvy -= vt * ty * s.f; }
+  b.vx = svx + rvx; b.vy = svy + rvy;
+  b.w += ((rvx * tx + rvy * ty) / b.r - b.w) * 0.3;
+  b.touch = 1;
+  if (ny < -0.4) b.gnd = 1;
+  if (s.onHit) s.onHit(b, nx, ny, vn, s);
+}
+function ballBall(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r;
+  if (dx > rr || dx < -rr || dy > rr || dy < -rr) return;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return;
+  const d = Math.sqrt(d2) || 1e-6, nx = dx / d, ny = dy / d, pen = (rr - d) * 0.5;
+  a.x -= nx * pen; a.y -= ny * pen; b.x += nx * pen; b.y += ny * pen;
+  const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (rv < 0) {
+    const e = rv < -50 ? 0.72 : 0;
+    const j = -(1 + e) * rv * 0.5;
+    a.vx -= j * nx; a.vy -= j * ny; b.vx += j * nx; b.vy += j * ny;
+  }
+}
+// uniform grid broadphase for ball-ball
+const BGRID = { cs: 20, nx: 0, ny: 0, head: null, next: null };
+function ballPass(balls) {
+  const n = balls.length;
+  if (n <= 8) {
+    for (let i = 0; i < n; i++) { const a = balls[i]; if (a.st !== ST_RUN) continue; for (let j = i + 1; j < n; j++) { const c = balls[j]; if (c.st === ST_RUN) ballBall(a, c); } }
+    return;
+  }
+  if (!BGRID.head) { BGRID.nx = Math.ceil(MW / BGRID.cs) + 4; BGRID.ny = Math.ceil(MH / BGRID.cs) + 4; BGRID.head = new Int32Array(BGRID.nx * BGRID.ny); BGRID.next = new Int32Array(1024); }
+  const H = BGRID.head, N = BGRID.next, cs = BGRID.cs, gx = BGRID.nx, gy = BGRID.ny;
+  H.fill(-1);
+  const cell = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const b = balls[i]; if (b.st !== ST_RUN) { cell[i] = -1; continue; }
+    const cx = clamp(((b.x / cs) | 0) + 2, 0, gx - 1), cy = clamp(((b.y / cs) | 0) + 2, 0, gy - 1);
+    const k = cy * gx + cx; cell[i] = k; N[i] = H[k]; H[k] = i;
+  }
+  for (let i = 0; i < n; i++) {
+    const k = cell[i]; if (k < 0) continue;
+    const a = balls[i], cx = k % gx, cy = (k / gx) | 0;
+    for (let yy = cy - 1; yy <= cy + 1; yy++) { if (yy < 0 || yy >= gy) continue;
+      for (let xx = cx - 1; xx <= cx + 1; xx++) { if (xx < 0 || xx >= gx) continue;
+        let j = H[yy * gx + xx];
+        while (j >= 0) { if (j > i) ballBall(a, balls[j]); j = N[j]; }
+      }
+    }
+  }
+}
+function physStep(world, balls, dt, extraForce) {
+  for (let i = 0; i < balls.length; i++) {
+    const b = balls[i]; if (b.st !== ST_RUN) continue;
+    b.vy += GRAV * dt;
+    if (extraForce) extraForce(b, dt);
+    const sp = Math.hypot(b.vx, b.vy);
+    const k = 1 / (1 + DRAG * sp * dt); b.vx *= k; b.vy *= k;
+    if (sp > 1700) { b.vx *= 1700 / sp; b.vy *= 1700 / sp; }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.touch = 0; b.gnd = 0;
+  }
+  ballPass(balls);
+  for (let it = 0; it < 2; it++) for (let i = 0; i < balls.length; i++) { const b = balls[i]; if (b.st === ST_RUN) world.collide(b); }
+  for (let i = 0; i < balls.length; i++) {
+    const b = balls[i]; if (b.st !== ST_RUN) continue;
+    b.ang += b.w * dt; if (!b.touch) b.w *= 0.9995;
+  }
+}
+function mkBall(id, team) {
+  return { id, team, x: 0, y: 0, vx: 0, vy: 0, r: BR, w: 0, ang: frng() * TAU, st: ST_HIDE, touch: 0, gnd: 0,
+    prog: 0, slot: 0, fin: 0, ftime: 0, still: 0, tube: null, fly: null, rk: 0, trapSer: -1, padSeen: -1, liftCD: 0, noIntake: 0, lift: null, tw: null };
+}
+
+// ===================== components, devices, modules =====================
+const COMPS = [], DEVS = [], MODS = [];
+const MAIN = new World(-48, -48, MW + 96, MH + 96, 48);
+const ROUTES = [], GEARS = [];
+let LAYOUT = { perm: [0, 1, 2, 3, 4, 5], gm: false, slotOf: [0, 1, 2, 3, 4, 5] };
+let simT = 0;                 // race clock (s)
+let devT = 0;                 // device clock (always runs)
+const TRAP = { open: [0, 0, 0, 0], serial: [0, 0, 0, 0] }; // shortcut timers per team
+
+function addComp(c) {
+  c.id = COMPS.length; c.pose = { x: 0, y: 0, sx: 1, rot: 0, sc: 1 }; c.tr = null;
+  c.segs = c.segs || []; c.circs = c.circs || [];
+  if (!c.bb) c.bb = compBB(c);
+  COMPS.push(c); if (c.mod >= 0) MODS[c.mod].comps.push(c);
+  return c;
+}
+function compBB(c) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const s of c.segs) { x0 = Math.min(x0, s[0] - s[4], s[2] - s[4]); x1 = Math.max(x1, s[0] + s[4], s[2] + s[4]); y0 = Math.min(y0, s[1] - s[4], s[3] - s[4]); y1 = Math.max(y1, s[1] + s[4], s[3] + s[4]); }
+  for (const s of c.circs) { x0 = Math.min(x0, s[0] - s[2]); x1 = Math.max(x1, s[0] + s[2]); y0 = Math.min(y0, s[1] - s[2]); y1 = Math.max(y1, s[1] + s[2]); }
+  if (x0 > x1) return [-20, -20, 20, 20];
+  return [x0, y0, x1, y1];
+}
+const slotMir = (s, lay) => ((s % 2) === 1) !== lay.gm;
+function poseFor(c, lay) {
+  if (c.mod < 0) { const sx = lay.gm ? -1 : 1; return { x: MX + (lay.gm ? MW - c.ax : c.ax), y: c.ay, sx, rot: 0, sc: 1 }; }
+  const s = lay.slotOf[c.mod], mir = slotMir(s, lay);
+  return { x: MX + (mir ? MW - c.ax : c.ax), y: SY0 + s * SP + c.ay, sx: mir ? -1 : 1, rot: 0, sc: 1 };
+}
+// local(anchor-relative) <-> world, steady pose
+const WX = (c, lx) => c.pose.x + c.pose.sx * lx;
+const WY = (c, ly) => c.pose.y + ly;
+const LX = (c, wx) => (wx - c.pose.x) * c.pose.sx;
+const LY = (c, wy) => wy - c.pose.y;
+
+let MAP_DIRTY = true;
+function rebuildMain() {
+  MAIN.reset(); MAP_DIRTY = true;
+  const top = 0, bot = MH;
+  MAIN.add(mkSeg(MX - 7, top, MX - 7, bot + 6, 7, 0.25));
+  MAIN.add(mkSeg(MX + MW + 7, top, MX + MW + 7, bot + 6, 7, 0.25));
+  MAIN.add(mkSeg(MX, top - 4, MX + MW, top - 4, 4, 0.2));
+  MAIN.add(mkSeg(MX, bot + 6, MX + MW, bot + 6, 6, 0.2));
+  for (const c of COMPS) {
+    if (c.hidden) continue;
+    const P = c.pose;
+    for (const s of c.segs) {
+      const w = mkSeg(P.x + P.sx * s[0], P.y + s[1], P.x + P.sx * s[2], P.y + s[3], s[4], s[5], s[6]);
+      if (s[7]) { // belt speed (local +x along seg)
+        const dx = s[2] - s[0], dy = s[3] - s[1], L = Math.hypot(dx, dy);
+        w.mv = true; w.vax = w.vbx = P.sx * dx / L * s[7]; w.vay = w.vby = dy / L * s[7]; w.f = F_BELT;
+      }
+      w.comp = c; MAIN.add(w);
+    }
+    for (const s of c.circs) {
+      const w = mkCirc(P.x + P.sx * s[0], P.y + s[1], s[2], s[3], s[4]);
+      w.comp = c; w.sx = P.sx; if (s[5]) w.onHit = s[5]; MAIN.add(w);
+    }
+  }
+  elevLinks();
+}
+
+// ---------- builders ----------
+function newMod(name, label) { const m = { id: MODS.length, name, label, comps: [], devs: [] }; MODS.push(m); return m; }
+
+// board pieces (surface polyline pts in module coords); opts.belt speed
+function floorPoly(m, pts, opt) {
+  opt = opt || {};
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+    const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / (opt.piece || 300)));
+    for (let k = 0; k < n; k++) {
+      const ax = lerp(x1, x2, k / n), ay = lerp(y1, y2, k / n), bx = lerp(x1, x2, (k + 1) / n), by = lerp(y1, y2, (k + 1) / n);
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+      addComp({ mod: m.id, ax: cx, ay: cy, kind: 'floor', belt: opt.belt || 0, pts: [ax - cx, ay - cy, bx - cx, by - cy],
+        segs: [[ax - cx, ay - cy + 6, bx - cx, by - cy + 6, 6, 0.28, F_STATIC, opt.belt || 0]], draw: dBoard });
+    }
+  }
+}
+function pinComp(m, list) { // list of [x,y,len]
+  const cx = list.reduce((a, p) => a + p[0], 0) / list.length, cy = list.reduce((a, p) => a + p[1], 0) / list.length;
+  addComp({ mod: m.id, ax: cx, ay: cy, kind: 'pins', pins: list.map(p => [p[0] - cx, p[1] - cy, p[2] || 22]),
+    segs: list.map(p => [p[0] - cx, p[1] - cy - (p[2] || 22) / 2, p[0] - cx, p[1] - cy + (p[2] || 22) / 2, 3.5, 0.55, 0.002]), draw: dPins });
+}
+// Mounts keep their original height for the shuffle. The face can hang
+// slightly higher or lower so it clears its neighbours in either direction.
+function signComp(m, x, y, text, w, style, sc, dy = 0, tilt = -0.03) {
+  sc = sc || 2; const ww = w || (text.length * 9 + 26);
+  addComp({ mod: m.id, ax: x, ay: y, kind: 'sign', text, w: ww, style: style || 0, sc, dy, tilt, bb: [-ww * sc / 2, dy - 14 * sc, ww * sc / 2, dy + 14 * sc], draw: dSign });
+}
+function decoComp(m, x, y, kind, sc, dy = 0) {
+  sc = sc || 1.6;
+  const bbs = { shelf: [-56, -48, 56, 48], sack: [-50, -46, 50, 46], clock: [-42, -46, 42, 46], letters: [-60, -34, 60, 34], parcels: [-52, -40, 52, 40] };
+  addComp({ mod: m.id, ax: x, ay: y, kind: 'deco', deco: kind, dsc: sc, dy, live: kind === 'clock', bb: bbs[kind].map((v, i) => v * sc + (i % 2 ? dy : 0)), draw: dDeco });
+}
+function trapComp(m, x0, y0, x1, y1) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const c = addComp({ mod: m.id, ax: cx, ay: cy, kind: 'trap', pts: [x0 - cx, y0 - cy, x1 - cx, y1 - cy], draw: dTrap, bb: [x0 - cx, y0 - cy - 8, x1 - cx, y1 - cy + 14] });
+  const sh = mkSeg(0, 0, 0, 0, 6, 0.28, F_STATIC);
+  sh.skip = b => { // each team ball may drop through ONE trapdoor per SHORTCUT
+    if (!(TRAP.open[b.team] > 0)) return false;
+    const ser = TRAP.serial[b.team];
+    if (b.trapSer !== ser) { b.trapSer = ser; b.trapComp = c.id; fxSpark(b.x, b.y, TEAMS[b.team].c, 8); return true; }
+    return b.trapComp === c.id;
+  };
+  const d = { comp: c, kind: 'trap', upd() { }, emit(list) { setSeg(sh, WX(c, x0 - cx), WY(c, y0 - cy + 6), WX(c, x1 - cx), WY(c, y1 - cy + 6)); list.push(sh); } };
+  DEVS.push(d); c.dev = d;
+}
+
+// ---------- device: wax seal kicker pair ----------
+function sealPair(m, spots) {
+  const pair = { kind: 'sealpair', charged: [1, 0], chargeAt: [0, 0], flash: [-9, -9], lastFire: 0, comps: [] };
+  spots.forEach(([x, y], i) => {
+    const c = addComp({ mod: m.id, ax: x, ay: y + 16, kind: 'seal', idx: i, pair, draw: dSeal, bb: [-26, -26, 26, 26],
+      circs: [[0, 0, 22, 0.35, F_STATIC, (b, nx, ny, vn, s) => {
+        if (!pair.charged[i] || ny > 0.2) return;
+        const K = 650; b.vx = s.sx * 0.62 * K; b.vy = -0.78 * K;
+        pair.charged[i] = 0; pair.flash[i] = devT; pair.lastFire = devT; pair.chargeAt[1 - i] = devT + 0.3; pair.charged[1 - i] = 0;
+        fxKick(s.x, s.y - 18);
+      }]] });
+    pair.comps.push(c);
+  });
+  pair.upd = () => {
+    for (let i = 0; i < 2; i++) if (!pair.charged[i] && pair.chargeAt[i] > 0 && devT >= pair.chargeAt[i]) { pair.charged[i] = 1; pair.chargeAt[i] = 0; }
+    if (devT - pair.lastFire > 1.4 && !(pair.charged[0] && pair.charged[1])) { pair.charged[0] = pair.charged[1] = 1; }
+  };
+  pair.emit = () => { };
+  DEVS.push(pair); m.devs.push(pair); return pair;
+}
+
+// ---------- device: cog wheel pair (chain-linked, same direction) ----------
+function cogPair(m, w1, w2) {
+  const pair = { kind: 'cogpair', ang: 0, om: -7.5, wheels: [], comps: [] };
+  [w1, w2].forEach((w, i) => {
+    const wh = { x: w[0], y: w[1], R: w[2], n: w[3], shapes: [] };
+    for (let k = 0; k < wh.n; k++) { const s = mkSeg(0, 0, 0, 0, 3.5, 0.3, F_KIN); s.mv = true; wh.shapes.push(s); }
+    wh.hub = mkCirc(0, 0, 11, 0.3, F_KIN);
+    const c = addComp({ mod: m.id, ax: wh.x, ay: wh.y, kind: 'cog', wh, pair, idx: i, draw: dCog, bb: [-wh.R - 4, -wh.R - 4, wh.R + 4, wh.R + 4] });
+    wh.comp = c; pair.wheels.push(wh); pair.comps.push(c);
+  });
+  pair.upd = (dt) => { pair.ang += pair.om * dt; };
+  pair.emit = (list) => {
+    for (const wh of pair.wheels) {
+      const c = wh.comp, om = pair.om, sx = c.pose.sx;
+      for (let k = 0; k < wh.n; k++) {
+        const a = pair.ang + k * TAU / wh.n;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const r0 = 10, r1 = wh.R;
+        const ax = ca * r0, ay = sa * r0, bx = ca * r1, by = sa * r1;
+        const s = wh.shapes[k];
+        setSeg(s, WX(c, ax), WY(c, ay), WX(c, bx), WY(c, by));
+        s.vax = sx * (-om * ay); s.vay = om * ax; s.vbx = sx * (-om * by); s.vby = om * bx;
+        list.push(s);
+      }
+      wh.hub.x = WX(c, 0); wh.hub.y = WY(c, 0); list.push(wh.hub);
+    }
+  };
+  DEVS.push(pair); m.devs.push(pair); return pair;
+}
+
+// ---------- device: linked envelope seesaws ----------
+function seesawPair(m, spots) { // spots: [x, surfaceY, slope]
+  const L = 70, AM = 6.5 * Math.PI / 180, DLT = L * Math.sin(AM) - 4, SK = 9;
+  const pair = { kind: 'seesawpair', a: -AM, w: 0, AM, L, idle: 0, motor: 0, tq: [0, 0], seen: [new Set(), new Set()], saws: [], comps: [], lastSide: -1 };
+  spots.forEach(([x, sy, sl], i) => {
+    const phi = Math.atan(sl);
+    const px = x + Math.sin(phi) * DLT, py = sy - Math.cos(phi) * DLT;
+    const sw = { phi, plank: mkSeg(0, 0, 0, 0, 4.5, 0.25, F_KIN), sk0: mkSeg(0, 0, 0, 0, 3.5, 0.25, F_KIN), sk1: mkSeg(0, 0, 0, 0, 3.5, 0.25, F_KIN) };
+    [sw.plank, sw.sk0, sw.sk1].forEach(s => { s.mv = true; s.onHit = (b, nx, ny) => { if (ny < 0.3) pair.seen[i].add(b); }; });
+    const c = addComp({ mod: m.id, ax: px, ay: py, kind: 'seesaw', idx: i, pair, sw, draw: dSeesaw, bb: [-L - 6, -30, L + 6, 30] });
+    sw.comp = c; pair.saws.push(sw); pair.comps.push(c);
+  });
+  const ang = i => (i === 0 ? pair.a : -pair.a);
+  pair.ang = ang;
+  pair.tgt = -1; pair.hold = 0;
+  pair.upd = (dt) => {
+    // weight trigger: a ball past the pivot on the accepting saw tips the pair early
+    let cross = false;
+    for (let i = 0; i < 2; i++) {
+      const sw = pair.saws[i], c = sw.comp, th = sw.phi + ang(i), dx = Math.cos(th), dy = Math.sin(th);
+      const acc = (i === 0 ? pair.tgt : -pair.tgt) < 0;
+      for (const b of pair.seen[i]) { const u = LX(c, b.x) * dx + LY(c, b.y) * dy; if (acc && u > 18) cross = true; }
+      pair.seen[i].clear();
+    }
+    pair.hold += dt;
+    if ((cross && pair.hold > 0.55) || pair.hold > 1.0) { pair.tgt = -pair.tgt; pair.hold = 0; }
+    const goal = pair.tgt * pair.AM, d = goal - pair.a, mx = 3.2 * dt;
+    const step = Math.abs(d) < mx ? d : Math.sign(d) * mx;
+    pair.w = step / dt; pair.a += step;
+  };
+  pair.emit = (list) => {
+    for (let i = 0; i < 2; i++) {
+      const sw = pair.saws[i], c = sw.comp, sx = c.pose.sx;
+      const th = sw.phi + ang(i), om = i === 0 ? pair.w : -pair.w;
+      const dx = Math.cos(th), dy = Math.sin(th), nx = -dy, ny = dx; // n = down-perp
+      const ex0 = -dx * L, ey0 = -dy * L, ex1 = dx * L, ey1 = dy * L;
+      const put = (s, ax, ay, bx, by) => {
+        setSeg(s, WX(c, ax), WY(c, ay), WX(c, bx), WY(c, by));
+        s.vax = sx * (-om * ay); s.vay = om * ax; s.vbx = sx * (-om * by); s.vby = om * bx; list.push(s);
+      };
+      put(sw.plank, ex0, ey0, ex1, ey1);
+      put(sw.sk0, ex0, ey0, ex0 + nx * SK, ey0 + ny * SK);
+      put(sw.sk1, ex1, ey1, ex1 + nx * SK, ey1 + ny * SK);
+    }
+  };
+  DEVS.push(pair); m.devs.push(pair); return pair;
+}
+
+// ---------- device: stamp flipper pair (alternating) ----------
+function flipperPair(m, spots) { // spots: [pivotX, pivotY, tipX, tipY]
+  const pair = { kind: 'flipperpair', per: 2.3, flips: [], comps: [], fired: [0, 0] };
+  spots.forEach(([x0, y0, x1, y1], i) => {
+    const phi = Math.atan2(y1 - y0, x1 - x0), len = Math.hypot(x1 - x0, y1 - y0);
+    const f = { phi, len, b: 0, w: 0, s: mkSeg(0, 0, 0, 0, 6, 0.3, F_KIN) }; f.s.mv = true;
+    const c = addComp({ mod: m.id, ax: x0, ay: y0, kind: 'flipper', idx: i, f, pair, draw: dFlipper, bb: [-8, -60, len + 8, 14] });
+    f.comp = c; pair.flips.push(f); pair.comps.push(c);
+  });
+  const prof = u => { // u: time since fire
+    if (u < 0) return 0;
+    if (u < 0.08) return -0.62 * easeOut(u / 0.08);
+    if (u < 0.22) return -0.62;
+    if (u < 0.65) return -0.62 * (1 - ease((u - 0.22) / 0.43));
+    return 0;
+  };
+  pair.upd = (dt) => {
+    for (let i = 0; i < 2; i++) {
+      const f = pair.flips[i];
+      const u = ((devT + i * pair.per / 2) % pair.per);
+      const nb = prof(u);
+      if (u < 0.02 && f.b === 0) pair.fired[i] = devT;
+      f.w = (nb - f.b) / dt; f.b = nb;
+    }
+  };
+  pair.emit = (list) => {
+    for (const f of pair.flips) {
+      const c = f.comp, sx = c.pose.sx, th = f.phi + f.b, om = f.w;
+      const nx = -Math.sin(th) * 6, ny = Math.cos(th) * 6;
+      const bx = Math.cos(th) * f.len + nx, by = Math.sin(th) * f.len + ny;
+      setSeg(f.s, WX(c, nx), WY(c, ny), WX(c, bx), WY(c, by));
+      f.s.vax = sx * (-om * ny); f.s.vay = om * nx; f.s.vbx = sx * (-om * by); f.s.vby = om * bx;
+      list.push(f.s);
+    }
+  };
+  DEVS.push(pair); m.devs.push(pair); return pair;
+}
+
+// ---------- device: mail slot door pair ----------
+function doorPair(m, spots) { // [x, surfaceY]
+  const pair = { kind: 'doorpair', per: 2.2, doors: [], comps: [] };
+  spots.forEach(([x, y], i) => {
+    const d = { h: 0, s: mkSeg(0, 0, 0, 0, 4, 0.2, F_KIN), y };
+    d.s.mv = true;
+    const c = addComp({ mod: m.id, ax: x, ay: y, kind: 'door', idx: i, d, pair, draw: dDoor, bb: [-28, -72, 28, 6],
+      segs: [[-24, -44, 24, -44, 4, 0.3, F_STATIC]] });
+    d.comp = c; pair.doors.push(d); pair.comps.push(c);
+  });
+  pair.closed = i => { const u = devT % pair.per, h = pair.per / 2; const ph = i === 0 ? u : (u + h) % pair.per; // closed during [0,h)
+    const e = 0.18; if (ph < e) return ease(ph / e); if (ph < h) return 1; if (ph < h + e) return 1 - ease((ph - h) / e); return 0; };
+  pair.upd = (dt) => { for (let i = 0; i < 2; i++) { const d = pair.doors[i]; const nh = 28 * pair.closed(i); d.v = (nh - d.h) / dt; d.h = nh; } };
+  pair.emit = (list) => {
+    for (const d of pair.doors) {
+      if (d.h < 2) continue; const c = d.comp;
+      setSeg(d.s, WX(c, 0), WY(c, 2), WX(c, 0), WY(c, -d.h + 2));
+      d.s.vax = d.s.vbx = 0; d.s.vay = 0; d.s.vby = -d.v; list.push(d.s);
+    }
+  };
+  DEVS.push(pair); m.devs.push(pair); return pair;
+}
+
+// ---------- device: route selector (triple) + pneumatic tube (pair) ----------
+function routeSet(m, o) {
+  const R = { kind: 'route', per: 3.6, phase: 0, comps: [], cap: [], mod: m.id }; ROUTES.push(R);
+  // A: suction mouth (+ tube intake)
+  const mouth = addComp({ mod: m.id, ax: o.mx, ay: o.my, kind: 'mouth', R, draw: dMouth, bb: [-22, -70, 22, 18],
+    segs: [[-14, 8, -17, -4, 3.5, 0.2, F_STATIC], [14, 8, 17, -4, 3.5, 0.2, F_STATIC], [-11, -4, -11, o.p1y - o.my, 3.5, 0.2, F_STATIC], [11, -4, 11, o.p1y - o.my, 3.5, 0.2, F_STATIC]] });
+  // L: floor door
+  const lx0 = o.L[0], ly0 = o.L[1], lx1 = o.L[2], ly1 = o.L[3], lcx = (lx0 + lx1) / 2, lcy = (ly0 + ly1) / 2;
+  const ldoor = addComp({ mod: m.id, ax: lcx, ay: lcy, kind: 'ldoor', R, pts: [lx0 - lcx, ly0 - lcy, lx1 - lcx, ly1 - lcy], draw: dLDoor, bb: [-30, -10, 30, 34] });
+  const ls = mkSeg(0, 0, 0, 0, 6, 0.28, F_STATIC);
+  // E: pop-up barrier
+  const eb = addComp({ mod: m.id, ax: o.E[0], ay: o.E[1], kind: 'ebar', R, draw: dEBar, bb: [-16, -40, 16, 6] });
+  const es = mkSeg(0, 0, 0, 0, 4, 0.2, F_KIN); es.mv = true;
+  R.comps.push(mouth, ldoor, eb); R.mouth = mouth; R.ldoor = ldoor; R.eb = eb; R.eh = 0;
+  R.state = () => Math.floor((devT % R.per) / (R.per / 3)); // 0=AIR MAIL 1=LOCAL 2=EXPRESS
+  R.open = k => { const u = (devT % R.per) - k * R.per / 3; const L = R.per / 3; if (u < 0 || u > L) return 0; return Math.min(1, u / 0.15, (L - u) / 0.15); };
+  R.upd = (dt) => { const nh = 26 * (1 - R.open(2)); R.ev = (nh - R.eh) / dt; R.eh = nh; };
+  R.emit = (list) => {
+    if (R.open(1) < 0.5) { setSeg(ls, WX(ldoor, lx0 - lcx), WY(ldoor, ly0 - lcy + 6), WX(ldoor, lx1 - lcx), WY(ldoor, ly1 - lcy + 6)); list.push(ls); }
+    if (R.eh > 2) { setSeg(es, WX(eb, 0), WY(eb, 2), WX(eb, 0), WY(eb, -R.eh + 2)); es.vax = es.vbx = es.vay = 0; es.vby = -R.ev; list.push(es); }
+  };
+  // tube path pieces (module coords)
+  const P = o.path; // [[x,y]...] from mouth to nozzle
+  R.path = P; R.nozzleDir = [0, 1];
+  for (let i = 1; i < P.length - 1; i++) {
+    const [x1, y1] = P[i], [x2, y2] = P[i + 1];
+    const nseg = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 290));
+    for (let k = 0; k < nseg; k++) {
+      const ax = lerp(x1, x2, k / nseg), ay = lerp(y1, y2, k / nseg), bx = lerp(x1, x2, (k + 1) / nseg), by = lerp(y1, y2, (k + 1) / nseg);
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2, last = (i === P.length - 2 && k === nseg - 1);
+      const pc = addComp({ mod: m.id, ax: cx, ay: cy, kind: last ? 'nozzle' : 'pipe', R, pts: [ax - cx, ay - cy, bx - cx, by - cy], draw: dPipe,
+        segs: [[ax - cx, ay - cy, bx - cx, by - cy, 11, 0.25, F_STATIC]] });
+      R.comps.push(pc);
+    }
+  }
+  DEVS.push(R); m.devs.push(R); m.route = R; return R;
+}
+
+// ---------- device: postmark hammers (triple pendulum: low forward stroke, lifted return) ----------
+function hammerSet(m, spots, floorY) { // spots: [x, pivotY]
+  const H = { kind: 'hammers', per: 1.7, A: 0.5, lift: 46, hs: [], comps: [] };
+  spots.forEach(([x, py], i) => {
+    const L = floorY - 3 - 16 - py;
+    const h = { L, th: 0, Lc: L, hx: 0, hy: L, vx: 0, vy: 0, arm: mkSeg(0, 0, 0, 0, 3, 0.3, F_KIN), head: mkCirc(0, 0, 16, 0.45, F_KIN), ph: i / 3 };
+    h.arm.mv = true;
+    const c = addComp({ mod: m.id, ax: x, ay: py, kind: 'hammer', idx: i, h, H, draw: dHammer, bb: [-L * 0.6 - 20, -32, L * 0.6 + 20, L + 20] });
+    h.comp = c; H.hs.push(h); H.comps.push(c);
+  });
+  const pose = (h, t) => {
+    const p = ((t / H.per - h.ph) % 1 + 1) % 1;
+    let th, Lc;
+    if (p < 0.42) { th = -H.A + 2 * H.A * ease(p / 0.42); Lc = h.L; }
+    else { const q = (p - 0.42) / 0.58; th = H.A - 2 * H.A * ease(q); Lc = h.L - H.lift * Math.sin(Math.PI * q); }
+    return [th, Lc];
+  };
+  H.upd = (dt) => {
+    for (const h of H.hs) {
+      const [th, Lc] = pose(h, devT);
+      const nx = Lc * Math.sin(th), ny = Lc * Math.cos(th);
+      h.vx = (nx - h.hx) / dt; h.vy = (ny - h.hy) / dt; h.hx = nx; h.hy = ny; h.th = th; h.Lc = Lc;
+    }
+  };
+  H.emit = (list) => {
+    for (const h of H.hs) {
+      const c = h.comp, sx = c.pose.sx;
+      setSeg(h.arm, WX(c, 0), WY(c, 0), WX(c, h.hx * 0.9), WY(c, h.hy * 0.9));
+      h.arm.vax = 0; h.arm.vay = 0; h.arm.vbx = sx * h.vx * 0.9; h.arm.vby = h.vy * 0.9; list.push(h.arm);
+      h.head.x = WX(c, h.hx); h.head.y = WY(c, h.hy); h.head.vx = sx * h.vx; h.head.vy = h.vy; list.push(h.head);
+    }
+  };
+  DEVS.push(H); m.devs.push(H); return H;
+}
+
+// ---------- device: telescoping gear (teeth n, n+1, n+2 cycle lengths 1 -> 3 -> 2) ----------
+const GEAR_PAT = [1, 3, 2];
+function teleGear(m, x, fy) {
+  const R0 = 30, U = 12, N = 12;
+  const G = { kind: 'tgear', R0, U, N, ang: 0, om: -3.6, per: 0.8, teeth: [], len: new Float32Array(N), dlen: new Float32Array(N), comps: [] };
+  for (let k = 0; k < N; k++) { const sh = mkSeg(0, 0, 0, 0, 4.5, 0.3, F_KIN); sh.mv = true; G.teeth.push(sh); }
+  G.hub = mkCirc(0, 0, R0, 0.3, F_KIN);
+  const c = addComp({ mod: m.id, ax: x, ay: fy - (R0 + 3 * U + 4.5 + 11), kind: 'tgear', G, draw: dTGear, bb: [-74, -74, 74, 74] });
+  G.comp = c; G.comps.push(c);
+  // tooth k at step i shows GEAR_PAT[(k+i)%3]: 1,3,2 around the wheel, each tooth cycling 1 -> 3 -> 2 -> 1
+  G.lenAt = (k, t) => {
+    const sft = t / G.per + k, i = Math.floor(sft), f = sft - i;
+    const a = GEAR_PAT[((i % 3) + 3) % 3], b = GEAR_PAT[(((i + 1) % 3) + 3) % 3];
+    return a + (b - a) * ease(clamp((f - 0.5) / 0.5, 0, 1));
+  };
+  for (let k = 0; k < N; k++) G.len[k] = G.lenAt(k, 0) * U;
+  G.upd = (dt) => {
+    G.ang += G.om * dt;
+    for (let k = 0; k < N; k++) { const L = G.lenAt(k, devT) * U; G.dlen[k] = (L - G.len[k]) / dt; G.len[k] = L; }
+  };
+  G.emit = (list) => {
+    const sx = c.pose.sx, om = G.om;
+    for (let k = 0; k < N; k++) {
+      const a = G.ang + k * TAU / N, ca = Math.cos(a), sa = Math.sin(a);
+      const r0 = R0 - 4, r1 = R0 + G.len[k];
+      const ax = ca * r0, ay = sa * r0, bx = ca * r1, by = sa * r1;
+      const s = G.teeth[k];
+      setSeg(s, WX(c, ax), WY(c, ay), WX(c, bx), WY(c, by));
+      s.vax = sx * (-om * ay); s.vay = om * ax;
+      s.vbx = sx * (-om * by + G.dlen[k] * ca); s.vby = om * bx + G.dlen[k] * sa;
+      list.push(s);
+    }
+    G.hub.x = WX(c, 0); G.hub.y = WY(c, 0); list.push(G.hub);
+  };
+  DEVS.push(G); GEARS.push(G); m.devs.push(G); return G;
+}
+
+// ---------- device: chance lifts (3 per floor, same columns on every floor) ----------
+// a lift pad sits in the floor; with some probability it either bounces the letters BACK
+// or carries them UP one floor through a glass shaft. Columns are mirror-symmetric, so every
+// layout lines the shafts up floor to floor.
+const ELEV_X = [450, 1360, 2270], ELEVS = [];
+const ELEV_P = 0.016;
+function elevComp(m, p, y) {
+  const c = addComp({ mod: m.id, ax: p, ay: y, kind: 'elev', draw: dElev, bb: [-40, -58, 40, 12] });
+  const E = { id: ELEVS.length, comp: c, mod: m.id, p, st: 0, t: 0, cd: 0, up: null, wx: 0, wy: 0, slot: 0, fwd: 1, flash: -9, mode: 0, riders: [], dur: 1 };
+  c.E = E; ELEVS.push(E); return E;
+}
+function elevs(m, yfun) { for (const p of ELEV_X) elevComp(m, p, yfun(p)); }
+function elevLinks() {
+  for (const E of ELEVS) { const c = E.comp; E.wx = WX(c, 0); E.wy = WY(c, 0); E.slot = LAYOUT.slotOf[E.mod]; E.fwd = slotMir(E.slot, LAYOUT) ? -1 : 1; E.up = null; }
+  for (const E of ELEVS) if (E.slot > 0) for (const U of ELEVS) if (U.slot === E.slot - 1 && Math.abs(U.wx - E.wx) < 3) E.up = U;
+}
+
+// ---------- device: escapement tower (hammer · ratchet gear · gate · rocker · twin chutes) ----------
+// fed by a suction intake; letters queue in the funnel, the hammer strikes, the ratchet turns one
+// tooth and the gate lets exactly one letter in. The gear carries it round, it drops onto the
+// rocker, which tips left / right alternately into two curved chutes (back / forward).
+const TOWERS = [];
+const TW_PER = 0.45, TW_SNAP = 0.14, TW_CAP = 6, TW_GY = -164, TW_GR = 33, TW_RY = -98;
+const TW_FQ = [[0, -228], [-10, -244], [10, -244], [-20, -260], [0, -260], [20, -260]];
+function towerSet(m, T, yf) {
+  const Y0 = yf(T);
+  const W = { id: TOWERS.length, mod: m.id, T, Y0, queue: [], notch: new Array(10).fill(null), act: [], inTube: 0, lastCap: -9, lastN: -1,
+    rk: { a: -0.3, tgt: -0.3, next: 1 }, strikeT: -9, feedT: -9 };
+  W.ch = [-1, 1].map(s => {
+    const ex = s * 170, ey = yf(T + ex) - Y0 - BR - 1;
+    const P0 = [s * 60, -90], P1 = [s * 98, -84], P2 = [s * 132, ey], P3 = [ex, ey];
+    const pts = [];
+    for (let i = 0; i <= 14; i++) { const u = i / 14, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, d = u ** 3; pts.push([a * P0[0] + b * P1[0] + c * P2[0] + d * P3[0], a * P0[1] + b * P1[1] + c * P2[1] + d * P3[1]]); }
+    const L = []; let tot = 0; for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); L.push(l); tot += l; }
+    return { pts, L, tot };
+  });
+  W.comp = addComp({ mod: m.id, ax: T, ay: Y0, kind: 'tower', W, draw: dTower, bb: [-182, -292, 182, 24] });
+  const mx = T - 300, my = yf(mx) - 50;
+  W.mouth = addComp({ mod: m.id, ax: mx, ay: my, kind: 'intake', W, draw: dIntake, bb: [-26, -22, 26, 18] });
+  W.path = [[mx, my], [mx, Y0 - 276], [T - 40, Y0 - 276], [T - 14, Y0 - 252]];
+  const P = [[mx, my - 8], W.path[1], W.path[2], W.path[3]];
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, ay] = P[i], [bx, by] = P[i + 1], cx = (ax + bx) / 2, cy = (ay + by) / 2;
+    addComp({ mod: m.id, ax: cx, ay: cy, kind: 'pipe', W, pts: [ax - cx, ay - cy, bx - cx, by - cy], draw: dPipe });
+  }
+  TOWERS.push(W); return W;
+}
+// tower kinematics (all functions of the device clock, so idle phases keep ticking)
+const twN = t => Math.floor(t / TW_PER);
+function twGear(t) { const n = twN(t), u = t - n * TW_PER; return n - 1 + ease(clamp(u / TW_SNAP, 0, 1)); }
+function twNotch(k, g) { const a = (g + k) * TAU / 10 - Math.PI / 2; return [Math.cos(a) * TW_GR, TW_GY + Math.sin(a) * TW_GR]; }
+const TW_HS = -1.15, TW_HR = -2.55;
+function twHammer(t) { // hammer handle angle: slow raise, fast fall, strike on the beat
+  const q = (t % TW_PER) / TW_PER;
+  if (q < 0.1) return TW_HS - 0.12 * Math.sin(q / 0.1 * Math.PI);
+  if (q < 0.78) return lerp(TW_HS, TW_HR, ease((q - 0.1) / 0.68));
+  const v = (q - 0.78) / 0.22; return lerp(TW_HR, TW_HS, v * v);
+}
+
+// ---------- module definitions (6 long corridors, 2720 wide) ----------
+const TRAPS = [[870, 930], [1790, 1850]];
+const RP = (x, r) => [x, base(x) - r];
+function yOn(pts, x) {
+  for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; if (x >= x1 && x <= x2) return lerp(y1, y2, (x - x1) / (x2 - x1 || 1)); }
+  return pts[pts.length - 1][1];
+}
+// floor with trapdoors cut in automatically; belts: [[x0,x1,speed]]
+function corridorFloor(m, pts, belts) {
+  belts = belts || [];
+  const xs = new Set(pts.map(p => p[0]));
+  for (const [a, b] of TRAPS) { xs.add(a); xs.add(b); }
+  for (const [a, b] of belts) { xs.add(a); xs.add(b); }
+  const X = [...xs].filter(x => x >= pts[0][0] && x <= pts[pts.length - 1][0]).sort((a, b) => a - b);
+  let run = [];
+  const flush = (belt) => { if (run.length > 1) floorPoly(m, run, belt ? { belt, piece: 220 } : null); run = []; };
+  let curBelt = -1;
+  for (let i = 0; i < X.length - 1; i++) {
+    const a = X[i], b = X[i + 1], mid = (a + b) / 2;
+    const trap = TRAPS.some(([t0, t1]) => mid > t0 && mid < t1);
+    const bl = belts.find(([b0, b1]) => mid > b0 && mid < b1);
+    const bs = bl ? bl[2] : 0;
+    if (trap) { flush(curBelt > 0 ? curBelt : 0); curBelt = -1; trapComp(m, a, yOn(pts, a), b, yOn(pts, b)); continue; }
+    if (bs !== curBelt) { flush(curBelt > 0 ? curBelt : 0); curBelt = bs; }
+    if (!run.length) run.push([a, yOn(pts, a)]);
+    run.push([b, yOn(pts, b)]);
+  }
+  flush(curBelt > 0 ? curBelt : 0);
+  return x => yOn(pts, x);
+}
+function routeBlock(m, y0) { // route selector + pneumatic tube in the last stretch (x 1850..2656)
+  const up = [RP(1850, 44), RP(2000, 50), RP(2060, 50)];
+  floorPoly(m, up);
+  floorPoly(m, [RP(2110, 50), RP(2656, 50)]);
+  addComp({ mod: m.id, ax: 2042, ay: base(2042) - 10, kind: 'stopper', draw: dStopper, segs: [[0, 12, 0, -18, 4, 0.2, F_STATIC]] });
+  floorPoly(m, [RP(2042, 10), RP(2656, 0)]);
+  const fy = x => base(x) - 50;
+  routeSet(m, { mx: 2000, my: fy(2000) - 50, p1y: fy(2000) - 110, L: [2060, fy(2060), 2110, fy(2110)], E: [2150, fy(2150)],
+    path: [[2000, fy(2000) - 50], [2000, fy(2000) - 110], [2672, fy(2000) - 66], [2672, fy(2656) - 60]] });
+  signComp(m, 2222, -60, 'CHOOSE YOUR ROUTE!', 0, 1, 1.84, -2);
+  signComp(m, 2440, 75, 'EXPRESS', 86, 2, 2, -1);
+  signComp(m, 1984, 127.5, 'LOCAL', 74, 3, 1.35, 12.5);
+  signComp(m, 2552, -60, 'AIR MAIL', 92, 4);
+}
+const slope = (y, a, b) => (y(b) - y(a)) / (b - a);
+function buildModules() {
+  let m, y;
+  // C1 — WAX SEAL ROW: seal pair, chain-cog pair, ESCAPEMENT TOWER, telescoping gear
+  m = newMod('A', 'WAX SEAL ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(220, 34), RP(700, 18), RP(1100, 0), RP(2656, 0)]);
+  sealPair(m, [[568, y(568)], [2140, y(2140)]]);
+  cogPair(m, [1000, y(1000) - 51.5, 38, 6], [1200, y(1200) - 51.5, 38, 6]);
+  towerSet(m, 1870, y);
+  teleGear(m, 2410, y(2410));
+  elevs(m, y);
+  signComp(m, 249, -62, 'LETTERS ROLL THE WORLD', 0, 1, 1.38, 13, 0.05);
+  signComp(m, 1100, -72, 'CHAIN COGS');
+  signComp(m, 2110, -10, 'ESCAPEMENT TOWER', 0, 1, 1.72, -15);
+  signComp(m, 2456, -96, 'TELESCOPE GEAR · 1 3 2', 0, 0, 1.84, 4);
+  signComp(m, 686, -10, 'WAX SEAL BUMPERS', 0, 0, 1.58, -32);
+  decoComp(m, 2620, 10, 'shelf', 1.3);
+
+  // C2 — ENVELOPE SEESAW ROW: two linked seesaw pairs on steep ramps + sorting belt + gear
+  m = newMod('B', 'SEESAW ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(140, 44), RP(300, 22.2), RP(600, 22.2), RP(760, 0.4), RP(1450, 0.4), [2050, base(1450) - 0.4], RP(2210, 22.4), RP(2400, 22.4), RP(2560, 0), RP(2656, 0)], [[1450, 2050, 400]]);
+  seesawPair(m, [[220, y(220), slope(y, 140, 300)], [680, y(680), slope(y, 600, 760)]]);
+  seesawPair(m, [[2130, y(2130), slope(y, 2050, 2210)], [2480, y(2480), slope(y, 2400, 2560)]]);
+  teleGear(m, 1180, y(1180));
+  elevs(m, y);
+  signComp(m, 667, -72, 'ENVELOPE SEESAW', 0, 1, 1.6, 20);
+  signComp(m, 1750, 24, 'SORTING BELT');
+  signComp(m, 2300, 40, 'WEIGH YOUR WORDS');
+  signComp(m, 1130, -112, 'TELESCOPE GEAR', 0, 0, 1.75, 2);
+  decoComp(m, 1575, -76, 'sack', 1.36, 3);
+
+  // C3 — SLOT & ROUTE ROW: mail-slot door pair, flipper pair, gear, route triple + tube pair
+  m = newMod('C', 'SLOT ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(220, 34), RP(1850, 44)]);
+  doorPair(m, [[562, y(562)], [1690, y(1690)]]);
+  flipperPair(m, [[722, y(722), 812, y(812)], [1450, y(1450), 1540, y(1540)]]);
+  teleGear(m, 1040, y(1040));
+  routeBlock(m);
+  elevs(m, x => x > 1850 ? base(x) - 50 : y(x));
+  signComp(m, 734, -56, 'MAIL SLOT', 0, 1, 1.78, -20);
+  signComp(m, 1610, -78, 'STAMP FLIPPER LAUNCHER', 0, 0, 1.8, -22);
+
+  // C4 — COG & ROUTE ROW: chain-cog pair, gear, route triple + tube pair
+  m = newMod('D', 'ROUTE ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(220, 34), RP(1850, 44)]);
+  cogPair(m, [570, y(570) - 51.5, 38, 6], [770, y(770) - 51.5, 38, 6]);
+  teleGear(m, 1190, y(1190));
+  routeBlock(m);
+  elevs(m, x => x > 1850 ? base(x) - 50 : y(x));
+  signComp(m, 950, -66, 'CHAIN COGS', 0, 0, 1.73, -16);
+  decoComp(m, 1640, -40, 'letters', 1.8);
+
+  // C5 — POSTMARK PRESS ROW: two hammer triples over two sorting belts
+  m = newMod('E', 'PRESS ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(220, 34), RP(1000, 44), [1560, base(1000) - 44], [1900, base(1900) - 10], [2450, base(1900) - 10], RP(2656, 0)], [[930, 1560, 320], [1900, 2450, 320]]);
+  hammerSet(m, [[1050, y(1050) - 152], [1220, y(1220) - 152], [1460, y(1460) - 152]], y(1050));
+  hammerSet(m, [[1990, y(1990) - 152], [2156, y(2156) - 152], [2368, y(2368) - 152]], y(1990));
+  elevs(m, y);
+  signComp(m, 768, -40, 'POSTMARK PRESS', 0, 0, 1.86, -30);
+  signComp(m, 1726, -80, 'SORTING CONVEYOR', 0, 1, 1.86, 2);
+  decoComp(m, 2580, 20, 'parcels');
+
+  // C6 — PINBALL POST ROW: door pair, flipper pair, seal pair, gear + second ESCAPEMENT TOWER
+  m = newMod('F', 'PINBALL ROW');
+  y = corridorFloor(m, [RP(0, 46), RP(220, 34), RP(400, 30), RP(700, 10), RP(1200, 0), RP(2656, 0)]);
+  doorPair(m, [[334, y(334)], [2020, y(2020)]]);
+  flipperPair(m, [[660, y(660), 750, y(750)], [2510, y(2510), 2600, y(2600)]]);
+  sealPair(m, [[982, y(982)], [2400, y(2400)]]);
+  teleGear(m, 1210, y(1210));
+  towerSet(m, 1736, y);
+  elevs(m, y);
+  signComp(m, 2074, -40, 'ESCAPEMENT TOWER', 0, 1, 1.86, -10);
+  signComp(m, 716, -50, 'STAMP FLIPPER LAUNCHER', 0, 0, 1.68, -4);
+  signComp(m, 2466, 70, 'WAX SEAL BUMPERS', 0, 1, 1.6, -5);
+  decoComp(m, 1010, -100, 'clock', 1.19, 25);
+}
+
+// ---------- global components (balloon start, chute, mailbox, delivered board) ----------
+let RACK, MAILBOX, BOARD;
+const BAL = { rx: 196, ry: 82, slots: [], pri: [] };
+function balloonSlots() {
+  const d = 18.7, dy = d * Math.sqrt(3) / 2;
+  let rx = BAL.rx, ry = BAL.ry;
+  for (let tries = 0; tries < 30; tries++) {
+    const S = [];
+    for (let j = -20; j <= 20; j++) {
+      const yy = j * dy, off = (j & 1) ? d / 2 : 0;
+      for (let i = -30; i <= 30; i++) { const xx = i * d + off, q = (xx / (rx - 12)) ** 2 + (yy / (ry - 12)) ** 2; if (q <= 1) S.push([xx, yy, q]); }
+    }
+    if (S.length >= NB) { S.sort((a, b) => a[2] - b[2]); BAL.slots = S.slice(0, NB); BAL.rx = rx; BAL.ry = ry; break; }
+    rx += 4; ry += 1.6;
+  }
+  // priority: forward-low slots first (they hit the floor first and furthest ahead)
+  BAL.pri = BAL.slots.map((s, i) => i).sort((a, b) => (BAL.slots[b][0] + BAL.slots[b][1] * 1.2) - (BAL.slots[a][0] + BAL.slots[a][1] * 1.2));
+}
+function globalFloor(pts) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 300);
+    for (let k = 0; k < n; k++) {
+      const ax = lerp(x1, x2, k / n), ay = lerp(y1, y2, k / n), bx = lerp(x1, x2, (k + 1) / n), by = lerp(y1, y2, (k + 1) / n), cx = (ax + bx) / 2, cy = (ay + by) / 2;
+      addComp({ mod: -1, ax: cx, ay: cy, kind: 'floor', pts: [ax - cx, ay - cy, bx - cx, by - cy], draw: dBoard, segs: [[ax - cx, ay - cy + 6, bx - cx, by - cy + 6, 6, 0.2, F_STATIC]] });
+    }
+  }
+}
+function buildGlobals() {
+  balloonSlots();
+  RACK = addComp({ mod: -1, ax: 300, ay: 128, kind: 'balloon', draw: dBalloon, bb: [-BAL.rx - 10, -BAL.ry - 120, BAL.rx + 150, BAL.ry + 30] });
+  globalFloor([[1960, 1840], [92, 2016]]);
+  addComp({ mod: -1, ax: 1962, ay: 1836, kind: 'stopper', draw: dStopper, segs: [[0, 10, 0, -22, 4, 0.2, F_STATIC]] });
+  MAILBOX = addComp({ mod: -1, ax: 46, ay: 2002, kind: 'mailbox', draw: dMailbox, bb: [-50, -48, 50, 40],
+    segs: [[46, -40, 46, -8, 4, 0.2, F_STATIC]] });
+  BOARD = addComp({ mod: -1, ax: 2345, ay: 1940, kind: 'board', draw: dBoardBins, bb: [-362, -88, 362, 88] });
+}
+
+function applyLayout(lay, instant) {
+  LAYOUT = lay;
+  lay.slotOf = []; lay.perm.forEach((mi, s) => lay.slotOf[mi] = s);
+  if (instant) { for (const c of COMPS) { c.pose = poseFor(c, lay); c.tr = null; } rebuildMain(); }
+}
+function mainDynamics(dt) {
+  for (const d of DEVS) if (d.upd) d.upd(dt);
+  MAIN.dyn.length = 0;
+  for (const d of DEVS) if (d.emit) d.emit(MAIN.dyn);
+  MAIN.indexDyn();
+}
+
+// ===================== game state, aux shaft, buffs, flow, transformer =====================
+const BUFFS = ['AIRMAIL', 'TAILWIND', 'SHORTCUT', 'x2 STAMP'];
+const WHEEL_SEG = [0, 1, 2, 3, 0, 1, 2, 3];
+const STORY = [
+  'Letter I — Dear someone, the snow has started.',
+  'Letter II — The ink froze, so I wrote faster.',
+  'Letter III — I sealed it in violet wax.',
+  'Letter IV — It took the long way, past the sea.',
+  'Letter V — Somewhere, a pair of wings was waiting.',
+  'Letter VI — Return to sender? Never.',
+  'Letter VII — Every word arrived.'
+];
+const G = {
+  seed: 1, game: 0, phase: 'intro', pt: 0, acc: 0, balls: [], order: [], rackQ: [], finished: [], relT: 0,
+  gamePts: [0, 0, 0, 0], totPts: [0, 0, 0, 0], hist: [], x2: [0, 0, 0, 0], tw: [0, 0, 0, 0], buffCnt: [0, 0, 0, 0],
+  buffQ: [], wheel: { ang: 0, spin: null, show: null }, layouts: [], events: [], nudges: 0, oob: 0, lateBalls: 0,
+  delivered: [[], [], [], []], lastOrderTeams: null, banner: null, gameEnd: 0, champion: -1, series: 0
+};
+let clk = 0;
+const FX = [], FXS = [], ENV = [];
+let TF = null;
+
+// ---------- helpers ----------
+function modW(mi, x, y) {
+  const s = LAYOUT.slotOf[mi], mir = slotMir(s, LAYOUT);
+  return [MX + (mir ? MW - x : x), SY0 + s * SP + y];
+}
+function slotFwd(s) { return slotMir(s, LAYOUT) ? -1 : 1; }
+function ballProg(b) {
+  if (b.st === ST_DONE) return 100 - b.fin * 0.01;
+  if (b.st === ST_RACK || b.st === ST_HIDE) return -1 - (b.rk || 0) * 0.01;
+  if (b.st === ST_TUBE) return b.tube.prog != null ? b.tube.prog : (b.tube.slot) + 0.85;
+  if (b.st === ST_FLY) return b.fly.prog;
+  let best = -1;
+  for (let s = 0; s < NSLOT; s++) {
+    const mir = slotMir(s, LAYOUT);
+    const lx = mir ? MW - (b.x - MX) : b.x - MX, ly = b.y - (SY0 + s * SP);
+    if (ly > ceilY(lx) - 12 && ly < base(lx) + 16) best = s + clamp(lx / MW, 0, 1) * 0.98;
+  }
+  if (best < 0) best = b.y > SY0 + (NSLOT - 1) * SP + 120 ? NSLOT - 0.01 : 0;
+  return best;
+}
+function logEv(type, o) { G.events.push(Object.assign({ t: +clk.toFixed(3), type, game: G.game }, o || {})); }
+
+// ---------- series / layout ----------
+function makeLayouts() {
+  const L = [{ perm: [0, 1, 2, 3, 4, 5], gm: false }];
+  for (let g = 1; g < GAMES; g++) {
+    let perm, tries = 0;
+    do {
+      perm = [0, 1, 2, 3, 4, 5];
+      for (let i = 5; i > 0; i--) { const j = srng.i(i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+      const prev = L[g - 1].perm; let diff = 0; for (let i = 0; i < 6; i++) if (perm[i] !== prev[i]) diff++;
+      if (diff >= 4) break;
+    } while (++tries < 50);
+    L.push({ perm, gm: g % 2 === 1 });
+  }
+  return L;
+}
+function newSeries(seed) {
+  G.seed = seed == null ? ((Date.now() ^ (Math.random() * 1e9)) >>> 0) : seed;
+  srng = RNG(G.seed);
+  G.series++; G.game = 0; G.totPts = [0, 0, 0, 0]; G.hist = []; G.events = []; G.nudges = 0; G.oob = 0; G.lateBalls = 0;
+  G.layouts = makeLayouts(); G.champion = -1;
+  applyLayout(JSON.parse(JSON.stringify(G.layouts[0])), true);
+  G.balls = []; for (let i = 0; i < NB; i++) G.balls.push(mkBall(i, Math.floor(i / PER)));
+  const ord = G.balls.map(b => b.id); for (let i = ord.length - 1; i > 0; i--) { const j = srng.i(i + 1); [ord[i], ord[j]] = [ord[j], ord[i]]; }
+  G.order = ord; G.prevOrder = null;
+  auxReset();
+  FX.length = 0; FXS.length = 0; ENV.length = 0; TF = null;
+  setPhase('intro');
+}
+function setPhase(p) { G.phase = p; G.pt = 0; logEv('phase', { p }); }
+
+function fillRack() {
+  G.rackQ = G.order.slice();
+  G.rackQ.forEach((id, k) => { const b = G.balls[id]; b.st = ST_RACK; b.rk = k; b.bs = BAL.pri[k]; b.dropIn = 0.15 + k * 0.006; b.fin = 0; b.tube = null; b.fly = null; b.lift = null; b.tw = null; b.vx = b.vy = 0; b.still = 0; b.late = false; b.dbl = false; b.padSeen = -1; b.liftCD = 0; b.noIntake = 0; b.best = null; });
+}
+function startReady() {
+  G.game++; G.finished = []; G.gamePts = [0, 0, 0, 0]; G.x2 = [0, 0, 0, 0]; G.tw = [0, 0, 0, 0]; G.buffCnt = [0, 0, 0, 0];
+  TRAP.open = [0, 0, 0, 0]; G.buffQ = []; for (const b of G.balls) b.trapSer = -1; G.wheel.spin = null; G.wheel.show = null; G.delivered = [[], [], [], []];
+  simT = 0; G.relT = 0.35; G.acc = 0; G.popped = false; G.popT = -9;
+  for (const E of ELEVS) { E.st = 0; E.t = 0; E.cd = 0; E.riders = []; E.flash = -9; }
+  for (const W of TOWERS) { W.queue = []; W.notch.fill(null); W.act = []; W.inTube = 0; W.lastCap = -9; W.lastN = -1; }
+  G.lifts = 0; G.backs = 0; G.towerN = 0;
+  fillRack();
+  G.banner = { t: 0, title: 'GAME ' + G.game + ' / ' + GAMES, sub: STORY[G.game - 1] };
+  setPhase('ready');
+}
+function startRace() { setPhase('race'); auxStart(); elevLinks(); for (const W of TOWERS) W.lastN = twN(devT); logEv('race', {}); }
+
+function endGame() {
+  // late balls ranked by progress
+  const late = G.balls.filter(b => b.st !== ST_DONE).sort((a, b) => ballProg(b) - ballProg(a));
+  for (const b of late) { deliver(b, true); G.lateBalls++; }
+  G.prevOrder = G.order; G.order = G.finished.slice();
+  for (let t = 0; t < 4; t++) G.totPts[t] += G.gamePts[t];
+  G.hist.push({ pts: G.gamePts.slice(), order: G.finished.slice(), time: G.gameEnd });
+  logEv('end', { dur: +G.gameEnd.toFixed(2), late: late.length, pts: G.gamePts.slice(), lifts: G.lifts, backs: G.backs, tower: G.towerN });
+  auxStop();
+  TRAP.open = [0, 0, 0, 0]; G.tw = [0, 0, 0, 0];
+  setPhase('results');
+}
+function startTransformPhase() {
+  setPhase('transform');
+  startTransform(JSON.parse(JSON.stringify(G.layouts[G.game])));
+}
+function startFinal() {
+  let best = 0; for (let t = 1; t < 4; t++) if (G.totPts[t] > G.totPts[best]) best = t;
+  G.champion = best; setPhase('final'); logEv('final', { champion: best, tot: G.totPts.slice() });
+  for (let i = 0; i < 160; i++) FX.push({ k: 'conf', x: frng.r(80, MW - 80), y: frng.r(-400, 0), vx: frng.r(-80, 80), vy: frng.r(120, 400), life: frng.r(4, 7), t: 0, s: frng.r(8, 16), c: frng() < 0.5 ? TEAMS[best].c : ['#d9c7ff', '#ffffff', '#b38cff'][frng.i(3)], rot: frng() * TAU, vr: frng.r(-6, 6) });
+}
+
+// ---------- race ----------
+const POP_T = 0.4;
+function popBalloon() {
+  G.popped = true; G.popT = simT;
+  const sx = RACK.pose.sx;
+  for (const b of G.balls) {
+    if (b.st !== ST_RACK) continue;
+    const sl = BAL.slots[b.bs], nx = sl[0] / BAL.rx, ny = sl[1] / BAL.ry;
+    b.st = ST_RUN; b.x = WX(RACK, sl[0]); b.y = WY(RACK, sl[1]);
+    const vx = nx * 230 + 110 + srng.r(-40, 40), vy = ny * 150 - 50 + srng.r(-40, 40);
+    b.vx = sx * vx; b.vy = vy; b.w = 0;
+    b.chk = [b.x, b.y]; b.still = 0; b.chkT = 0; b.best = null;
+  }
+  // rubber shreds + pop ring
+  const cx = WX(RACK, 0), cy = WY(RACK, 0);
+  for (let i = 0; i < 34; i++) {
+    const a = i / 34 * TAU + frng.r(-0.1, 0.1), ex = Math.cos(a) * BAL.rx, ey = Math.sin(a) * BAL.ry;
+    FX.push({ k: 'shred', x: cx + ex, y: cy + ey, vx: Math.cos(a) * frng.r(260, 560), vy: Math.sin(a) * frng.r(200, 420) - 160, life: frng.r(0.9, 1.6), t: 0, s: frng.r(10, 22), rot: frng() * TAU, vr: frng.r(-14, 14), c: ['#b07cff', '#d59bff', '#8a5cf6', '#e7c9ff'][i % 4] });
+  }
+  FX.push({ k: 'ring', x: cx, y: cy, c: '#f3e6ff', life: 0.5, t: 0, big: 1 });
+  FX.push({ k: 'text', x: cx + sx * 40, y: cy - 30, text: 'POP!', c: '#ffe3fa', life: 1.3, t: 0, big: 1, sz: 64 });
+  fxSpark(cx, cy, '#f0d8ff', 30);
+  G.shake = Math.min(4, (G.shake || 0) + 2.5);
+  logEv('pop', {});
+}
+function deliver(b, late) {
+  b.st = ST_DONE; b.late = !!late;
+  G.finished.push(b.id); b.fin = G.finished.length; b.ftime = simT;
+  let pts = NB + 1 - b.fin; let dbl = false;
+  if (!late && G.x2[b.team] > 0) { pts *= 2; G.x2[b.team]--; dbl = true; }
+  b.pts = pts; b.dbl = dbl;
+  G.gamePts[b.team] += pts;
+  G.delivered[b.team].push(b.id);
+  if (!late) {
+    const mx = WX(MAILBOX, 0), my = WY(MAILBOX, -30);
+    const bin = binPos(b.team, G.delivered[b.team].length - 1);
+    ENV.push({ k: 'deliver', team: b.team, x0: mx, y0: my, x1: bin[0], y1: bin[1], t: 0, dur: 1.4, dbl });
+    fxSpark(mx, my, TEAMS[b.team].c, 6);
+    if (b.fin === 1) { FX.push({ k: 'text', x: mx + RACK.pose.sx * 160, y: my - 120, text: 'FIRST DELIVERY!', c: TEAMS[b.team].c, life: 2.2, t: 0, big: 1 }); }
+  }
+  logEv('deliver', { id: b.id, team: b.team, fin: b.fin, st: +simT.toFixed(2), late: !!late });
+  if (G.finished.length === NB && !late) { G.gameEnd = simT; endGame(); }
+}
+function binPos(team, k) {
+  const lx = -352 + team * 178 + 18 + (k % 10) * 15, ly = -18 + Math.floor(k / 10) * 15;
+  return [WX(BOARD, lx), WY(BOARD, ly)];
+}
+function tailForce(b, dt) {
+  if (G.tw[b.team] > 0 && b.gnd) {
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 25 && sp < 520) { b.vx += b.vx / sp * 300 * dt; b.vy += b.vy / sp * 300 * dt; }
+  }
+}
+function raceSubstep() {
+  simT += DT; devT += DT;
+  if (!G.popped && simT >= POP_T) popBalloon();
+  for (let t = 0; t < 4; t++) { if (G.tw[t] > 0) G.tw[t] -= DT; if (TRAP.open[t] > 0) TRAP.open[t] -= DT; }
+  mainDynamics(DT);
+  physStep(MAIN, G.balls, DT, tailForce);
+  postSubstep();
+  elevTick(DT);
+  for (const W of TOWERS) towerTick(W, DT);
+  auxSubstep();
+}
+function postSubstep() {
+  const sucks = [];
+  for (const R of ROUTES) if (R.open(0) > 0.5) sucks.push(R);
+  for (const b of G.balls) {
+    if (b.st === ST_RUN) {
+      if (!(b.x === b.x) || !(b.y === b.y) || b.y > MH + 40 || b.y < -40 || b.x < MX - 30 || b.x > MX + MW + 30) { rescue(b); continue; }
+      // mailbox
+      const glx = LAYOUT.gm ? MW - (b.x - MX) : b.x - MX;
+      if (glx < 84 && b.y > 1972) { deliver(b); continue; }
+      // air mail suction
+      let cap = false;
+      for (const R of sucks) {
+        const mo = R.mouth, dx = b.x - mo.pose.x, dy = b.y - mo.pose.y;
+        if (dx > -26 && dx < 26 && dy > -2 && dy < 50) { captureTube(b, R); cap = true; break; }
+      }
+      if (cap) continue;
+      // escapement tower intakes
+      if (!(b.noIntake > simT)) for (const W of TOWERS) {
+        const mo = W.mouth, dx = b.x - mo.pose.x, dy = b.y - mo.pose.y;
+        if (dx > -24 && dx < 24 && dy > -2 && dy < 52 && W.queue.length + W.inTube < TW_CAP && simT - W.lastCap > 0.35) { towerCapture(b, W); cap = true; break; }
+      }
+      if (cap) continue;
+      // chance lifts
+      if (b.liftCD > simT) continue;
+      for (const E of ELEVS) {
+        const dx = b.x - E.wx; if (dx < -28 || dx > 28) continue;
+        const dy = b.y - E.wy; if (dy < -34 || dy > 4) continue;
+        if (E.st !== 0 || simT < E.cd || b.padSeen === E.id) break;
+        b.padSeen = E.id;
+        if (srng() < ELEV_P) fireElev(E, b);
+        break;
+      }
+    } else if (b.st === ST_TUBE) {
+      const T = b.tube; T.s += (T.s < T.seg0 ? 520 : 1150) * DT;
+      if (T.s >= T.len && T.onEnd) { b.tube = null; T.onEnd(b); }
+      else if (T.s >= T.len) {
+        b.st = ST_RUN; const e = T.pts[T.pts.length - 1]; b.x = e[0]; b.y = e[1]; b.vx = 0; b.vy = 680; b.w = 0;
+        fxPuff(b.x, b.y + 10); b.tube = null; b.still = 0; b.chk = [b.x, b.y];
+      } else { const p = pathAt(T, T.s); b.x = p[0]; b.y = p[1]; b.ang += 0.4; }
+    } else if (b.st === ST_FLY) {
+      const F = b.fly; F.t += DT; const u = Math.min(1, F.t / F.dur), e = ease(u);
+      const ix = (1 - e) * (1 - e) * F.x0 + 2 * (1 - e) * e * F.cx + e * e * F.x1, iy = (1 - e) * (1 - e) * F.y0 + 2 * (1 - e) * e * F.cy + e * e * F.y1;
+      b.x = ix; b.y = iy;
+      if (u >= 1) {
+        b.fly = null;
+        if (F.toMail) { b.st = ST_RUN; deliver(b); }
+        else { b.st = ST_RUN; b.vx = 0; b.vy = 40; b.chk = [b.x, b.y]; b.still = 0; fxPuff(b.x, b.y); }
+      }
+    }
+  }
+}
+function captureTube(b, D) {
+  const pts = [[b.x, b.y]];
+  for (let i = 0; i < D.path.length; i++) pts.push(modW(D.mod, D.path[i][0], D.path[i][1]));
+  const T = { pts, s: 0, len: 0, segL: [], slot: LAYOUT.slotOf[D.mod], prog: D.prog != null ? LAYOUT.slotOf[D.mod] + D.prog : null, onEnd: D.onEnd || null };
+  for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); T.segL.push(l); T.len += l; }
+  T.seg0 = T.segL[0] + T.segL[1];
+  b.st = ST_TUBE; b.tube = T; fxSpark(b.x, b.y - 12, '#e6d6ff', 3);
+}
+function pathAt(T, s) {
+  for (let i = 0; i < T.segL.length; i++) {
+    if (s <= T.segL[i] || i === T.segL.length - 1) { const u = T.segL[i] ? clamp(s / T.segL[i], 0, 1) : 1; return [lerp(T.pts[i][0], T.pts[i + 1][0], u), lerp(T.pts[i][1], T.pts[i + 1][1], u)]; }
+    s -= T.segL[i];
+  }
+  return T.pts[T.pts.length - 1];
+}
+// ---------- chance lifts ----------
+function fireElev(E, b) {
+  const on = [b];
+  for (const o of G.balls) if (o !== b && o.st === ST_RUN && Math.abs(o.x - E.wx) < 30 && o.y - E.wy > -34 && o.y - E.wy < 6) on.push(o);
+  const up = !!E.up && srng() < 0.5;
+  E.flash = devT; E.t = 0;
+  if (!up) { // BACK: the pad springs and throws the letters backwards
+    E.st = 1; E.mode = 1;
+    for (const o of on) { o.vx = -E.fwd * srng.r(560, 720); o.vy = -srng.r(220, 320); o.best = null; o.padSeen = E.id; }
+    FX.push({ k: 'text', x: E.wx, y: E.wy - 70, text: 'BOUNCE BACK!', c: '#ffb3e6', life: 1.1, t: 0, sz: 24 });
+    fxKick(E.wx, E.wy - 6); G.backs++;
+  } else { // UP: the platform carries up to 3 letters one floor up
+    E.st = 2; E.mode = 2;
+    const U = E.up, riders = on.slice(0, 2);
+    E.dur = 0.45 + (E.wy - U.wy) / 430; E.riders = riders;
+    riders.forEach((o, i) => { o.st = ST_LIFT; o.lift = { E, ox: (i - (riders.length - 1) / 2) * 18 }; o.best = null; o.vx = o.vy = 0; });
+    FX.push({ k: 'text', x: E.wx, y: E.wy - 70, text: 'UP A FLOOR!', c: '#b6f0d8', life: 1.1, t: 0, sz: 24 });
+    fxSpark(E.wx, E.wy - 10, '#c9fff0', 8); G.lifts += riders.length;
+  }
+  logEv('elev', { m: E.mode, s: E.slot, p: E.p, n: on.length, x: Math.round(E.wx), y: Math.round(E.wy), ty: E.up ? Math.round(E.up.wy) : 0 });
+}
+function elevCarY(E) {
+  if (E.st === 2) return lerp(E.wy, E.up.wy, ease(Math.min(1, E.t / E.dur)));
+  if (E.st === 3) return lerp(E.up.wy, E.wy, ease(Math.min(1, E.t / 0.6)));
+  return E.wy;
+}
+function elevTick(dt) {
+  for (const E of ELEVS) {
+    if (E.st === 0) continue;
+    E.t += dt;
+    if (E.st === 1) { if (E.t > 0.45) { E.st = 0; E.cd = simT + 5; } continue; }
+    if (E.st === 2) {
+      const cy = elevCarY(E);
+      for (const o of E.riders) if (o.st === ST_LIFT) { o.x = E.wx + o.lift.ox; o.y = cy - BR - 1; o.ang += o.lift.ox * 0.002; }
+      if (E.t >= E.dur) {
+        const U = E.up;
+        for (const o of E.riders) {
+          if (o.st !== ST_LIFT) continue;
+          o.st = ST_RUN; o.x = U.wx + o.lift.ox; o.y = U.wy - BR - 1; o.vx = U.fwd * 170; o.vy = 0; o.w = 0; o.lift = null;
+          o.padSeen = U.id; o.liftCD = simT + 1.5; o.best = null; o.chk = [o.x, o.y]; o.still = 0;
+        }
+        fxPuff(U.wx, U.wy - 6); U.flash = devT; U.mode = 3;
+        E.riders = []; E.st = 3; E.t = 0;
+      }
+      continue;
+    }
+    if (E.st === 3 && E.t >= 0.6) { E.st = 0; E.cd = simT + 5; }
+  }
+}
+
+// ---------- escapement towers ----------
+function towerCapture(b, W) {
+  W.lastCap = simT; W.inTube++; logEv('twcap', { w: W.id, q: W.queue.length });
+  captureTube(b, { path: W.path, mod: W.mod, prog: (W.T - 300) / MW, onEnd: o => {
+    W.inTube--; o.st = ST_TOWER; o.tw = { ph: 'q', lx: W.path[3][0] - W.T, ly: W.path[3][1] - W.Y0 }; W.queue.push(o); G.towerN++;
+  } });
+}
+function towerStrike(W, n) {
+  W.strikeT = n * TW_PER;
+  const kRel = ((4 - n) % 10 + 10) % 10, br = W.notch[kRel];
+  if (br) { W.notch[kRel] = null; br.tw.ph = 'drop'; br.tw.t = -TW_SNAP; br.tw.k = kRel; br.tw.n = n; }
+  const kTop = ((-n) % 10 + 10) % 10;
+  if (!W.notch[kTop] && W.queue.length) {
+    const o = W.queue.shift(); W.notch[kTop] = o; o.tw.ph = 'feed'; o.tw.t = 0; o.tw.k = kTop; o.tw.fx = o.tw.lx; o.tw.fy = o.tw.ly; W.act.push(o); W.feedT = devT;
+  }
+}
+function towerTick(W, dt) {
+  const n = twN(devT);
+  if (W.lastN < 0) W.lastN = n;
+  while (W.lastN < n) { W.lastN++; towerStrike(W, W.lastN); }
+  towerRock(W, dt, false);
+  const g = twGear(devT), c = W.comp, kq = 1 - Math.exp(-dt / 0.07);
+  W.queue.forEach((o, i) => { const t = TW_FQ[Math.min(i, TW_FQ.length - 1)]; o.tw.lx += (t[0] - o.tw.lx) * kq; o.tw.ly += (t[1] - o.tw.ly) * kq; });
+  for (let i = W.act.length - 1; i >= 0; i--) {
+    const o = W.act[i], T = o.tw;
+    if (T.ph === 'feed') {
+      T.t += dt; const p = twNotch(T.k, g), u = ease(Math.min(1, T.t / 0.14));
+      const sp = [0, -212]; const fx = T.t < 0.05 ? lerp(T.fx, sp[0], T.t / 0.05) : sp[0], fy = T.t < 0.05 ? lerp(T.fy, sp[1], T.t / 0.05) : sp[1];
+      T.lx = lerp(fx, p[0], u); T.ly = lerp(fy, p[1], u);
+      if (T.t >= 0.14) T.ph = 'gear';
+    } else if (T.ph === 'gear') {
+      const p = twNotch(T.k, g); T.lx = p[0]; T.ly = p[1];
+    } else if (T.ph === 'drop') {
+      T.t += dt;
+      if (T.t < 0) { const p = twNotch(T.k, g); T.lx = p[0]; T.ly = p[1]; }
+      else {
+        const p0 = twNotch(T.k, T.n); T.lx = p0[0] + 20 * T.t; T.ly = p0[1] + 0.5 * GRAV * T.t * T.t;
+        const a = W.rk.a, uu = T.lx / Math.cos(a), land = TW_RY + uu * Math.sin(a) - 13 * Math.cos(a);
+        if (T.ly >= land) {
+          const sd = W.rk.next; W.rk.next = -sd; W.rk.tgt = sd * 0.3;
+          T.ph = 'roll'; T.u = uu; T.v = 60; T.s = sd;
+        }
+      }
+    } else if (T.ph === 'roll') {
+      T.v += 1100 * dt; T.u += T.s * T.v * dt;
+      const a = W.rk.a, ca = Math.cos(a), sa = Math.sin(a);
+      T.lx = T.u * ca + 13 * sa; T.ly = TW_RY + T.u * sa - 13 * ca;
+      if (Math.abs(T.u) >= 60) { T.ph = 'chute'; T.d = 0; T.v = Math.max(T.v, 240); T.ch = W.ch[T.s > 0 ? 1 : 0]; T.sx0 = T.lx; T.sy0 = T.ly; }
+    } else if (T.ph === 'chute') {
+      T.v = Math.min(720, T.v + 1300 * dt); T.d += T.v * dt;
+      const C = T.ch;
+      if (T.d >= C.tot) {
+        const e = C.pts[C.pts.length - 1], q = C.pts[C.pts.length - 2], L = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1;
+        const sp = T.s > 0 ? T.v * 0.8 : T.v * 0.42;
+        o.st = ST_RUN; o.x = WX(c, e[0]); o.y = WY(c, e[1]); o.vx = c.pose.sx * (e[0] - q[0]) / L * sp; o.vy = (e[1] - q[1]) / L * sp; o.w = 0;
+        o.tw = null; o.noIntake = simT + 6; o.best = null; o.chk = [o.x, o.y]; o.still = 0; o.padSeen = -1;
+        W.act.splice(i, 1); continue;
+      }
+      let d = T.d, k = 0; while (k < C.L.length - 1 && d > C.L[k]) { d -= C.L[k]; k++; }
+      const u = clamp(d / C.L[k], 0, 1), a0 = C.pts[k], a1 = C.pts[k + 1];
+      // blend in from the rocker end over the first few px
+      const bl = Math.min(1, T.d / 18);
+      T.lx = lerp(T.sx0, lerp(a0[0], a1[0], u), bl); T.ly = lerp(T.sy0, lerp(a0[1], a1[1], u), bl);
+    }
+    o.ang += (T.ph === 'gear' ? 0 : 0.05) * (c.pose.sx);
+  }
+  for (const o of W.queue) { o.x = WX(c, o.tw.lx); o.y = WY(c, o.tw.ly); }
+  for (const o of W.act) { o.x = WX(c, o.tw.lx); o.y = WY(c, o.tw.ly); }
+}
+
+function rescue(b) {
+  G.oob++;
+  const s = clamp(Math.floor(b.slot || 0), 0, NSLOT - 1); const mi = LAYOUT.perm[s];
+  const p = modW(mi, 30, -60); b.x = p[0]; b.y = p[1]; b.vx = 0; b.vy = 0;
+}
+function stuckCheck(dt) {
+  for (const b of G.balls) {
+    if (b.st !== ST_RUN) continue;
+    b.chkT = (b.chkT || 0) + dt;
+    if (b.chkT < 0.5) continue;
+    b.chkT = 0;
+    const d = b.chk ? Math.hypot(b.x - b.chk[0], b.y - b.chk[1]) : 99;
+    b.chk = [b.x, b.y];
+    b.prog = ballProg(b); b.slot = Math.floor(b.prog);
+    if (d < 5) b.still += 0.5; else b.still = 0;
+    // progress stall (e.g. a ball looping on a kicker): nothing gained for 8 s
+    if (b.best == null || b.prog > b.best + 0.006) { b.best = b.prog; b.bestT = simT; }
+    if (simT - b.bestT > 8) { b.still = 99; b.bestT = simT; }
+    if (b.still >= 3.5) {
+      const f = slotFwd(clamp(b.slot, 0, NSLOT - 1));
+      b.vx = f * 260; b.vy = -420; b.still = 0; G.nudges++; fxPuff(b.x, b.y + 8);
+      logEv('nudge', { id: b.id, x: Math.round(b.x), y: Math.round(b.y) });
+    }
+  }
+}
+function raceTick(dt) {
+  G.acc += dt;
+  while (G.acc >= DT) { G.acc -= DT; raceSubstep(); if (G.phase !== 'race') break; }
+  if (G.phase !== 'race') return;
+  stuckCheck(dt);
+  wheelTick(dt);
+  if (simT >= TCAP) { G.gameEnd = simT; endGame(); }
+}
+
+// ---------- AIRMAIL flight ----------
+function airmail(team) { // the team's 5 rearmost letters are carried one corridor ahead
+  const cand = G.balls.filter(b => b.team === team && b.st === ST_RUN).map(b => [b, ballProg(b)]).sort((a, c) => a[1] - c[1]);
+  if (!cand.length) return false;
+  cand.slice(0, 5).forEach(([b, pr], i) => {
+    const s = clamp(Math.floor(pr), 0, NSLOT - 1);
+    b.st = ST_FLY;
+    let x1, y1, toMail = false;
+    if (s >= NSLOT - 1) { x1 = WX(MAILBOX, 0); y1 = WY(MAILBOX, -20); toMail = true; }
+    else { const p = modW(LAYOUT.perm[s + 1], 34 + i * 4, -62); x1 = p[0]; y1 = p[1]; }
+    const cx = (b.x + x1) / 2 + frng.r(-160, 160), cy = Math.max(60, Math.min(b.y, y1) - 220);
+    const dur = 1.5 + i * 0.12;
+    b.fly = { x0: b.x, y0: b.y, x1, y1, cx, cy, t: 0, dur, prog: s + 1, toMail };
+    ENV.push({ k: 'carry', team, ball: b, t: 0, dur });
+  });
+  logEv('airmail', { team, n: Math.min(5, cand.length) });
+  return true;
+}
+
+// ---------- buff wheel ----------
+function queueBuff(team) { G.buffQ.push(team); logEv('bonus', { team }); }
+function wheelTick(dt) {
+  const W = G.wheel;
+  if (W.show) { W.show.t += dt; if (W.show.t > 1.6) W.show = null; }
+  if (!W.spin && G.buffQ.length) {
+    const team = G.buffQ.shift(); const seg = srng.i(8);
+    const segA = -(seg + 0.5) * TAU / 8;  // pointer at top
+    const cur = W.ang; let target = segA - TAU * 3; while (target > cur - TAU * 3) target -= TAU;
+    W.spin = { team, seg, from: cur, to: target, t: 0, dur: G.buffQ.length > 1 ? 0.85 : 1.25 };
+  }
+  if (W.spin) {
+    const S = W.spin; S.t += dt; const u = Math.min(1, S.t / S.dur);
+    W.ang = lerp(S.from, S.to, easeOut(u));
+    if (u >= 1) { applyBuff(S.team, WHEEL_SEG[S.seg]); W.spin = null; }
+  }
+}
+function applyBuff(team, k) {
+  let name = BUFFS[k];
+  if (k === 0 && !airmail(team)) { k = 3; name = BUFFS[3]; }
+  if (k === 1) G.tw[team] = 8;
+  if (k === 2) { TRAP.open[team] = 8; TRAP.serial[team]++; }
+  if (k === 3) G.x2[team] += 10;
+  G.buffCnt[team]++;
+  G.wheel.show = { team, name, k, t: 0 };
+  logEv('buff', { team, buff: name });
+}
+
+// ---------- aux sorting shaft ----------
+const AUX = { x0: 1404, y0: 54, w: 504, h: 506, world: new World(1404, 54, 504, 506, 32), balls: [], spX: [96, 198, 306, 408], fans: [], flaps: [], on: false, floorY: 452 };
+function auxBuild() {
+  const A = AUX, W = A.world; W.reset();
+  const X = x => A.x0 + x, Y = y => A.y0 + y;
+  const seg = (a, b, c, d, r, e) => W.add(mkSeg(X(a), Y(b), X(c), Y(d), r, e == null ? 0.35 : e));
+  seg(8, 8, 8, 470, 4); seg(496, 8, 496, 470, 4); seg(8, 8, 496, 8, 4);
+  A.pegs = [];
+  // A shallow envelope fold. Render and collisions share the same pin centres.
+  for (let i = 0; i < 6; i++) {
+    for (let x = 62 + (i % 2) * 18; x <= 444; x += 36) {
+      const y = 102 + i * 29 + (216 - Math.abs(x - 252)) / 12;
+      A.pegs.push([x, y]); W.add(mkCirc(X(x), Y(y), 4.5, 0.5));
+    }
+  }
+  for (const sx of A.spX) { seg(sx - 13, 12, sx - 13, 64, 3); seg(sx + 13, 12, sx + 13, 64, 3); }
+  [[150, 1], [214, 1], [270, 1]].forEach(([y]) => { seg(12, y, 30, y + 16, 3); seg(492, y, 474, y + 16, 3); });
+  A.fans = [{ x: 170, y: 384, R: 56, om: 1.7, n: 4, sh: [] }, { x: 334, y: 384, R: 56, om: -1.7, n: 4, sh: [] }];
+  for (const f of A.fans) { for (let k = 0; k < f.n * 2; k++) { const s = mkSeg(0, 0, 0, 0, 4, 0.4, F_KIN); s.mv = true; f.sh.push(s); } f.hub = mkCirc(X(f.x), Y(f.y), 13, 0.4); W.add(f.hub); }
+  A.flaps = [{ x: 94, y: 296, ph: 0 }, { x: 252, y: 302, ph: 2.1 }, { x: 410, y: 296, ph: 4.2 }].map(f => Object.assign(f, { s: Object.assign(mkSeg(0, 0, 0, 0, 4, 0.35, F_KIN), { mv: true }), a: 0, w: 0 }));
+  A.balls = [0, 1, 2, 3].map(t => { const b = mkBall(100 + t, t); b.wait = 0.3 + t * 0.21; b.st = ST_RACK; return b; });
+}
+function auxReset() { for (const b of AUX.balls) { b.st = ST_RACK; b.wait = 0.25 + b.team * 0.2; } AUX.on = false; }
+function auxStart() { auxReset(); AUX.on = true; }
+function auxStop() { AUX.on = false; for (const b of AUX.balls) if (b.st === ST_RUN) { b.st = ST_WARP; b.wt = 0; b.bonus = false; } }
+function portalX() { return 252 + 186 * Math.sin(TAU * devT / 11); }
+const PORTAL_W = 46;
+function auxDyn(dt) {
+  const A = AUX, X = x => A.x0 + x, Y = y => A.y0 + y;
+  A.world.dyn.length = 0;
+  for (const f of A.fans) {
+    const ang = devT * f.om;
+    for (let k = 0; k < f.n; k++) {
+      const a = ang + k * TAU / f.n;
+      // curved blade: two segments
+      const p0 = [Math.cos(a) * 13, Math.sin(a) * 13], p1 = [Math.cos(a + 0.35) * 36, Math.sin(a + 0.35) * 36], p2 = [Math.cos(a + 0.8) * f.R, Math.sin(a + 0.8) * f.R];
+      const pr = [[p0, p1], [p1, p2]];
+      for (let j = 0; j < 2; j++) {
+        const s = f.sh[k * 2 + j], [a0, a1] = pr[j];
+        setSeg(s, X(f.x + a0[0]), Y(f.y + a0[1]), X(f.x + a1[0]), Y(f.y + a1[1]));
+        s.vax = -f.om * a0[1]; s.vay = f.om * a0[0]; s.vbx = -f.om * a1[1]; s.vby = f.om * a1[0];
+        A.world.dyn.push(s);
+      }
+    }
+  }
+  for (const f of A.flaps) {
+    const na = 0.38 * Math.sin(devT * TAU / 2.6 + f.ph); f.w = (na - f.a) / dt; f.a = na;
+    const c = Math.cos(na) * 35, s = Math.sin(na) * 35;
+    setSeg(f.s, X(f.x - c), Y(f.y - s), X(f.x + c), Y(f.y + s));
+    f.s.vax = f.w * s; f.s.vay = -f.w * c; f.s.vbx = -f.w * s; f.s.vby = f.w * c;
+    A.world.dyn.push(f.s);
+  }
+  A.world.indexDyn();
+}
+function auxSubstep() {
+  const A = AUX;
+  auxDyn(DT);
+  for (const b of A.balls) {
+    if (b.st === ST_RACK) {
+      if (!A.on) continue;
+      b.wait -= DT;
+      if (b.wait <= 0) { b.st = ST_RUN; b.x = A.x0 + A.spX[b.team] + srng.r(-5, 5); b.y = A.y0 + 70; b.vx = srng.r(-55, 55); b.vy = 40; b.w = 0; b.life = 0; }
+    } else if (b.st === ST_WARP) {
+      b.wt += DT; if (b.wt > 0.55) { b.st = ST_RACK; b.wait = 0.45; }
+    }
+  }
+  physStep(A.world, A.balls, DT, null);
+  for (const b of A.balls) {
+    if (b.st !== ST_RUN) continue;
+    b.life += DT;
+    const lx = b.x - A.x0, ly = b.y - A.y0;
+    if (ly + b.r >= A.floorY || b.life > 12 || !(lx === lx)) {
+      const px = portalX(), on = Math.abs(lx - px) <= PORTAL_W / 2 + 2 && b.life <= 12;
+      b.st = ST_WARP; b.wt = 0; b.bonus = on; b.y = A.y0 + A.floorY - b.r;
+      if (on) { queueBuff(b.team); fxSpark(b.x, b.y, '#ff9be8', 18, FXS); FXS.push({ k: 'text', x: b.x, y: b.y - 30, text: 'BONUS!', c: '#ffc2f1', life: 1.2, t: 0 }); }
+      else { FXS.push({ k: 'ring', x: b.x, y: b.y, c: '#9a93a8', life: 0.5, t: 0 }); }
+    }
+  }
+}
+function auxIdle(dt) { auxDyn(dt); for (const b of AUX.balls) if (b.st === ST_WARP) { b.wt += dt; if (b.wt > 0.55) { b.st = ST_RACK; b.wait = 0.45; } } }
+
+// ---------- transformer transition ----------
+function startTransform(newLay) {
+  applyLayout(newLay, false);
+  MAIN.reset();
+  let maxEnd = 0;
+  const cx0 = MX + MW / 2;
+  for (const c of COMPS) {
+    const from = Object.assign({}, c.pose), to = poseFor(c, newLay);
+    const r = frng();
+    const order = from.y / MH * 0.7 + frng() * 0.75;
+    const tr = { from, to, d: 0.15 + order, sh: 0.55 + frng() * 0.2, fl: 0.85 + frng() * 0.5,
+      spin: r < 0.22 ? (frng() < 0.5 ? -TAU : TAU) : (frng() - 0.5) * 0.6, lift: 50 + frng() * 150,
+      side: (frng() - 0.5) * 220 + (to.x < cx0 ? -40 : 40), landed: false, dustAcc: 0 };
+    c.tr = tr; maxEnd = Math.max(maxEnd, tr.d + tr.sh + tr.fl);
+  }
+  TF = { t: 0, dur: maxEnd + 0.6 };
+  logEv('transform', { dur: +TF.dur.toFixed(2) });
+}
+function updateTransform(dt) {
+  if (!TF) return;
+  TF.t += dt;
+  for (const c of COMPS) {
+    const tr = c.tr; if (!tr) continue;
+    const u = TF.t - tr.d, F = tr.from, T = tr.to, P = c.pose;
+    if (u < 0) { Object.assign(P, F); }
+    else if (u < tr.sh) {
+      const k = u / tr.sh, amp = 1 + 3.2 * k;
+      P.x = F.x + Math.sin(u * 190) * amp; P.y = F.y + Math.cos(u * 230) * amp * 0.6; P.rot = Math.sin(u * 150) * 0.018 * k; P.sx = F.sx; P.sc = 1;
+      tr.dustAcc += dt * (7 + 12 * k);
+      while (tr.dustAcc > 1) { tr.dustAcc--; fxDustFromComp(c); }
+    } else if (u < tr.sh + tr.fl) {
+      const p = ease((u - tr.sh) / tr.fl);
+      const cx = clamp((F.x + T.x) / 2 + tr.side * 1.6, 80, MW - 80), cy = Math.max(140, Math.min(F.y, T.y) - tr.lift * 1.6);
+      P.x = (1 - p) * (1 - p) * F.x + 2 * (1 - p) * p * cx + p * p * T.x;
+      P.y = (1 - p) * (1 - p) * F.y + 2 * (1 - p) * p * cy + p * p * T.y;
+      P.sx = F.sx === T.sx ? F.sx : F.sx * Math.cos(Math.PI * p);
+      P.rot = tr.spin * p; P.sc = 1 + 0.12 * Math.sin(Math.PI * p);
+      if (frng() < dt * 6) FX.push({ k: 'spark', x: P.x + frng.r(-10, 10), y: P.y + frng.r(-6, 6), vx: frng.r(-30, 30), vy: frng.r(-20, 40), life: 0.45, t: 0, c: '#d7c4ff', s: 2 });
+    } else {
+      Object.assign(P, T); P.rot = 0; P.sc = 1;
+      if (!tr.landed) { tr.landed = true; fxLand(c); }
+    }
+  }
+  if (TF.t >= TF.dur) {
+    for (const c of COMPS) { c.pose = Object.assign({}, c.tr ? c.tr.to : poseFor(c, LAYOUT)); c.tr = null; }
+    rebuildMain(); TF = null; logEv('transformDone', {});
+  }
+}
+
+// ---------- fx ----------
+function fxKick(x, y) { FX.push({ k: 'ring', x, y, c: '#f2b8ff', life: 0.35, t: 0 }); for (let i = 0; i < 6; i++) FX.push({ k: 'spark', x, y, vx: frng.r(-120, 120), vy: frng.r(-200, -40), life: 0.4, t: 0, c: '#ffd6f6', s: 2 }); }
+function fxSpark(x, y, c, n, arr) { arr = arr || FX; for (let i = 0; i < n; i++) { const a = frng() * TAU, v = frng.r(60, 260); arr.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: frng.r(0.35, 0.8), t: 0, c, s: frng.r(1.5, 3) }); } }
+function fxPuff(x, y) { for (let i = 0; i < 6; i++) FX.push({ k: 'puff', x: x + frng.r(-6, 6), y: y + frng.r(-4, 4), vx: frng.r(-40, 40), vy: frng.r(-50, 0), life: frng.r(0.4, 0.8), t: 0, s: frng.r(5, 10) }); }
+function compWorldBB(c) {
+  const P = c.pose, b = c.bb; const xa = P.x + P.sx * b[0], xb = P.x + P.sx * b[2];
+  return [Math.min(xa, xb), P.y + b[1], Math.max(xa, xb), P.y + b[3]];
+}
+function fxDustFromComp(c) {
+  const bb = compWorldBB(c);
+  const x = frng.r(bb[0], bb[2]), y = frng() < 0.6 ? bb[1] + frng.r(0, 6) : frng.r(bb[1], bb[3]);
+  if (frng() < 0.7) FX.push({ k: 'dust', x, y, vx: frng.r(-25, 25), vy: frng.r(-10, 30), life: frng.r(0.7, 1.4), t: 0, s: frng.r(1.2, 2.6), c: frng() < 0.5 ? '#bfb3d6' : '#8e82a8' });
+  else FX.push({ k: 'puff', x, y, vx: frng.r(-30, 30), vy: frng.r(-30, 10), life: frng.r(0.5, 1.0), t: 0, s: frng.r(4, 9) });
+}
+function fxLand(c) {
+  const bb = compWorldBB(c), x = (bb[0] + bb[2]) / 2, y = bb[3];
+  for (let i = 0; i < 5; i++) FX.push({ k: 'puff', x: x + frng.r(-20, 20), y: y + frng.r(-6, 2), vx: frng.r(-70, 70), vy: frng.r(-30, 0), life: frng.r(0.4, 0.8), t: 0, s: frng.r(5, 10) });
+  for (let i = 0; i < 4; i++) FX.push({ k: 'spark', x: x + frng.r(-14, 14), y: bb[1], vx: frng.r(-90, 90), vy: frng.r(-160, -40), life: 0.4, t: 0, c: '#f0e2ff', s: 2 });
+  G.shake = Math.min(3, (G.shake || 0) + 0.35);
+}
+function fxTick(dt) { fxTickArr(FX, dt); fxTickArr(FXS, dt); fxEnv(dt); }
+function fxTickArr(FX, dt) {
+  let w = 0;
+  for (let i = 0; i < FX.length; i++) {
+    const f = FX[i]; f.t += dt;
+    if (f.t >= f.life) continue;
+    FX[w++] = f;
+    if (f.vx != null) { f.x += f.vx * dt; f.y += f.vy * dt; }
+    if (f.k === 'spark') f.vy += 420 * dt;
+    else if (f.k === 'dust') { f.vy += 160 * dt; f.vx *= 0.98; }
+    else if (f.k === 'puff') { f.vx *= 0.94; f.vy *= 0.94; }
+    else if (f.k === 'shred') { f.vy += 700 * dt; f.vx *= 0.985; f.rot += f.vr * dt; }
+    else if (f.k === 'conf') { f.vy = Math.min(f.vy + 60 * dt, 320); f.vx += Math.sin(f.t * 3 + f.rot) * 20 * dt; f.rot += f.vr * dt; }
+    else if (f.k === 'text') f.y -= 22 * dt;
+  }
+  FX.length = w;
+}
+function fxEnv(dt) {
+  for (let i = ENV.length - 1; i >= 0; i--) { const e = ENV[i]; e.t += dt; if (e.t >= e.dur + (e.k === 'deliver' ? 0.2 : 0)) ENV.splice(i, 1); }
+  if (G.shake) G.shake = Math.max(0, G.shake - dt * 6);
+}
+
+// ---------- master tick ----------
+function tick(dt) {
+  clk += dt; G.pt += dt;
+  switch (G.phase) {
+    case 'intro': idleDevices(dt); if (G.pt > 2.6) startReady(); break;
+    case 'ready': idleDevices(dt); if (G.pt > 2.0) startRace(); break;
+    case 'race': raceTick(dt); break;
+    case 'results': idleDevices(dt); wheelTick(dt); if (G.pt > 3.4) { if (G.game < GAMES) startTransformPhase(); else startFinal(); } break;
+    case 'transform': idleDevices(dt); updateTransform(dt); if (!TF) startReady(); break;
+    case 'final': idleDevices(dt); if (G.pt > 16) newSeries(); break;
+  }
+  if (G.phase !== 'race') auxIdle(dt);
+  if (G.banner) { G.banner.t += dt; if (G.banner.t > 3.4) G.banner = null; }
+  fxTick(dt);
+  uiTick(dt);
+}
+function idleDevices(dt) { devT += dt; for (const d of DEVS) if (d.upd) d.upd(dt); for (const W of TOWERS) towerRock(W, dt, true); }
+function towerRock(W, dt, idle) {
+  if (idle || (!W.act.length && !W.queue.length)) { const n = twN(devT); W.rk.tgt = (n % 2 ? 1 : -1) * 0.3; W.rk.next = n % 2 ? -1 : 1; }
+  W.rk.a += clamp(W.rk.tgt - W.rk.a, -7 * dt, 7 * dt);
+}
+
+function initGame(seed) {
+  if (!COMPS.length) { buildModules(); buildGlobals(); auxBuild(); }
+  newSeries(seed);
+}
+
+// ===================== drawing: background, components, balls, fx =====================
+const PAL = { ink: '#1b1030', deep: '#120a22', violet: '#8a5cf6', orchid: '#c35bdc', lilac: '#d9c8ff', pale: '#f3edff', metal: '#6f5f93', metalD: '#3b2d5e', board1: '#5a3f8e', board2: '#2e1f52', glow: '#b48cff', seal: '#7d2aa6', sealL: '#c26be0' };
+const FONT = '"Trebuchet MS","Segoe UI",Arial,sans-serif', SERIF = 'Georgia,"Times New Roman",serif';
+let CSX = 1; // current component sx (for text counter-flip)
+function txt(ctx, s, x, y, font, col, align, base) {
+  ctx.font = font; ctx.fillStyle = col; ctx.textAlign = align || 'center'; ctx.textBaseline = base || 'middle';
+  if (CSX < 0) { ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); ctx.fillText(s, 0, 0); ctx.restore(); }
+  else ctx.fillText(s, x, y);
+}
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// ---------- background art (wings & letters) ----------
+function drawEnvelopeShape(c, w, h, stroke, fill, lw) {
+  c.lineWidth = lw || 1.5; c.strokeStyle = stroke;
+  rr(c, -w / 2, -h / 2, w, h, 3); if (fill) { c.fillStyle = fill; c.fill(); } c.stroke();
+  c.beginPath(); c.moveTo(-w / 2 + 2, -h / 2 + 2); c.lineTo(0, h * 0.08); c.lineTo(w / 2 - 2, -h / 2 + 2); c.stroke();
+}
+function drawWing(c, s, flip, stroke, fill) {
+  c.save(); c.scale(flip ? -s : s, s);
+  c.beginPath(); c.moveTo(0, 0);
+  c.bezierCurveTo(14, -26, 46, -40, 78, -36);
+  c.bezierCurveTo(66, -28, 70, -22, 60, -16);
+  c.bezierCurveTo(70, -12, 64, -6, 52, -2);
+  c.bezierCurveTo(58, 4, 46, 8, 36, 8);
+  c.bezierCurveTo(30, 14, 18, 12, 0, 0);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  c.strokeStyle = stroke; c.lineWidth = 1.4 / s; c.stroke();
+  c.beginPath(); c.moveTo(10, -6); c.quadraticCurveTo(40, -24, 70, -33); c.moveTo(12, 0); c.quadraticCurveTo(36, -10, 58, -15); c.moveTo(10, 5); c.quadraticCurveTo(30, 2, 48, -1);
+  c.lineWidth = 0.9 / s; c.stroke(); c.restore();
+}
+function drawFeather(c, s, stroke) {
+  c.save(); c.scale(s, s); c.strokeStyle = stroke; c.lineWidth = 1.2 / s;
+  c.beginPath(); c.moveTo(0, 40); c.quadraticCurveTo(4, 0, 0, -40); c.stroke();
+  c.beginPath(); c.moveTo(0, -40); c.bezierCurveTo(14, -30, 14, 10, 2, 30); c.moveTo(0, -40); c.bezierCurveTo(-14, -28, -12, 12, -1, 28); c.stroke();
+  for (let i = -30; i < 26; i += 7) { c.beginPath(); c.moveTo(1, i); c.lineTo(10, i - 6); c.moveTo(0, i); c.lineTo(-9, i - 5); c.stroke(); }
+  c.restore();
+}
+function drawPlane(c, s, stroke) {
+  c.save(); c.scale(s, s); c.strokeStyle = stroke; c.lineWidth = 1.3 / s;
+  c.beginPath(); c.moveTo(-30, 4); c.lineTo(32, -12); c.lineTo(-8, 16); c.closePath(); c.stroke();
+  c.beginPath(); c.moveTo(32, -12); c.lineTo(-14, 10); c.lineTo(-10, 22); c.stroke();
+  c.setLineDash([3, 5]); c.beginPath(); c.moveTo(-34, 6); c.bezierCurveTo(-70, 18, -90, -10, -130, 4); c.stroke(); c.setLineDash([]);
+  c.restore();
+}
+function drawStamp(c, s, stroke) {
+  c.save(); c.scale(s, s); c.strokeStyle = stroke; c.lineWidth = 1.3 / s;
+  c.beginPath();
+  const w = 34, h = 42;
+  for (let i = 0; i <= 8; i++) { const x = -w / 2 + i * w / 8; c.moveTo(x + 2, -h / 2); c.arc(x, -h / 2, 2, 0, Math.PI); }
+  c.stroke();
+  c.strokeRect(-w / 2, -h / 2, w, h); c.strokeRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - 10);
+  drawWing(c, 0.22, false, stroke); drawWing(c, 0.22, true, stroke);
+  c.restore();
+}
+function drawPostmark(c, s, stroke) {
+  c.save(); c.scale(s, s); c.strokeStyle = stroke; c.lineWidth = 1.2 / s;
+  c.beginPath(); c.arc(0, 0, 22, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.stroke();
+  for (let k = 0; k < 4; k++) { c.beginPath(); for (let x = 26; x < 90; x += 2) c.lineTo(x, -9 + k * 6 + Math.sin(x * 0.18) * 2.5); c.stroke(); }
+  c.restore();
+}
+function drawDove(c, s, stroke) {
+  c.save(); c.scale(s, s); c.strokeStyle = stroke; c.lineWidth = 1.3 / s;
+  c.beginPath(); c.moveTo(-26, 4); c.quadraticCurveTo(-6, -4, 10, 0); c.quadraticCurveTo(22, -4, 28, -10); c.quadraticCurveTo(26, 0, 14, 6); c.quadraticCurveTo(-4, 14, -26, 4); c.stroke();
+  c.beginPath(); c.moveTo(-4, 0); c.quadraticCurveTo(-8, -26, 14, -40); c.quadraticCurveTo(8, -20, 6, -2); c.stroke();
+  c.restore();
+}
+function drawWingedEnvelope(c, s, stroke, fill) {
+  c.save(); c.scale(s, s);
+  c.save(); c.translate(-14, -2); c.rotate(-0.2); drawWing(c, 0.5, true, stroke, fill); c.restore();
+  c.save(); c.translate(14, -2); c.rotate(0.2); drawWing(c, 0.5, false, stroke, fill); c.restore();
+  drawEnvelopeShape(c, 40, 26, stroke, fill, 1.5 / s);
+  c.restore();
+}
+let BG = null;
+function buildBG() {
+  const cv = document.createElement('canvas'); cv.width = VW; cv.height = VH;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#1d1033'); g.addColorStop(0.5, '#150b27'); g.addColorStop(1, '#0d0719');
+  c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+  const R = RNG(4242);
+  for (let i = 0; i < 7; i++) { const x = R.r(0, VW), y = R.r(0, VH), r = R.r(220, 520); const rg = c.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(${R() < .5 ? '140,80,230' : '190,80,210'},0.13)`); rg.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = rg; c.fillRect(0, 0, VW, VH); }
+  // ruled letter lines
+  c.strokeStyle = 'rgba(200,180,255,0.035)'; c.lineWidth = 1;
+  for (let y = 70; y < VH; y += 26) { c.beginPath(); c.moveTo(0, y); c.lineTo(VW, y); c.stroke(); }
+  c.strokeStyle = 'rgba(230,140,220,0.05)'; c.beginPath(); c.moveTo(120, 0); c.lineTo(120, VH); c.stroke();
+  // paper speckle
+  for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(220,200,255,${R.r(0.01, 0.05)})`; c.fillRect(R.r(0, VW), R.r(0, VH), 1.2, 1.2); }
+  // wings & letters
+  const kinds = ['wenv', 'wenv', 'wing', 'wings', 'feather', 'plane', 'stamp', 'postmark', 'dove', 'env', 'env', 'letter'];
+  const placed = [];
+  for (let i = 0; i < 70; i++) {
+    let x, y, ok, tries = 0;
+    do { x = R.r(30, VW - 30); y = R.r(70, VH - 20); ok = placed.every(p => Math.hypot(p[0] - x, p[1] - y) > 120); } while (!ok && ++tries < 30);
+    placed.push([x, y]);
+    const k = kinds[i % kinds.length], a = R.r(0.05, 0.13), st = `rgba(225,205,255,${a})`, fl = `rgba(170,120,255,${a * 0.35})`;
+    c.save(); c.translate(x, y); c.rotate(R.r(-0.5, 0.5)); const s = R.r(0.7, 1.5);
+    if (k === 'wenv') drawWingedEnvelope(c, s, st, fl);
+    else if (k === 'wing') drawWing(c, s, R() < .5, st, fl);
+    else if (k === 'wings') { c.save(); c.translate(-6, 0); drawWing(c, s * 0.8, true, st, fl); c.restore(); c.save(); c.translate(6, 0); drawWing(c, s * 0.8, false, st, fl); c.restore(); }
+    else if (k === 'feather') drawFeather(c, s, st);
+    else if (k === 'plane') drawPlane(c, s * 0.8, st);
+    else if (k === 'stamp') drawStamp(c, s, st);
+    else if (k === 'postmark') drawPostmark(c, s, st);
+    else if (k === 'dove') drawDove(c, s, st);
+    else if (k === 'env') { c.scale(s, s); drawEnvelopeShape(c, 54, 34, st, fl, 1.4 / s); c.beginPath(); c.arc(0, 4, 5, 0, TAU); c.fillStyle = `rgba(200,90,230,${a})`; c.fill(); }
+    else { c.scale(s, s); c.strokeStyle = st; c.lineWidth = 1.2 / s; c.strokeRect(-24, -32, 48, 64); for (let l = -20; l < 26; l += 7) { c.beginPath(); c.moveTo(-18, l); c.lineTo(18 - (l > 18 ? 16 : 0), l); c.stroke(); } }
+    c.restore();
+  }
+  // panels behind maps
+  c.fillStyle = 'rgba(10,5,22,0.42)'; rr(c, 14, 52, 1380, 1024, 10); c.fill();
+  c.fillStyle = 'rgba(12,6,26,0.6)'; rr(c, 1402, 52, 508, 510, 10); c.fill();
+  BG = cv;
+}
+function airmailStripe(c, x, y, w, h, off) {
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  const cols = ['#9d7bff', '#f3edff', '#c35bdc', '#f3edff'];
+  for (let i = -2, k = 0; i * 14 < w + 30; i++, k++) { c.fillStyle = cols[((k % 4) + 4) % 4]; c.beginPath(); const xx = x + i * 14 + (off || 0) % 56; c.moveTo(xx, y + h); c.lineTo(xx + 7, y + h); c.lineTo(xx + 7 + h, y); c.lineTo(xx + h, y); c.fill(); }
+  c.restore();
+}
+function drawPipeFrame(c, x, y, w, h) {
+  c.save();
+  c.lineCap = 'round';
+  c.strokeStyle = '#2a1c48'; c.lineWidth = 14; rr(c, x, y, w, h, 14); c.stroke();
+  c.strokeStyle = '#5b4590'; c.lineWidth = 9; rr(c, x, y, w, h, 14); c.stroke();
+  c.strokeStyle = 'rgba(220,200,255,0.45)'; c.lineWidth = 2; rr(c, x - 2, y - 2, w + 4, h + 4, 15); c.stroke();
+  // bolts / joints
+  const jt = (jx, jy) => { c.fillStyle = '#3a2a62'; c.fillRect(jx - 8, jy - 8, 16, 16); c.fillStyle = '#9a86c9'; c.beginPath(); c.arc(jx, jy, 3, 0, TAU); c.fill(); };
+  for (let i = 1; i < 6; i++) { jt(x + w * i / 6, y); jt(x + w * i / 6, y + h); }
+  for (let i = 1; i < 4; i++) { jt(x, y + h * i / 4); jt(x + w, y + h * i / 4); }
+  c.restore();
+}
+
+// ---------- component drawing ----------
+function dBoard(c, cp) {
+  const [ax, ay, bx, by] = cp.pts;
+  const L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+  c.save(); c.translate(ax, ay); c.rotate(a);
+  const g = c.createLinearGradient(0, 0, 0, BT); g.addColorStop(0, PAL.board1); g.addColorStop(1, PAL.board2);
+  c.fillStyle = g; rr(c, -3, 0, L + 6, BT, 5); c.fill();
+  if (cp.belt) {
+    // conveyor treads + envelope prints
+    c.save(); rr(c, -3, 0, L + 6, BT, 5); c.clip();
+    c.fillStyle = '#251842'; c.fillRect(-3, 0, L + 6, BT);
+    const off = (devT * cp.belt) % 24;
+    c.fillStyle = '#6e57a8'; for (let x = -24 + off; x < L + 24; x += 24) c.fillRect(x, 2, 3, BT - 4);
+    const off2 = (devT * cp.belt) % 90;
+    for (let x = -90 + off2; x < L + 90; x += 90) { c.save(); c.translate(x + 30, BT / 2); c.strokeStyle = 'rgba(240,230,255,0.55)'; c.lineWidth = 1; c.strokeRect(-9, -4, 18, 8); c.beginPath(); c.moveTo(-9, -4); c.lineTo(0, 1); c.lineTo(9, -4); c.stroke(); c.restore(); }
+    c.restore();
+  } else {
+    c.save(); rr(c, -3, 0, L + 6, BT, 5); c.clip(); airmailStripe(c, -3, 4, L + 6, 5, ax * 0.7); c.restore();
+  }
+  c.fillStyle = PAL.lilac; c.fillRect(-1, 0, L + 2, 2);
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-1, BT - 2, L + 2, 2);
+  // brackets
+  c.fillStyle = PAL.metalD; for (let x = 20; x < L - 10; x += 110) { c.fillRect(x, BT, 4, 7); c.fillRect(x - 3, BT + 6, 10, 3); }
+  c.restore();
+}
+function dPins(c, cp) {
+  for (const [x, y, len] of cp.pins) {
+    c.save(); c.translate(x, y);
+    c.strokeStyle = '#2a1c48'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -len / 2); c.lineTo(0, len / 2); c.stroke();
+    c.strokeStyle = '#cfc2ea'; c.lineWidth = 1.8;
+    const h = len / 2 + 2;
+    c.beginPath(); c.moveTo(-2.5, h - 4); c.lineTo(-2.5, -h + 3); c.arc(0, -h + 3, 2.5, Math.PI, 0); c.lineTo(2.5, h - 2); c.arc(0.5, h - 2, 2, 0, Math.PI); c.lineTo(-1.5, -h + 6); c.stroke();
+    c.restore();
+  }
+}
+function dSign(c, cp) {
+  const w = cp.w, st = cp.style; c.translate(0, cp.dy);
+  c.scale(cp.sc || 1, cp.sc || 1);
+  if (st === 1) { // pinned paper note
+    c.save(); c.rotate(cp.tilt);
+    c.fillStyle = 'rgba(243,237,255,0.88)'; rr(c, -w / 2, -13, w, 26, 3); c.fill();
+    c.fillStyle = PAL.orchid; c.beginPath(); c.arc(0, -12, 3.5, 0, TAU); c.fill();
+    txt(c, cp.text, 0, 1, `italic bold 13px ${FONT}`, '#3a1f6a');
+    c.restore();
+  } else if (st >= 2) { // route signs (arrows)
+    const col = st === 2 ? '#c0399e' : st === 3 ? '#7a62d6' : '#5a4fb8';
+    c.fillStyle = 'rgba(20,10,35,0.6)'; c.fillRect(-1.5, 13, 3, 14);
+    c.fillStyle = col; c.beginPath(); c.moveTo(-w / 2, -12); c.lineTo(w / 2 - 10, -12); c.lineTo(w / 2, 0); c.lineTo(w / 2 - 10, 12); c.lineTo(-w / 2, 12); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1.5; c.stroke();
+    if (st === 4) { c.save(); c.translate(-w / 2 + 12, 0); drawWing(c, 0.16, true, '#fff', '#fff'); c.restore(); }
+    txt(c, cp.text, st === 4 ? 6 : -4, 1, `bold 12px ${FONT}`, '#fff');
+  } else { // hanging plaque
+    c.strokeStyle = 'rgba(200,180,255,0.4)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-w / 3, -13); c.lineTo(-w / 3, -30); c.moveTo(w / 3, -13); c.lineTo(w / 3, -30); c.stroke();
+    c.fillStyle = 'rgba(48,26,86,0.92)'; rr(c, -w / 2, -13, w, 26, 6); c.fill();
+    c.strokeStyle = PAL.glow; c.lineWidth = 1.5; c.stroke();
+    txt(c, cp.text, 0, 1, `bold 12.5px ${FONT}`, PAL.pale);
+  }
+}
+function dTrap(c, cp) {
+  const [ax, ay, bx, by] = cp.pts, L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+  const open = TRAP.open.map((v, i) => v > 0 ? i : -1).filter(i => i >= 0);
+  c.save(); c.translate(ax, ay); c.rotate(a);
+  c.fillStyle = '#3c2868'; rr(c, -1, 0, L + 2, BT, 3); c.fill();
+  c.strokeStyle = 'rgba(220,200,255,0.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(L / 2, 0); c.lineTo(L / 2, BT); c.stroke();
+  for (let x = 6; x < L; x += 10) { c.beginPath(); c.moveTo(x, 3); c.lineTo(x + 4, BT - 3); c.stroke(); }
+  if (open.length) {
+    const pulse = 0.6 + 0.4 * Math.sin(devT * 10);
+    open.forEach((t, k) => { c.fillStyle = TEAMS[t].c; c.globalAlpha = 0.75 * pulse; c.fillRect(k * L / open.length, -1, L / open.length, BT + 2); });
+    c.globalAlpha = 1;
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(L / 2 - 7, 2); c.lineTo(L / 2 + 7, 2); c.lineTo(L / 2, 10); c.fill();
+    const g = c.createLinearGradient(0, 0, 0, -40); g.addColorStop(0, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, -40, L, 40);
+    c.restore();
+    txt(c, 'SHORTCUT', 0, -26, `bold 10px ${FONT}`, '#fff');
+    return;
+  }
+  c.fillStyle = PAL.lilac; c.fillRect(-1, 0, L + 2, 2);
+  c.restore();
+}
+// Enamel fittings on the sorting mechanism. These are drawn in component space
+// so they stay on their pivots through a mirror or a change of floors.
+const BRASS = '#f3c692', IVORY = '#fff1d9';
+function insetPin(c, x, y, r, tint = BRASS) {
+  c.fillStyle = '#281639'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.strokeStyle = tint; c.lineWidth = Math.max(1.3, r * .2); c.stroke();
+  c.fillStyle = tint; c.beginPath(); c.arc(x, y, r * .46, 0, TAU); c.fill();
+  c.fillStyle = IVORY; c.beginPath(); c.arc(x - r * .14, y - r * .17, r * .15, 0, TAU); c.fill();
+}
+function dSeal(c, cp) {
+  const pr = cp.pair, i = cp.idx, ch = pr.charged[i], fl = Math.max(0, 1 - (devT - pr.flash[i]) / 0.35);
+  if (ch) {
+    const p = .5 + .5 * Math.sin(devT * 5 + i * 3);
+    c.strokeStyle = 'rgba(255,169,222,' + (.36 + .36 * p) + ')'; c.lineWidth = 2.4;
+    c.beginPath(); c.arc(0, 0, 25 + p * 3, Math.PI * 1.13, Math.PI * 1.87); c.stroke();
+  }
+  c.save(); c.scale(1 + fl * .1, 1 + fl * .1);
+  c.beginPath();
+  for (let k = 0; k < 48; k++) {
+    const a = k / 48 * TAU, r = 21.4 + Math.sin(a * 8 + i) * 1.2 + Math.sin(a * 3) * .7;
+    c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  c.closePath();
+  const g = c.createRadialGradient(-5, -8, 1, 0, 0, 23);
+  g.addColorStop(0, ch ? '#ffacdf' : '#ae6bc3'); g.addColorStop(.67, ch ? '#b4339c' : '#622977'); g.addColorStop(.86, ch ? '#da54b9' : '#78448f'); g.addColorStop(1, '#45134d');
+  c.fillStyle = g; c.fill(); c.strokeStyle = ch ? '#f99ad2' : '#9561a8'; c.lineWidth = 1.2; c.stroke();
+  c.fillStyle = ch ? '#8e206e' : '#45205d'; c.beginPath(); c.arc(0, 0, 15, 0, TAU); c.fill();
+  c.lineWidth = 1.7; c.strokeStyle = ch ? BRASS : '#955eab'; c.stroke();
+  drawEnvelopeShape(c, 18, 12, ch ? IVORY : '#bd9ad6', null, 1.95);
+  if (fl > 0) { c.fillStyle = 'rgba(255,220,255,' + fl * .6 + ')'; c.beginPath(); c.arc(0, 0, 22, 0, TAU); c.fill(); }
+  c.restore();
+}
+function dCog(c, cp) {
+  const wh = cp.wh, pr = cp.pair, R = wh.R;
+  // gear disc
+  c.save(); c.rotate(pr.ang);
+  const gr = R * 0.55;
+  c.fillStyle = '#3b2b63'; c.beginPath();
+  const n = Math.round(gr / 3.2);
+  for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 0.5) / n * TAU; c.lineTo(Math.cos(a0) * (gr + 4), Math.sin(a0) * (gr + 4)); c.lineTo(Math.cos(a1) * (gr + 4), Math.sin(a1) * (gr + 4)); c.lineTo(Math.cos(a1) * gr, Math.sin(a1) * gr); c.lineTo(Math.cos((k + 1) / n * TAU) * gr, Math.sin((k + 1) / n * TAU) * gr); }
+  c.closePath(); c.fill(); c.strokeStyle = '#8f7bc4'; c.lineWidth = 1.2; c.stroke();
+  // Alternating folded tips end exactly at the round caps of the paddles.
+  c.strokeStyle = '#211538'; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, gr - 3, 0, TAU); c.stroke();
+  for (let k = 0; k < wh.n; k++) {
+    c.save(); c.rotate(k * TAU / wh.n);
+    c.fillStyle = '#9575d9'; rr(c, 8, -3.5, R - 4.5, 7, 3.5); c.fill();
+    c.strokeStyle = PAL.lilac; c.lineWidth = 1; c.stroke();
+    c.fillStyle = k % 2 ? '#ebdfff' : BRASS; rr(c, R - 10, -3.5, 13.5, 7, 2.7); c.fill();
+    c.strokeStyle = '#623773'; c.lineWidth = 1.25;
+    c.beginPath(); c.moveTo(R - 9,-3); c.lineTo(R - 3,.8); c.lineTo(R + 2,-3); c.stroke();
+    c.restore();
+  }
+  c.restore();
+  insetPin(c, 0, 0, 10.2);
+}
+function dSeesaw(c, cp) {
+  const pr = cp.pair, sw = cp.sw, L = pr.L, th = sw.phi + pr.ang(cp.idx);
+  // fulcrum
+  c.fillStyle = PAL.metalD; c.beginPath(); c.moveTo(0, 0); c.lineTo(-11, 16); c.lineTo(11, 16); c.closePath(); c.fill();
+  c.strokeStyle = PAL.metal; c.lineWidth = 1.2; c.stroke();
+  c.save(); c.rotate(th);
+  // envelope plank
+  const g = c.createLinearGradient(0, -6, 0, 6); g.addColorStop(0, '#f6f0ff'); g.addColorStop(1, '#cbb8f2');
+  c.fillStyle = g; rr(c, -L - 4, -5, 2 * L + 8, 10, 3); c.fill();
+  c.strokeStyle = '#6a4bc4'; c.lineWidth = 1.2; c.stroke();
+  c.strokeStyle = 'rgba(106,75,196,0.7)'; c.beginPath(); c.moveTo(-L - 2, -4); c.lineTo(0, 3); c.lineTo(L + 2, -4); c.stroke();
+  airmailStripe(c, -L - 4, 3, 2 * L + 8, 2.5, 0);
+  // skirts
+  c.fillStyle = '#6a4bc4'; c.fillRect(-L - 4, 2, 4, 10); c.fillRect(L, 2, 4, 10);
+  c.fillStyle = BRASS; c.fillRect(-L - 2, -4, 8, 8); c.fillRect(L - 6, -4, 8, 8);
+  c.restore();
+  insetPin(c, 0, 0, 6.4, '#f2a1dc');
+}
+function dFlipper(c, cp) {
+  const f = cp.f, th = f.phi + f.b;
+  c.save(); c.rotate(th);
+  const hot = f.b < -0.05;
+  const g = c.createLinearGradient(0, 0, f.len, 0); g.addColorStop(0, '#5b3f9a'); g.addColorStop(1, hot ? '#e48cff' : '#9b74e6');
+  c.fillStyle = g; rr(c, -6, 0, f.len + 12, 12, 6); c.fill();
+  c.strokeStyle = PAL.lilac; c.lineWidth = 1.3; c.stroke();
+  // Embossed arrows and a perforated foil stamp move with the lever.
+  c.lineWidth = 2; c.strokeStyle = hot ? IVORY : '#d7c3ff'; c.beginPath();
+  for (const x of [20, 29, 38]) { c.moveTo(x, 2.5); c.lineTo(x + 5, 6); c.lineTo(x, 9.5); } c.stroke();
+  c.fillStyle = hot ? '#fff7e4' : BRASS; rr(c, f.len - 32, 1, 29, 10, 2); c.fill();
+  c.fillStyle = '#674698';
+  for (let x = f.len - 29; x < f.len - 3; x += 5) { c.fillRect(x, 1, 2, 1.8); c.fillRect(x, 9.2, 2, 1.8); }
+  c.restore();
+  insetPin(c, 0, 6, 6.8, hot ? IVORY : '#d3b3ff');
+}
+function dDoor(c, cp) {
+  const d = cp.d;
+  // A compact postbox with a repeater on each side of the slot.
+  const closed = d.h > 14, lamp = closed ? '#ff8bcf' : '#91f2d2';
+  c.fillStyle = 'rgba(40,24,72,0.97)'; rr(c, -26, -70, 52, 26, 6); c.fill();
+  c.strokeStyle = PAL.glow; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = '#11091c'; rr(c, -15, -67, 30, 5, 2.5); c.fill();
+  c.fillStyle = BRASS; c.fillRect(-13, -63, 26, 1.5);
+  txt(c, 'MAIL', 0, -54, `bold 10px ${FONT}`, PAL.pale);
+  c.fillStyle = PAL.metal; rr(c, -28, -48, 56, 8, 4); c.fill();
+  c.fillStyle = lamp;
+  for (const x of [-22, 18]) { rr(c, x, -64, 4, 12, 2); c.fill(); }
+  c.fillRect(-21, -45, 42, 2);
+  // flap barrier
+  if (d.h > 0.5) {
+    const g = c.createLinearGradient(0, -d.h, 0, 0); g.addColorStop(0, '#e6d8ff'); g.addColorStop(1, '#8c6fd8');
+    c.fillStyle = g; rr(c, -4.5, -d.h - 2, 9, d.h + 4, 3); c.fill(); c.strokeStyle = '#4b2f8a'; c.lineWidth = 1; c.stroke();
+  }
+  if (d.h > 6) { c.fillStyle = lamp; rr(c, -4, -d.h - 2, 8, 6, 2); c.fill(); }
+}
+function dMouth(c, cp) {
+  const R = cp.R, on = R.open(0);
+  const top = R.path[1][1] - R.path[0][1];
+  c.fillStyle = 'rgba(200,180,255,0.14)'; c.fillRect(-11, top, 22, -top);
+  c.strokeStyle = PAL.lilac; c.lineWidth = 2; c.beginPath(); c.moveTo(-11, top); c.lineTo(-11, -4); c.lineTo(-17, 8); c.moveTo(11, top); c.lineTo(11, -4); c.lineTo(17, 8); c.stroke();
+  c.fillStyle = PAL.metalD; c.fillRect(-19, 6, 38, 5);
+  if (on > 0) {
+    c.save(); c.globalAlpha = on;
+    for (let k = 0; k < 3; k++) { const u = ((devT * 2 + k / 3) % 1); c.strokeStyle = `rgba(230,210,255,${0.7 * (1 - u)})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(0, 12 + 34 * (1 - u), 22 * (1 - u * 0.6), 5, 0, 0, TAU); c.stroke(); }
+    c.restore();
+  }
+  txt(c, 'AIR', 0, top + 26, `bold 9px ${FONT}`, on > 0 ? '#fff' : 'rgba(220,200,255,0.6)');
+}
+function dLDoor(c, cp) {
+  const [ax, ay, bx, by] = cp.pts, L = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+  const op = cp.R.open(1);
+  c.save(); c.translate(ax, ay); c.rotate(a);
+  c.fillStyle = '#3c2868';
+  c.save(); c.rotate(op * 1.3); rr(c, 0, 0, L / 2, BT * 0.8, 2); c.fill(); c.restore();
+  c.save(); c.translate(L, 0); c.rotate(-op * 1.3); rr(c, -L / 2, 0, L / 2, BT * 0.8, 2); c.fill(); c.restore();
+  c.fillStyle = op > 0.3 ? '#9be6c9' : PAL.lilac; c.fillRect(-1, -2, 3, 3); c.fillRect(L - 2, -2, 3, 3);
+  c.restore();
+}
+function dEBar(c, cp) {
+  const h = cp.R.eh;
+  c.fillStyle = PAL.metalD; c.fillRect(-9, -2, 18, 6);
+  if (h > 0.5) { const g = c.createLinearGradient(0, -h, 0, 0); g.addColorStop(0, '#ffd2f3'); g.addColorStop(1, '#a64fc7'); c.fillStyle = g; rr(c, -4.5, -h - 2, 9, h + 4, 3); c.fill(); }
+  const st = cp.R.state();
+  // three-lamp selector
+  ['AIR', 'LCL', 'EXP'].forEach((l, k) => { c.fillStyle = st === k ? ['#c9b3ff', '#b6f0d8', '#ffb3e6'][k] : 'rgba(80,60,120,0.8)'; c.beginPath(); c.arc(-12 + k * 12, -40, 4, 0, TAU); c.fill(); });
+}
+function dPipe(c, cp) {
+  const [ax, ay, bx, by] = cp.pts;
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(190,165,255,0.85)'; c.lineWidth = 22; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+  c.strokeStyle = 'rgba(40,24,72,0.92)'; c.lineWidth = 17; c.stroke();
+  c.strokeStyle = 'rgba(210,190,255,0.12)'; c.lineWidth = 10; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.moveTo(ax, ay - 6); c.lineTo(bx, by - 6); c.stroke();
+  if (cp.kind === 'nozzle') { c.fillStyle = PAL.metal; c.fillRect(bx - 15, by - 4, 30, 8); c.fillStyle = PAL.orchid; c.fillRect(bx - 12, by + 2, 24, 3); }
+  // rings
+  const L = Math.hypot(bx - ax, by - ay); c.fillStyle = PAL.metal;
+  for (let s = 30; s < L; s += 70) { const u = s / L; c.save(); c.translate(lerp(ax, bx, u), lerp(ay, by, u)); c.rotate(Math.atan2(by - ay, bx - ax)); c.fillRect(-2, -12, 4, 24); c.restore(); }
+}
+function dHammer(c, cp) {
+  const h = cp.h, hx = h.hx, hy = h.hy;
+  c.fillStyle = PAL.metalD; c.fillRect(-3, -26, 6, 20); c.fillRect(-16, -30, 32, 8); c.fillRect(-14, -10, 28, 10);
+  c.strokeStyle = '#8a76bd'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(hx * 0.9, hy * 0.9); c.stroke();
+  c.strokeStyle = '#2a1c48'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#2a1c48'; c.beginPath(); c.arc(0, 0, 6, 0, TAU); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 1.5; c.stroke();
+  c.save(); c.translate(hx, hy); c.rotate(-h.th);
+  // A brass collar above the porcelain cancellation die.
+  c.fillStyle = '#4b2f72'; rr(c, -7, -26, 14, 12, 3); c.fill();
+  c.fillStyle = BRASS; c.fillRect(-7, -24, 14, 3); c.fillRect(-7, -19, 14, 2);
+  // round postmark stamp head
+  const g = c.createRadialGradient(-4, -5, 2, 0, 0, 17); g.addColorStop(0, '#fffaff'); g.addColorStop(1, '#b69bdd');
+  c.fillStyle = '#403060'; c.beginPath(); c.arc(0, 0, 15.2, 0, TAU); c.fill();
+  c.strokeStyle = BRASS; c.lineWidth = 1.6; c.stroke();
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, 11.7, 0, TAU); c.fill();
+  c.strokeStyle = '#533274'; c.lineWidth = 1.95; c.lineCap = 'round';
+  for (let k = -1; k <= 1; k++) {
+    const y = k * 4.6;
+    c.beginPath(); c.moveTo(-8, y); c.bezierCurveTo(-2, y - 5, 2, y + 5, 8, y); c.stroke();
+  }
+  c.restore();
+}
+function dTGear(c, cp) {
+  const G = cp.G, R0 = G.R0, U = G.U;
+  // teeth: nested telescoping tubes, lengths cycle 1 -> 3 -> 2
+  for (let k = 0; k < G.N; k++) {
+    const a = G.ang + k * TAU / G.N, L = G.len[k];
+    c.save(); c.rotate(a);
+    const seg = (r0, r1, w, col) => { if (r1 <= r0) return; c.fillStyle = col; rr(c, r0, -w / 2, r1 - r0, w, w / 2); c.fill(); };
+    seg(R0 - 6, R0 + Math.min(L, U) + 2, 11, '#5b3fb0');
+    seg(R0 + U - 2, R0 + Math.min(L, 2 * U) + 2, 9, '#8a5cf6');
+    seg(R0 + 2 * U - 2, R0 + Math.min(L, 3 * U) + 2, 7, '#c35bdc');
+    const lv = L / U;
+    // A continuous blend keeps the extending tips from flashing.
+    const u = clamp(lv - 2, 0, 1);
+    c.fillStyle = 'rgb(' + Math.round(204 + 51*u) + ',' + Math.round(174 + 34*u) + ',' + Math.round(255 - 102*u) + ')';
+    c.beginPath(); c.arc(R0 + L, 0, 4.8, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(20,8,40,0.55)'; c.lineWidth = 1; c.stroke();
+    c.restore();
+  }
+  // gear hub
+  c.save(); c.rotate(G.ang);
+  c.fillStyle = '#3b2b63'; c.beginPath();
+  const n = 18;
+  for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 0.5) / n * TAU; c.lineTo(Math.cos(a0) * (R0 + 3), Math.sin(a0) * (R0 + 3)); c.lineTo(Math.cos(a1) * (R0 + 3), Math.sin(a1) * (R0 + 3)); c.lineTo(Math.cos(a1) * (R0 - 2), Math.sin(a1) * (R0 - 2)); c.lineTo(Math.cos((k + 1) / n * TAU) * (R0 - 2), Math.sin((k + 1) / n * TAU) * (R0 - 2)); }
+  c.closePath(); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#251842'; c.beginPath(); c.arc(0, 0, R0 - 7, 0, TAU); c.fill();
+  c.restore();
+  c.strokeStyle = BRASS; c.lineWidth = 1.65; c.beginPath(); c.arc(0, 0, R0 - 10, 0, TAU); c.stroke();
+  c.strokeStyle = '#ad8adf'; c.lineWidth = 2.3;
+  for (let k = 0; k < 4; k++) {
+    const a = G.ang + k * TAU / 4;
+    c.beginPath(); c.arc(0, 0, R0 - 5.5, a, a + .77); c.stroke();
+  }
+  c.strokeStyle = BRASS; c.lineWidth = 1.5;
+  for (const y of [-10, 10]) { c.beginPath(); c.moveTo(-9,y); c.lineTo(9,y); c.stroke(); }
+  txt(c, '1·3·2', 0, 1, `900 13px ${FONT}`, PAL.pale);
+}
+function dStopper(c, cp) { const s = cp.segs[0]; c.strokeStyle = PAL.metal; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]); c.stroke(); }
+function dBeltFrame(c, cp) {
+  c.fillStyle = 'rgba(30,18,55,0.8)';
+  for (let x = -270; x <= 270; x += 90) { c.fillRect(x - 3, -8, 6, 20); c.beginPath(); c.arc(x, -10, 6, 0, TAU); c.fill(); }
+}
+function dRack(c, cp) {
+  // hopper of 200 letters; gate at bottom-left
+  c.fillStyle = 'rgba(30,18,55,0.92)'; rr(c, -218, -104, 436, 214, 14); c.fill();
+  c.strokeStyle = PAL.glow; c.lineWidth = 3; c.stroke();
+  c.save(); rr(c, -218, -104, 436, 214, 14); c.clip(); airmailStripe(c, -218, 98, 436, 12, 0); c.restore();
+  c.strokeStyle = 'rgba(200,180,255,0.12)'; c.lineWidth = 1;
+  for (let x = -196; x <= 196; x += 20.6) { c.beginPath(); c.moveTo(x, -96); c.lineTo(x, 100); c.stroke(); }
+  // funnel spout
+  c.fillStyle = PAL.metalD; c.beginPath(); c.moveTo(-218, 96); c.lineTo(-180, 96); c.lineTo(-196, 124); c.lineTo(-218, 124); c.closePath(); c.fill();
+  const open = G.phase === 'race' && G.rackQ.length && (G.relT < 0.04);
+  c.fillStyle = open ? '#9be6c9' : PAL.orchid; c.fillRect(-196, 112, 10, 14);
+  c.save(); c.translate(300, -44); c.scale(2, 2);
+  c.fillStyle = 'rgba(30,18,55,0.9)'; c.fillRect(-2, -2, 4, 30);
+  c.fillStyle = 'rgba(243,237,255,0.94)'; rr(c, -44, -16, 88, 26, 4); c.fill();
+  c.strokeStyle = PAL.orchid; c.lineWidth = 2; c.stroke();
+  txt(c, 'START', 0, -2, `900 16px ${FONT}`, '#3a1f6a');
+  c.restore();
+  c.save(); c.translate(300, 40); c.scale(1.6, 1.6);
+  txt(c, '200 LETTERS', 0, 0, `bold 13px ${FONT}`, PAL.lilac);
+  c.restore();
+}
+function dMailbox(c, cp) {
+  c.scale(1.25, 1.25);
+  // purple post box
+  c.fillStyle = '#2a1c48'; rr(c, -40, -30, 80, 66, 8); c.fill();
+  const g = c.createLinearGradient(-38, 0, 38, 0); g.addColorStop(0, '#6c3fb0'); g.addColorStop(0.5, '#9a6ae0'); g.addColorStop(1, '#5a3399');
+  c.fillStyle = g; rr(c, -36, -26, 72, 60, 7); c.fill();
+  c.fillStyle = '#1a0f30'; rr(c, -26, -18, 52, 7, 3); c.fill();
+  txt(c, 'POST', 0, 2, `900 13px ${FONT}`, PAL.pale);
+  c.save(); c.translate(-44, -6); c.rotate(-0.3); drawWing(c, 0.32, true, PAL.pale, 'rgba(243,237,255,0.6)'); c.restore();
+  c.save(); c.translate(44, -6); c.rotate(0.3); drawWing(c, 0.32, false, PAL.pale, 'rgba(243,237,255,0.6)'); c.restore();
+  txt(c, 'DELIVERED', 0, 22, `bold 8px ${FONT}`, PAL.lilac);
+}
+function dBoardBins(c, cp) {
+  c.fillStyle = 'rgba(28,16,52,0.9)'; rr(c, -362, -88, 724, 176, 12); c.fill();
+  c.strokeStyle = 'rgba(200,170,255,0.55)'; c.lineWidth = 2; c.stroke();
+  for (let t = 0; t < 4; t++) {
+    const x = -352 + t * 178;
+    c.fillStyle = 'rgba(60,40,100,0.7)'; rr(c, x, -80, 170, 160, 8); c.fill();
+    c.strokeStyle = TEAMS[t].c; c.globalAlpha = 0.75; c.lineWidth = 2.5; c.stroke(); c.globalAlpha = 1;
+    c.save(); c.translate(x + 50, -54); c.scale(1.4, 1.4); destIcon(c, t); c.restore();
+    txt(c, TEAMS[t].dest, x + 122, -54, `bold 18px ${FONT}`, PAL.lilac);
+    for (let k = 0; k < 50; k++) { c.strokeStyle = 'rgba(200,180,255,0.18)'; c.lineWidth = 1; c.beginPath(); c.arc(x + 18 + (k % 10) * 15, -18 + Math.floor(k / 10) * 15, 6.5, 0, TAU); c.stroke(); }
+  }
+}
+function destIcon(c, t) {
+  c.strokeStyle = PAL.lilac; c.fillStyle = 'rgba(217,200,255,0.25)'; c.lineWidth = 1.2;
+  if (t === 0) { [[-20, 8, 8, 16], [-10, 2, 9, 22], [1, 6, 8, 18], [11, -2, 9, 26]].forEach(([x, y, w, h]) => { c.fillRect(x, y - h + 10, w, h - 10 + 0); c.strokeRect(x, y - h + 10, w, h - 10); }); }
+  else if (t === 1) { for (let k = 0; k < 2; k++) { c.beginPath(); for (let x = -22; x <= 22; x += 2) c.lineTo(x, 2 + k * 5 + Math.sin(x * 0.3 + k) * 3); c.stroke(); } }
+  else if (t === 2) { c.beginPath(); c.moveTo(-24, 8); c.lineTo(-8, -10); c.lineTo(0, 0); c.lineTo(8, -12); c.lineTo(24, 8); c.closePath(); c.fill(); c.stroke(); }
+  else { for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(k * 14, -12); c.lineTo(k * 14 - 7, 6); c.lineTo(k * 14 + 7, 6); c.closePath(); c.fill(); c.stroke(); } }
+}
+
+
+function dDeco(c, cp) {
+  const k = cp.deco; c.translate(0, cp.dy);
+  c.save(); c.globalAlpha = 0.9; c.scale(cp.dsc || 1, cp.dsc || 1);
+  if (k === 'shelf') { // pigeonhole sorting shelf
+    c.fillStyle = 'rgba(46,28,82,0.95)'; rr(c, -56, -48, 112, 96, 6); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 1.5; c.stroke();
+    for (let r = 0; r < 4; r++) for (let q = 0; q < 4; q++) {
+      const x = -50 + q * 25.5, y = -42 + r * 22;
+      c.fillStyle = '#170d2b'; c.fillRect(x, y, 23, 19);
+      if ((r * 7 + q * 3) % 5 !== 0) { c.save(); c.translate(x + 11.5, y + 12); c.rotate(((r + q) % 3 - 1) * 0.12); c.fillStyle = PAL.pale; c.fillRect(-8, -5, 16, 10); c.strokeStyle = '#6a4bc4'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-8, -5); c.lineTo(0, 1); c.lineTo(8, -5); c.stroke(); if ((r + q) % 2) { c.fillStyle = PAL.orchid; c.beginPath(); c.arc(0, 1.5, 2, 0, TAU); c.fill(); } c.restore(); }
+    }
+    txt(c, 'SORT', 0, 56, `bold 9px ${FONT}`, PAL.lilac);
+  } else if (k === 'sack') { // mail sack + parcels
+    c.fillStyle = '#5b3f8f'; c.beginPath(); c.moveTo(-24, -30); c.quadraticCurveTo(-46, 10, -34, 42); c.lineTo(22, 42); c.quadraticCurveTo(36, 8, 14, -30); c.closePath(); c.fill();
+    c.strokeStyle = PAL.lilac; c.lineWidth = 1.4; c.stroke();
+    c.fillStyle = '#3b2a63'; c.fillRect(-16, -38, 26, 9);
+    txt(c, 'MAIL', -6, 10, `900 13px ${FONT}`, PAL.pale);
+    c.fillStyle = '#7a5bc0'; rr(c, 20, 8, 30, 34, 3); c.fill(); c.strokeStyle = PAL.pale; c.lineWidth = 1; c.stroke(); c.beginPath(); c.moveTo(35, 8); c.lineTo(35, 42); c.moveTo(20, 25); c.lineTo(50, 25); c.stroke();
+    c.save(); c.translate(-30, -36); drawWing(c, 0.3, true, PAL.pale, 'rgba(243,237,255,0.45)'); c.restore();
+  } else if (k === 'clock') { // postal clock
+    c.fillStyle = 'rgba(46,28,82,0.95)'; c.beginPath(); c.arc(0, 0, 38, 0, TAU); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = PAL.lilac; c.lineWidth = 2; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; c.beginPath(); c.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); c.lineTo(Math.cos(a) * 35, Math.sin(a) * 35); c.stroke(); }
+    const ta = clk * 0.9, tb = clk * 0.075;
+    c.strokeStyle = PAL.pale; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(tb - 1.5) * 18, Math.sin(tb - 1.5) * 18); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(ta - 1.5) * 28, Math.sin(ta - 1.5) * 28); c.stroke();
+    c.fillStyle = PAL.orchid; c.beginPath(); c.arc(0, 0, 4, 0, TAU); c.fill();
+    txt(c, 'LAST POST', 0, 16, `bold 7px ${FONT}`, PAL.lilac);
+    c.save(); c.translate(-40, -10); drawWing(c, 0.34, true, PAL.pale, 'rgba(243,237,255,0.4)'); c.restore();
+    c.save(); c.translate(40, -10); drawWing(c, 0.34, false, PAL.pale, 'rgba(243,237,255,0.4)'); c.restore();
+  } else if (k === 'letters') { // bundle of letters tied with string
+    for (let i = 0; i < 5; i++) { c.save(); c.translate(-30 + i * 14, 14 - i * 9); c.rotate(-0.18 + i * 0.09); c.fillStyle = i % 2 ? '#efe6ff' : '#d9c8ff'; c.fillRect(-26, -15, 52, 30); c.strokeStyle = '#6a4bc4'; c.lineWidth = 1; c.strokeRect(-26, -15, 52, 30); c.beginPath(); c.moveTo(-26, -15); c.lineTo(0, 3); c.lineTo(26, -15); c.stroke(); c.restore(); }
+    c.strokeStyle = PAL.orchid; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-50, 10); c.lineTo(50, -18); c.stroke(); c.beginPath(); c.arc(0, -4, 6, 0, TAU); c.stroke();
+  } else if (k === 'parcels') {
+    const box = (x, y, w, h, l) => { c.fillStyle = '#6b4fae'; rr(c, x, y, w, h, 3); c.fill(); c.strokeStyle = PAL.pale; c.lineWidth = 1; c.stroke(); c.strokeStyle = 'rgba(243,237,255,0.6)'; c.beginPath(); c.moveTo(x + w / 2, y); c.lineTo(x + w / 2, y + h); c.stroke(); if (l) txt(c, l, x + w / 2, y + h / 2 + 1, `bold 8px ${FONT}`, PAL.pale); };
+    box(-50, 2, 50, 36, 'FRAGILE'); box(4, -6, 44, 44, 'AIR'); box(-34, -34, 40, 34, '');
+    c.save(); c.translate(-14, -40); drawWing(c, 0.25, true, PAL.pale, 'rgba(243,237,255,0.4)'); c.restore();
+    c.save(); c.translate(-2, -40); drawWing(c, 0.25, false, PAL.pale, 'rgba(243,237,255,0.4)'); c.restore();
+  }
+  c.restore();
+}
+
+// ---------- balls ----------
+const SPR = [], SPR_N = 16, SPR_S = 64, SPR_R = 30;
+function buildSprites() {
+  for (let t = 0; t < 4; t++) {
+    SPR[t] = [];
+    for (let f = 0; f < SPR_N; f++) {
+      const cv2 = document.createElement('canvas'); cv2.width = cv2.height = SPR_S;
+      const c = cv2.getContext('2d'); drawBallHQ(c, SPR_S / 2, SPR_S / 2, SPR_R, t, f / SPR_N * TAU, null, true);
+      SPR[t].push(cv2);
+    }
+  }
+}
+function drawBall(c, x, y, r, team, ang, alpha) {
+  if (!SPR.length) buildSprites();
+  let f = Math.floor(ang / TAU * SPR_N) % SPR_N; if (f < 0) f += SPR_N;
+  const k = r / SPR_R, h = SPR_S / 2 * k;
+  if (alpha != null) { c.globalAlpha = alpha; c.drawImage(SPR[team][f], x - h, y - h, h * 2, h * 2); c.globalAlpha = 1; }
+  else c.drawImage(SPR[team][f], x - h, y - h, h * 2, h * 2);
+}
+function drawBallHQ(c, x, y, r, team, ang, alpha, noShadow) {
+  const T = TEAMS[team];
+  c.save(); if (alpha != null) c.globalAlpha = alpha;
+  if (!noShadow) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x + 2, y + r * 0.75, r * 0.85, r * 0.35, 0, 0, TAU); c.fill(); }
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  g.addColorStop(0, T.l); g.addColorStop(0.45, T.c); g.addColorStop(1, T.d);
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.save(); c.beginPath(); c.arc(x, y, r - 0.6, 0, TAU); c.clip();
+  c.translate(x, y); c.rotate(ang);
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = r * 0.28; c.beginPath(); c.ellipse(0, 0, r * 0.95, r * 0.42, 0, 0.2, Math.PI - 0.2); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = r * 0.18; c.beginPath(); c.ellipse(0, 0, r * 0.95, r * 0.42, 0, Math.PI + 0.3, TAU - 0.3); c.stroke();
+  c.restore();
+  c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(x - r * 0.36, y - r * 0.42, r * 0.28, r * 0.18, -0.5, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(20,8,40,0.45)'; c.lineWidth = Math.max(1, r / 9); c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+  c.restore();
+}
+function drawMiniWings(c, x, y, t, col) {
+  const f = Math.sin(t * 22) * 0.35;
+  c.save(); c.translate(x - 6, y - 3); c.rotate(-0.5 + f); drawWing(c, 0.17, true, col, 'rgba(255,255,255,0.7)'); c.restore();
+  c.save(); c.translate(x + 6, y - 3); c.rotate(0.5 - f); drawWing(c, 0.17, false, col, 'rgba(255,255,255,0.7)'); c.restore();
+}
+function drawFX(c, arr, mul) {
+  mul = mul || 1;
+  for (const f of arr) {
+    const u = f.t / f.life, a = 1 - u;
+    if (f.k === 'spark') { const z = f.s * mul; c.fillStyle = f.c; c.globalAlpha = a; c.fillRect(f.x - z / 2, f.y - z / 2, z, z); }
+    else if (f.k === 'dust') { const z = f.s * mul; c.fillStyle = f.c; c.globalAlpha = a * 0.9; c.fillRect(f.x, f.y, z, z); }
+    else if (f.k === 'puff') { c.fillStyle = 'rgba(205,190,235,1)'; c.globalAlpha = a * 0.22; c.beginPath(); c.arc(f.x, f.y, f.s * mul * (0.6 + u * 0.9), 0, TAU); c.fill(); }
+    else if (f.k === 'ring') { c.strokeStyle = f.c; c.globalAlpha = a; c.lineWidth = 2 * mul * (f.big ? 3 : 1); c.beginPath(); c.arc(f.x, f.y, (6 + u * 26) * mul * (f.big ? 8 : 1), 0, TAU); c.stroke(); }
+    else if (f.k === 'shred') { c.save(); c.globalAlpha = Math.min(1, a * 1.5); c.translate(f.x, f.y); c.rotate(f.rot); c.strokeStyle = f.c; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-f.s / 2, 0); c.quadraticCurveTo(0, -f.s * 0.45, f.s / 2, 0); c.stroke(); c.restore(); }
+    else if (f.k === 'text') { const fs = f.sz || (f.big ? 40 : 15); c.globalAlpha = Math.min(1, a * 2); c.font = `900 ${fs}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = fs / 3.5; c.strokeStyle = 'rgba(20,8,40,0.8)'; c.strokeText(f.text, f.x, f.y); c.fillStyle = f.c; c.fillText(f.text, f.x, f.y); }
+    else if (f.k === 'conf') { c.save(); c.globalAlpha = Math.min(1, a * 2); c.translate(f.x, f.y); c.rotate(f.rot); c.fillStyle = f.c; c.fillRect(-f.s / 2, -f.s / 4, f.s, f.s / 2); c.restore(); }
+  }
+  c.globalAlpha = 1;
+}
+function drawEnvelopes(c) {
+  for (const e of ENV) {
+    if (e.k === 'deliver') {
+      const u = Math.min(1, e.t / e.dur), p = ease(u);
+      const cx = (e.x0 + e.x1) / 2, cy = Math.min(e.y0, e.y1) - 120;
+      const x = (1 - p) * (1 - p) * e.x0 + 2 * (1 - p) * p * cx + p * p * e.x1, y = (1 - p) * (1 - p) * e.y0 + 2 * (1 - p) * p * cy + p * p * e.y1;
+      c.save(); c.translate(x, y); c.rotate(Math.sin(e.t * 8) * 0.15); c.scale(1.8, 1.8);
+      const fl = Math.sin(e.t * 24) * 0.4;
+      c.save(); c.translate(-8, -2); c.rotate(-0.3 + fl); drawWing(c, 0.2, true, '#fff', 'rgba(255,255,255,0.8)'); c.restore();
+      c.save(); c.translate(8, -2); c.rotate(0.3 - fl); drawWing(c, 0.2, false, '#fff', 'rgba(255,255,255,0.8)'); c.restore();
+      c.fillStyle = PAL.pale; c.fillRect(-9, -6, 18, 12); c.strokeStyle = '#6a4bc4'; c.lineWidth = 1; c.strokeRect(-9, -6, 18, 12);
+      c.beginPath(); c.moveTo(-9, -6); c.lineTo(0, 1); c.lineTo(9, -6); c.stroke();
+      c.fillStyle = TEAMS[e.team].c; c.beginPath(); c.arc(0, 2, 3.2, 0, TAU); c.fill();
+      if (e.dbl) txt(c, 'x2', 0, -14, `900 11px ${FONT}`, '#ffd6f6');
+      c.restore();
+    } else if (e.k === 'carry' && e.ball.st === ST_FLY) {
+      const b = e.ball; c.save(); c.translate(b.x, b.y - 26); c.scale(1.5, 1.5);
+      const fl = Math.sin(e.t * 20) * 0.45;
+      c.save(); c.translate(-14, -4); c.rotate(-0.4 + fl); drawWing(c, 0.42, true, '#fff', 'rgba(255,255,255,0.85)'); c.restore();
+      c.save(); c.translate(14, -4); c.rotate(0.4 - fl); drawWing(c, 0.42, false, '#fff', 'rgba(255,255,255,0.85)'); c.restore();
+      drawEnvelopeShape(c, 30, 19, '#6a4bc4', PAL.pale, 1.4);
+      c.fillStyle = TEAMS[e.team].c; c.beginPath(); c.arc(0, 3, 4, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-3, 8); c.lineTo(-3, 15); c.moveTo(3, 8); c.lineTo(3, 15); c.stroke();
+      c.restore();
+    }
+  }
+}
+
+// ---------- chance lifts ----------
+function dElev(c, cp) {
+  const E = cp.E, up = !!E.up, now = devT;
+  const fl = Math.max(0, 1 - (now - E.flash) / 0.8);
+  const away = E.st === 2 || E.st === 3;
+  // gate frame
+  c.fillStyle = PAL.metalD; c.fillRect(-36, -48, 6, 48); c.fillRect(30, -48, 6, 48);
+  c.fillStyle = 'rgba(200,180,255,0.55)'; c.fillRect(-35, -48, 1.6, 48); c.fillRect(31, -48, 1.6, 48);
+  const g = c.createLinearGradient(0, -58, 0, -44); g.addColorStop(0, '#806ac0'); g.addColorStop(1, '#3b2d5e');
+  c.fillStyle = g; rr(c, -40, -58, 80, 13, 4); c.fill(); c.strokeStyle = 'rgba(225,205,255,0.6)'; c.lineWidth = 1.2; c.stroke();
+  const lamp = (x, col, on) => {
+    if (on) { c.fillStyle = col; c.globalAlpha = 0.3 + 0.3 * fl; c.beginPath(); c.arc(x, -51.5, 10, 0, TAU); c.fill(); c.globalAlpha = 1; }
+    c.fillStyle = on ? col : 'rgba(95,75,140,0.95)'; c.beginPath(); c.arc(x, -51.5, 4.2, 0, TAU); c.fill();
+  };
+  lamp(-22, '#ff8ad8', E.mode === 1 && fl > 0);
+  if (up) lamp(22, '#9df5d2', E.mode === 2 && fl > 0);
+  else lamp(22, '#ff8ad8', E.mode === 1 && fl > 0);
+  const q = 0.55 + 0.45 * Math.sin(now * 2.6 + E.id * 1.7);
+  txt(c, up ? 'LIFT' : 'BOING', 0, -51, `900 9px ${FONT}`, `rgba(243,237,255,${0.6 + 0.4 * q})`);
+  if (E.mode === 3 && fl > 0) { c.fillStyle = `rgba(157,245,210,${0.35 * fl})`; c.fillRect(-30, -46, 60, 46); }
+  // platform / hatch
+  if (away) {
+    c.fillStyle = '#0d0619'; rr(c, -29, -1, 58, 9, 2); c.fill();
+    c.strokeStyle = 'rgba(180,150,255,0.6)'; c.lineWidth = 1; c.stroke();
+    return;
+  }
+  let kick = 0; if (E.st === 1) kick = E.t < 0.07 ? E.t / 0.07 : Math.max(0, 1 - (E.t - 0.07) / 0.35);
+  c.save(); c.translate(-29, 0); c.rotate(-0.55 * kick);
+  if (kick > 0.02) { // spring
+    c.strokeStyle = '#e8dcff'; c.lineWidth = 1.6; c.beginPath();
+    const h = 30 * Math.sin(0.55 * kick); for (let i = 0; i <= 8; i++) { const yy = 8 - i * (h + 2) / 8; c.lineTo(44 + (i % 2 ? 5 : -5), yy); } c.stroke();
+  }
+  const pg = c.createLinearGradient(0, -3, 0, 7); pg.addColorStop(0, '#b597ff'); pg.addColorStop(1, '#4a3480');
+  c.fillStyle = pg; rr(c, 0, -3, 58, 10, 3); c.fill();
+  c.strokeStyle = fl > 0 ? (E.mode === 1 ? '#ffb3e6' : '#c9fff0') : PAL.lilac; c.lineWidth = 1.3; c.stroke();
+  c.strokeStyle = 'rgba(30,14,60,0.75)'; c.lineWidth = 1.6; c.beginPath();
+  if (up) { for (const x of [19, 39]) { c.moveTo(x - 5, 5); c.lineTo(x, 0); c.lineTo(x + 5, 5); } }
+  else { for (const x of [21, 37]) { c.moveTo(x + 3, -1); c.lineTo(x - 3, 2); c.lineTo(x + 3, 5); } }
+  c.stroke();
+  c.restore();
+}
+function drawShafts(c) {
+  for (const E of ELEVS) {
+    if (!E.up) continue;
+    const x = E.wx, y0 = E.up.wy + 4, y1 = E.wy - 58;
+    if (y1 - y0 < 8) continue;
+    const g = c.createLinearGradient(x - 30, 0, x + 30, 0); g.addColorStop(0, 'rgba(170,130,255,0.13)'); g.addColorStop(0.5, 'rgba(170,130,255,0.03)'); g.addColorStop(1, 'rgba(170,130,255,0.13)');
+    c.fillStyle = g; c.fillRect(x - 30, y0, 60, y1 - y0);
+    c.strokeStyle = 'rgba(205,180,255,0.32)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x - 30, y0); c.lineTo(x - 30, y1); c.moveTo(x + 30, y0); c.lineTo(x + 30, y1); c.stroke();
+    c.strokeStyle = 'rgba(205,180,255,0.12)'; c.lineWidth = 2;
+    for (let y = y1 - 12; y > y0 + 4; y -= 26) { c.beginPath(); c.moveTo(x - 30, y); c.lineTo(x + 30, y); c.stroke(); }
+    c.strokeStyle = 'rgba(170,255,225,0.16)'; c.lineWidth = 3;
+    for (let y = y1 - 36; y > y0 + 26; y -= 64) { c.beginPath(); c.moveTo(x - 9, y + 6); c.lineTo(x, y - 3); c.lineTo(x + 9, y + 6); c.stroke(); }
+  }
+}
+function drawLiftCars(c) {
+  for (const E of ELEVS) {
+    if (E.st !== 2 && E.st !== 3) continue;
+    const y = elevCarY(E), x = E.wx;
+    c.strokeStyle = 'rgba(225,205,255,0.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y - 44); c.lineTo(x, E.up.wy - 46); c.stroke();
+    c.fillStyle = 'rgba(160,120,255,0.2)'; c.fillRect(x - 29, y - 44, 58, 44);
+    c.strokeStyle = 'rgba(230,212,255,0.85)'; c.lineWidth = 2; c.strokeRect(x - 29, y - 44, 58, 44);
+    c.strokeStyle = 'rgba(230,212,255,0.3)'; c.lineWidth = 1.2; c.beginPath(); for (const k of [-14, 0, 14]) { c.moveTo(x + k, y - 44); c.lineTo(x + k, y); } c.stroke();
+    const pg = c.createLinearGradient(0, y - 3, 0, y + 7); pg.addColorStop(0, '#c9fff0'); pg.addColorStop(1, '#4a3480');
+    c.fillStyle = pg; rr(c, x - 30, y - 3, 60, 10, 3); c.fill();
+    c.fillStyle = '#9df5d2'; c.beginPath(); c.arc(x, y - 48, 4, 0, TAU); c.fill();
+  }
+}
+
+// ---------- escapement tower ----------
+function drawChute(c, P) {
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  const path = dy => { c.beginPath(); P.forEach((p, i) => i ? c.lineTo(p[0], p[1] + dy) : c.moveTo(p[0], p[1] + dy)); };
+  // struts
+  c.strokeStyle = '#3b2d5e'; c.lineWidth = 5;
+  for (const i of [4, 8]) { const [x, y] = P[i]; c.beginPath(); c.moveTo(x, y + 12); c.lineTo(x, -14); c.stroke(); }
+  path(-10); c.strokeStyle = 'rgba(205,185,255,0.45)'; c.lineWidth = 2.2; c.stroke();
+  path(9); c.strokeStyle = '#21153d'; c.lineWidth = 13; c.stroke();
+  path(9); c.strokeStyle = '#6a52a8'; c.lineWidth = 8; c.stroke();
+  path(6); c.strokeStyle = 'rgba(235,222,255,0.85)'; c.lineWidth = 1.7; c.stroke();
+  c.strokeStyle = 'rgba(30,16,56,0.9)'; c.lineWidth = 2.2;
+  for (let i = 1; i < P.length - 1; i += 2) { const [x, y] = P[i]; c.beginPath(); c.moveTo(x, y - 10); c.lineTo(x, y + 14); c.stroke(); }
+  c.restore();
+}
+function metalBlock(c, x, y, w, h) {
+  const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#463a6a'); g.addColorStop(0.5, '#8576ae'); g.addColorStop(1, '#382d56');
+  c.fillStyle = g; rr(c, x, y, w, h, 3); c.fill(); c.strokeStyle = 'rgba(20,10,40,0.7)'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#d6c8f6'; for (const [a, b] of [[x + 5, y + 5], [x + w - 5, y + 5], [x + 5, y + h - 5], [x + w - 5, y + h - 5]]) { c.beginPath(); c.arc(a, b, 1.7, 0, TAU); c.fill(); }
+}
+function dTower(c, cp) {
+  const W = cp.W, t = devT, since = t % TW_PER;
+  // chutes (behind the frame)
+  for (const C of W.ch) drawChute(c, C.pts);
+  // braces
+  c.strokeStyle = '#3b2a66'; c.lineWidth = 8; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-96, -20); c.lineTo(-16, -132); c.moveTo(96, -20); c.lineTo(16, -132); c.stroke();
+  c.strokeStyle = 'rgba(200,170,255,0.25)'; c.lineWidth = 2; c.stroke();
+  // pillar
+  const wg = c.createLinearGradient(-16, 0, 16, 0); wg.addColorStop(0, '#34245c'); wg.addColorStop(0.5, '#6d50b4'); wg.addColorStop(1, '#2e2052');
+  c.fillStyle = wg; c.fillRect(-16, -246, 32, 228);
+  c.fillStyle = '#4a3684'; c.fillRect(20, -236, 8, 218);
+  c.strokeStyle = 'rgba(205,175,255,0.16)'; c.lineWidth = 1;
+  for (const x of [-9, -2, 7]) { c.beginPath(); c.moveTo(x, -242); c.lineTo(x, -22); c.stroke(); }
+  c.fillStyle = '#cdbdf3'; for (let y = -230; y < -30; y += 40) { c.beginPath(); c.arc(-10, y, 1.6, 0, TAU); c.arc(10, y, 1.6, 0, TAU); c.fill(); }
+  // base platform + iron feet
+  const pg = c.createLinearGradient(0, -22, 0, 0); pg.addColorStop(0, PAL.board1); pg.addColorStop(1, PAL.board2);
+  c.fillStyle = pg; rr(c, -136, -22, 272, 20, 4); c.fill(); c.strokeStyle = 'rgba(220,200,255,0.5)'; c.lineWidth = 1.2; c.stroke();
+  c.save(); rr(c, -136, -22, 272, 20, 4); c.clip(); airmailStripe(c, -136, -9, 272, 4, 0); c.restore();
+  metalBlock(c, -128, -50, 28, 36); metalBlock(c, 100, -50, 28, 36);
+  txt(c, 'ESCAPEMENT', 0, -15, `900 9px ${FONT}`, PAL.pale);
+  // funnel
+  c.fillStyle = 'rgba(28,16,52,0.85)'; c.beginPath(); c.moveTo(-50, -264); c.lineTo(50, -264); c.lineTo(10, -220); c.lineTo(-10, -220); c.closePath(); c.fill();
+  const fg = c.createLinearGradient(-58, 0, 58, 0); fg.addColorStop(0, '#5a4c80'); fg.addColorStop(0.28, '#ece5ff'); fg.addColorStop(0.55, '#a597cc'); fg.addColorStop(1, '#43386a');
+  c.strokeStyle = fg; c.lineWidth = 6; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(-56, -266); c.lineTo(-11, -219); c.moveTo(56, -266); c.lineTo(11, -219); c.stroke();
+  c.fillStyle = fg; rr(c, -62, -272, 124, 10, 3); c.fill(); c.strokeStyle = '#2a1c48'; c.lineWidth = 1.2; c.stroke();
+  c.fillStyle = '#3b2d5e'; for (let x = -52; x <= 52; x += 26) { c.beginPath(); c.arc(x, -267, 1.8, 0, TAU); c.fill(); }
+  c.fillStyle = '#7d6fa6'; c.fillRect(-10, -221, 20, 10);
+  // gate flap under the spout (opens on every beat)
+  const fo = since < 0.22 ? Math.sin(Math.PI * since / 0.22) : 0;
+  c.save(); c.translate(-10, -210); c.rotate(fo * 1.1); c.fillStyle = '#e0d2ff'; rr(c, 0, -2, 20, 4, 2); c.fill(); c.restore();
+  // guide rail around the right side of the gear
+  c.strokeStyle = '#cbb8f2'; c.lineWidth = 2.6; c.beginPath(); c.arc(0, TW_GY, 46, -1.78, 0.86); c.stroke();
+  c.strokeStyle = 'rgba(40,24,72,0.8)'; c.lineWidth = 1; c.stroke();
+  // ratchet gear
+  const ga = twGear(t) * TAU / 10;
+  c.save(); c.translate(0, TW_GY); c.rotate(ga);
+  c.fillStyle = '#9b7fe0'; c.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = (k + 0.5) * TAU / 10 - Math.PI / 2, w = 0.2;
+    c.moveTo(Math.cos(a - w * 1.4) * 22, Math.sin(a - w * 1.4) * 22);
+    c.lineTo(Math.cos(a + w * 0.2) * 43, Math.sin(a + w * 0.2) * 43);
+    c.lineTo(Math.cos(a + w * 0.9) * 41, Math.sin(a + w * 0.9) * 41);
+    c.lineTo(Math.cos(a + w * 1.4) * 22, Math.sin(a + w * 1.4) * 22);
+  }
+  c.fill(); c.strokeStyle = PAL.lilac; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#5b3fb0'; c.beginPath(); c.arc(0, 0, 25, 0, TAU); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 2; c.stroke();
+  c.strokeStyle = '#2a1c48'; c.lineWidth = 3; for (let k = 0; k < 5; k++) { const a = k * TAU / 5; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 22, Math.sin(a) * 22); c.stroke(); }
+  c.restore();
+  c.strokeStyle = BRASS; c.lineWidth = 2; c.beginPath(); c.arc(0, TW_GY, 21, 0, TAU); c.stroke();
+  insetPin(c, 0, TW_GY, 8);
+  // Brass ends on the funnel and the two chute supports.
+  c.fillStyle = BRASS;
+  c.fillRect(-58, -271, 12, 8); c.fillRect(46, -271, 12, 8);
+  c.fillRect(-125, -45, 22, 4); c.fillRect(103, -45, 22, 4);
+  // pawl rack + spring (kicks on the strike)
+  const kick = since < 0.12 ? 1 - since / 0.12 : 0, jx = 5 * kick;
+  c.fillStyle = '#7d6fa6'; c.fillRect(-98, TW_GY - 16, 10, 20);
+  c.strokeStyle = '#e6dbff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-88, TW_GY - 6);
+  for (let i = 1; i <= 9; i++) c.lineTo(-88 + i * (40 + jx) / 10, TW_GY - 6 + (i % 2 ? -5 : 5)); c.lineTo(-48 + jx, TW_GY - 6); c.stroke();
+  c.fillStyle = '#b9a6e8'; rr(c, -50 + jx, TW_GY - 10, 34, 8, 2); c.fill();
+  c.fillStyle = '#5b3fb0'; for (let x = -46; x < -18; x += 6) { c.beginPath(); c.moveTo(x + jx, TW_GY - 2); c.lineTo(x + 3 + jx, TW_GY + 3); c.lineTo(x + 6 + jx, TW_GY - 2); c.fill(); }
+  // hammer on its crank bracket
+  const px = -72, py = -132, ph = twHammer(t), hx = px + Math.cos(ph) * 58, hy = py + Math.sin(ph) * 58;
+  c.fillStyle = '#6f6390'; rr(c, -78, -124, 64, 10, 3); c.fill(); rr(c, -82, -150, 12, 34, 3); c.fill();
+  c.strokeStyle = 'rgba(20,10,40,0.6)'; c.lineWidth = 1; c.stroke();
+  c.strokeStyle = '#2a1c48'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(px, py); c.lineTo(hx, hy); c.stroke();
+  c.strokeStyle = '#9a7fd8'; c.lineWidth = 4.5; c.stroke();
+  c.save(); c.translate(hx, hy); c.rotate(ph + Math.PI / 2);
+  const hg = c.createLinearGradient(-15, 0, 15, 0); hg.addColorStop(0, '#5b3fb0'); hg.addColorStop(0.5, '#c6a8ff'); hg.addColorStop(1, '#4a3290');
+  c.fillStyle = hg; rr(c, -16, -9, 32, 18, 4); c.fill(); c.strokeStyle = '#f3edff'; c.lineWidth = 1.2; c.stroke();
+  c.fillStyle = PAL.orchid; c.fillRect(-16, -9, 4, 18); c.fillRect(12, -9, 4, 18);
+  c.restore();
+  c.fillStyle = '#2a1c48'; c.beginPath(); c.arc(px, py, 5.5, 0, TAU); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 1.5; c.stroke();
+  if (since < 0.09) { // impact flash
+    const a = 1 - since / 0.09; c.strokeStyle = `rgba(255,235,255,${a})`; c.lineWidth = 2;
+    for (let k = 0; k < 6; k++) { const an = k * TAU / 6 + 0.3; c.beginPath(); c.moveTo(-44 + Math.cos(an) * 6, TW_GY - 6 + Math.sin(an) * 6); c.lineTo(-44 + Math.cos(an) * 15, TW_GY - 6 + Math.sin(an) * 15); c.stroke(); }
+  }
+  // rocker
+  c.fillStyle = '#3b2d5e'; c.beginPath(); c.moveTo(0, TW_RY); c.lineTo(-12, TW_RY + 22); c.lineTo(12, TW_RY + 22); c.closePath(); c.fill();
+  c.save(); c.translate(0, TW_RY); c.rotate(W.rk.a);
+  const rg = c.createLinearGradient(0, -5, 0, 5); rg.addColorStop(0, '#f6f0ff'); rg.addColorStop(1, '#b9a2ee');
+  c.fillStyle = rg; rr(c, -66, -5, 132, 10, 3); c.fill(); c.strokeStyle = '#6a4bc4'; c.lineWidth = 1.3; c.stroke();
+  airmailStripe(c, -66, 1.5, 132, 2.5, 0);
+  c.fillStyle = '#6a4bc4'; c.fillRect(-66, -11, 4, 7); c.fillRect(62, -11, 4, 7);
+  c.restore();
+  insetPin(c, 0, TW_RY, 6.2);
+}
+function dIntake(c, cp) {
+  const W = cp.W, full = W.queue.length + W.inTube >= TW_CAP;
+  c.fillStyle = 'rgba(200,180,255,0.12)'; c.fillRect(-11, -14, 22, 14);
+  c.strokeStyle = PAL.lilac; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-11, -16); c.lineTo(-11, -4); c.lineTo(-19, 9); c.moveTo(11, -16); c.lineTo(11, -4); c.lineTo(19, 9); c.stroke();
+  c.fillStyle = PAL.metalD; c.fillRect(-21, 7, 42, 5);
+  if (!full) {
+    for (let k = 0; k < 3; k++) { const u = ((devT * 2.2 + k / 3) % 1); c.strokeStyle = `rgba(230,210,255,${0.7 * (1 - u)})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(0, 12 + 30 * (1 - u), 20 * (1 - u * 0.6), 4.5, 0, 0, TAU); c.stroke(); }
+  }
+  c.fillStyle = full ? '#ff7ad9' : '#9be6c9'; c.beginPath(); c.arc(17, -10, 3.2, 0, TAU); c.fill();
+}
+
+// ---------- start balloon ----------
+function balloonFull() { return G.phase === 'ready' || (G.phase === 'race' && !G.popped); }
+function balloonInfl() { return G.phase === 'ready' ? 0.25 + 0.75 * easeOut(clamp(G.pt / 0.7, 0, 1)) : 1; }
+function balloonPin() {
+  if (G.phase === 'ready') return 70 + 30 * ease(clamp((G.pt - 1.1) / 0.9, 0, 1));
+  if (G.phase === 'race') {
+    if (!G.popped) { const u = clamp(simT / POP_T, 0, 1); return 100 - 112 * u * u; }
+    return -12 + 82 * ease(clamp((simT - G.popT) / 1.0, 0, 1));
+  }
+  return 70;
+}
+function balloonPath(c, k, tremble) {
+  const rx = BAL.rx * k, ry = BAL.ry * k;
+  c.beginPath();
+  for (let i = 0; i <= 64; i++) {
+    const a = i / 64 * TAU, w = 0.012 * Math.sin(3 * a + clk * 3.2) + tremble * Math.sin(9 * a + clk * 60);
+    const r = 1 + w, bul = 1 + 0.05 * Math.max(0, Math.sin(a));
+    c.lineTo(Math.cos(a) * rx * r, Math.sin(a) * ry * r * bul);
+  }
+  c.closePath();
+}
+function dBalloon(c, cp) {
+  const ry = BAL.ry, rx = BAL.rx, top = -cp.ay + 4;
+  // START tag hanging from the ceiling
+  const tx = rx + 70;
+  c.strokeStyle = 'rgba(220,200,255,0.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(tx, top); c.lineTo(tx, -62); c.stroke();
+  c.save(); c.translate(tx, -40);
+  c.fillStyle = 'rgba(243,237,255,0.95)'; rr(c, -58, -20, 116, 40, 6); c.fill(); c.strokeStyle = PAL.orchid; c.lineWidth = 3; c.stroke();
+  txt(c, 'START', 0, -2, `900 26px ${FONT}`, '#3a1f6a');
+  c.restore();
+  txt(c, '200 LETTERS', tx, 6, `bold 18px ${FONT}`, PAL.lilac);
+  const full = balloonFull();
+  if (full) {
+    const k = balloonInfl(), tremble = G.phase === 'race' ? 0.012 * clamp(simT / POP_T, 0, 1) : (G.phase === 'ready' ? 0.004 * clamp((G.pt - 1.2) / 0.8, 0, 1) : 0);
+    // ribbon to the ceiling + knot
+    c.strokeStyle = PAL.orchid; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -ry * k - 10); c.bezierCurveTo(12, -ry * k - 30, -12, top + 30, 0, top); c.stroke();
+    c.fillStyle = PAL.orchid; c.beginPath(); c.moveTo(-8, -ry * k + 2); c.lineTo(8, -ry * k + 2); c.lineTo(0, -ry * k - 12); c.closePath(); c.fill();
+    balloonPath(c, k, tremble);
+    c.strokeStyle = 'rgba(170,110,255,0.35)'; c.lineWidth = 12; c.stroke();
+    const g = c.createRadialGradient(-rx * 0.3, -ry * 0.35, 10, 0, 0, rx);
+    g.addColorStop(0, 'rgba(255,235,255,0.20)'); g.addColorStop(0.55, 'rgba(185,125,255,0.12)'); g.addColorStop(1, 'rgba(150,80,230,0.34)');
+    c.fillStyle = g; c.fill();
+  } else {
+    // limp rubber shreds left on the ribbon
+    c.strokeStyle = PAL.orchid; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -ry - 10); c.bezierCurveTo(12, -ry - 30, -12, top + 30, 0, top); c.stroke();
+    c.fillStyle = PAL.orchid; c.beginPath(); c.moveTo(-8, -ry + 2); c.lineTo(8, -ry + 2); c.lineTo(0, -ry - 12); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(185,130,255,0.85)'; c.lineWidth = 5; c.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const x0 = -9 + i * 6, L = 30 + i * 9 + (i % 2) * 8, sw = Math.sin(clk * 2.2 + i) * 4;
+      c.beginPath(); c.moveTo(x0, -ry); c.quadraticCurveTo(x0 + sw + (i - 1.5) * 6, -ry + L * 0.5, x0 + (i - 1.5) * 9 - sw, -ry + L); c.stroke();
+    }
+  }
+  // the pin
+  const po = balloonPin(), py = ry * 0.5;
+  c.save(); c.translate(rx * 0.87 + po, py); c.rotate(0.12);
+  c.strokeStyle = '#e8e4f4'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-6, 0); c.lineTo(40, 0); c.stroke();
+  c.strokeStyle = 'rgba(120,100,160,0.8)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-6, 1.2); c.lineTo(40, 1.2); c.stroke();
+  const hg = c.createRadialGradient(46, -4, 2, 50, 0, 15); hg.addColorStop(0, '#ffd6f6'); hg.addColorStop(1, '#a6309a');
+  c.fillStyle = hg; c.beginPath(); c.arc(52, 0, 14, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke();
+  c.restore();
+}
+function dBalloonFront(c) { // glossy skin drawn over the letters inside
+  if (!balloonFull()) return;
+  const P = RACK.pose, k = balloonInfl(), tremble = G.phase === 'race' ? 0.012 * clamp(simT / POP_T, 0, 1) : 0;
+  c.save(); c.translate(P.x, P.y); c.scale(P.sx, 1);
+  balloonPath(c, k, tremble);
+  c.fillStyle = 'rgba(190,140,255,0.10)'; c.fill();
+  c.strokeStyle = 'rgba(240,222,255,0.9)'; c.lineWidth = 3; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 7; c.lineCap = 'round';
+  c.beginPath(); c.ellipse(-BAL.rx * 0.48 * k, -BAL.ry * 0.42 * k, BAL.rx * 0.32 * k, BAL.ry * 0.3 * k, -0.25, Math.PI * 1.05, Math.PI * 1.45); c.stroke();
+  c.lineWidth = 4; c.beginPath(); c.arc(-BAL.rx * 0.78 * k, -BAL.ry * 0.05 * k, 6, 0, TAU); c.stroke();
+  c.restore();
+}
+
+// ===================== UI, panels, render =====================
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let K = 1, VIDEO = false, SPEED = 1, PAUSED = false, HOVER = -1;
+const BTNS = [];
+const rowY = [0, 0, 0, 0], rowTgt = [0, 0, 0, 0];
+function standScore(t) { return G.totPts[t] + (G.phase === 'race' || G.phase === 'ready' ? G.gamePts[t] : 0); }
+function standOrder() { return [0, 1, 2, 3].sort((a, b) => standScore(b) - standScore(a) || a - b); }
+function uiTick(dt) { standOrder().forEach((t, r) => { rowTgt[t] = 748 + 44 + r * 66; if (rowY[t] < 10) rowY[t] = rowTgt[t]; rowY[t] += (rowTgt[t] - rowY[t]) * Math.min(1, dt * 7); }); }
+
+function drawComp(c, comp) {
+  const P = comp.pose;
+  c.save(); c.translate(P.x, P.y); if (P.rot) c.rotate(P.rot);
+  c.scale(P.sx * (P.sc || 1), P.sc || 1);
+  CSX = P.sx; comp.draw(c, comp); CSX = 1;
+  c.restore();
+}
+function balloonBallPos(b) {
+  const sl = BAL.slots[b.bs], k = balloonInfl();
+  let sc = 1, vis = true;
+  if (G.phase === 'intro') vis = false;
+  else if (G.phase === 'ready') { const u = (G.pt - b.dropIn) / 0.22; if (u < 0) vis = false; else sc = easeOut(clamp(u, 0, 1)); }
+  const tr = G.phase === 'race' && !G.popped ? Math.sin(clk * 64 + b.id * 1.7) * 1.4 * clamp(simT / POP_T, 0, 1) : 0;
+  return [WX(RACK, sl[0] * k) + tr, WY(RACK, sl[1] * k), vis, sc];
+}
+function drawSnow(c) {
+  c.fillStyle = 'rgba(240,235,255,0.5)';
+  for (let i = 0; i < 70; i++) {
+    const sx = (i * 0.6180339 % 1), sy = (i * 0.4142135 % 1), sp = 14 + (i % 7) * 5;
+    const x = ((sx * VW + Math.sin(clk * 0.5 + i) * 18 + clk * 7) % VW + VW) % VW, y = ((sy * VH + clk * sp) % VH + VH) % VH;
+    c.globalAlpha = 0.12 + (i % 5) * 0.04; c.beginPath(); c.arc(x, y, 1 + (i % 3) * 0.7, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+const ORDER = ['deco', 'sign', 'tower', 'pipe', 'nozzle', 'mouth', 'intake', 'beltframe', 'board', 'balloon', 'seesaw', 'floor', 'trap', 'elev', 'ldoor', 'stopper', 'pins', 'door', 'ebar', 'flipper', 'cog', 'tgear', 'seal', 'hammer', 'mailbox'];
+const STATIC_K = new Set(['deco', 'sign', 'pipe', 'nozzle', 'beltframe', 'board', 'floor', 'stopper', 'pins', 'mailbox']);
+const isStatic = cp => STATIC_K.has(cp.kind) && !(cp.kind === 'floor' && cp.belt) && !(cp.kind === 'deco' && cp.live);
+let MAPC = null, MAPK = 0;
+function buildMapCache() {
+  const s = VIEW.s * K;
+  if (!MAPC) MAPC = document.createElement('canvas');
+  MAPC.width = Math.ceil(MW * s) + 2; MAPC.height = Math.ceil(MH * s) + 2;
+  const c2 = MAPC.getContext('2d'); c2.setTransform(s, 0, 0, s, 0, 0); c2.clearRect(0, 0, MW + 4, MH + 4);
+  drawShafts(c2);
+  for (const k of ORDER) for (const cp of COMPS) if (cp.kind === k && !cp.hidden && isStatic(cp)) drawComp(c2, cp);
+  MAP_DIRTY = false; MAPK = K;
+}
+// video camera: zoom into the main map (world centre x,y; z = zoom over the default half-scale view)
+const CAM = { x: MW / 2, y: MH / 2, z: 1 };
+function camOn() { return CAM.z > 1.001; }
+function drawMain(c) {
+  const sh = G.shake || 0, tf = !!TF, cam = camOn();
+  c.save(); c.beginPath(); c.rect(18, 56, 1372, 1016); c.clip();
+  if (sh) c.translate(Math.sin(clk * 97) * sh, Math.cos(clk * 83) * sh);
+  if (!tf && !cam) { if (MAP_DIRTY || !MAPC || MAPK !== K) buildMapCache(); c.drawImage(MAPC, VIEW.x, VIEW.y, MAPC.width / K, MAPC.height / K); }
+  if (cam) {
+    const z = CAM.z, vw = 1372 / (VIEW.s * z), vh = 1016 / (VIEW.s * z);
+    const cx = clamp(CAM.x, vw / 2 - 12, MW - vw / 2 + 12), cy = clamp(CAM.y, vh / 2 - 6, MH - vh / 2 + 8);
+    c.translate(VIEW.x + MW * VIEW.s / 2, VIEW.y + MH * VIEW.s / 2); c.scale(VIEW.s * z, VIEW.s * z); c.translate(-cx, -cy);
+    if (!tf) drawShafts(c);
+  } else { c.translate(VIEW.x, VIEW.y); c.scale(VIEW.s, VIEW.s); }
+  for (const k of ORDER) {
+    if (!tf && k === 'door') drawLinks(c);
+    for (const cp of COMPS) if (cp.kind === k && !cp.hidden && (tf || cam || !isStatic(cp))) drawComp(c, cp);
+  }
+  // delivered letters resting in their destination bins
+  if (!tf && G.phase !== 'intro') for (let t = 0; t < 4; t++) G.delivered[t].forEach((id, k) => {
+    const b = G.balls[id]; if (!b.late && simT < b.ftime + 1.4 && G.phase === 'race') return;
+    const p = binPos(t, k); drawBall(c, p[0], p[1], 6.5, t, b.ang, b.late ? 0.5 : 1);
+  });
+  if (!tf) for (const b of G.balls) if (b.st === ST_RACK) { const [x, y, vis, sc] = balloonBallPos(b); if (vis) drawBall(c, x, y, BR * sc, b.team, b.ang); }
+  if (!tf) dBalloonFront(c);
+  if (!tf && G.phase === 'ready' && G.game > 1) {
+    c.save(); c.globalAlpha = Math.min(1, G.pt * 3);
+    CSX = 1; txt(c, 'PRIORITY POST \u2014 early letters sit up front', WX(RACK, 0), WY(RACK, BAL.ry + 44), `italic bold 26px ${FONT}`, PAL.lilac);
+    c.restore();
+  }
+  if (!tf) drawLiftCars(c);
+  for (const b of G.balls) {
+    if (b.st === ST_RUN || b.st === ST_TUBE || b.st === ST_FLY || b.st === ST_LIFT || b.st === ST_TOWER) {
+      if (G.tw[b.team] > 0 && b.st === ST_RUN) drawMiniWings(c, b.x, b.y, clk + b.id, '#fff');
+      drawBall(c, b.x, b.y, BR, b.team, b.ang, b.st === ST_TUBE ? 0.85 : null);
+    }
+  }
+  drawEnvelopes(c);
+  drawFX(c, FX, 2);
+  c.restore();
+}
+function drawLinks(c) {
+  for (const d of DEVS) {
+    if (d.kind === 'cogpair') {
+      const [w1, w2] = d.wheels, x1 = w1.comp.pose.x, y1 = w1.comp.pose.y, x2 = w2.comp.pose.x, y2 = w2.comp.pose.y;
+      const r1 = w1.R * 0.55 + 4, r2 = w2.R * 0.55 + 4, a = Math.atan2(y2 - y1, x2 - x1), n = a - Math.PI / 2;
+      c.save(); c.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        const dx = Math.cos(n) * side, dy = Math.sin(n) * side;
+        c.beginPath(); c.moveTo(x1 + dx * r1, y1 + dy * r1); c.lineTo(x2 + dx * r2, y2 + dy * r2);
+        c.setLineDash([]); c.strokeStyle = '#473364'; c.lineWidth = 5; c.stroke();
+        c.setLineDash([5, 9]); c.lineDashOffset = -side * d.ang * r1 * w1.comp.pose.sx;
+        c.strokeStyle = '#ceb4ee'; c.lineWidth = 2.65; c.stroke();
+      }
+      c.restore();
+    } else if (d.kind === 'seesawpair' || d.kind === 'flipperpair' || d.kind === 'doorpair' || d.kind === 'sealpair' || d.kind === 'hammers') {
+      const cs = d.comps; c.strokeStyle = 'rgba(190,160,255,0.2)'; c.lineWidth = 3; c.setLineDash([4, 10]);
+      c.beginPath();
+      for (let i = 0; i < cs.length; i++) { const p = cs[i].pose, yy = p.y + (d.kind === 'hammers' ? -6 : -34); if (i === 0) c.moveTo(p.x, yy); else c.lineTo(p.x, yy); }
+      c.stroke(); c.setLineDash([]);
+    }
+  }
+}
+
+// ---------- aux sorting shaft ----------
+function drawAux(c) {
+  const A = AUX, X = x => A.x0 + x, Y = y => A.y0 + y;
+  c.save();
+  c.fillStyle = 'rgba(22,12,42,0.92)'; rr(c, X(4), Y(4), 496, 498, 10); c.fill();
+  // lattice back pattern (from image 2)
+  c.strokeStyle = 'rgba(150,110,230,0.08)'; c.lineWidth = 1;
+  for (let x = 20; x < 500; x += 24) { c.beginPath(); c.moveTo(X(x), Y(10)); c.lineTo(X(x), Y(450)); c.stroke(); }
+  for (let y = 20; y < 450; y += 24) { c.beginPath(); c.moveTo(X(10), Y(y)); c.lineTo(X(494), Y(y)); c.stroke(); }
+  // side deflectors
+  c.strokeStyle = PAL.metal; c.lineWidth = 6; c.lineCap = 'round';
+  [150, 214, 270].forEach(y => { c.beginPath(); c.moveTo(X(12), Y(y)); c.lineTo(X(30), Y(y + 16)); c.moveTo(X(492), Y(y)); c.lineTo(X(474), Y(y + 16)); c.stroke(); });
+  // Enamel pins. The first and last rows trace the two folds of the envelope.
+  for (let j = 0; j < A.pegs.length; j++) {
+    const p = A.pegs[j], x = X(p[0]), y = Y(p[1]), row = Math.floor(j / 11);
+    const edge = row === 0 || row === 5;
+    c.fillStyle = edge ? '#cd946d' : '#7355ac'; c.beginPath(); c.arc(x, y, 4.5, 0, TAU); c.fill();
+    c.fillStyle = edge ? '#ffe6bb' : (row & 1 ? '#ab86e4' : '#c597ea');
+    c.beginPath(); c.arc(x, y - .55, 3.3, 0, TAU); c.fill();
+    c.fillStyle = '#fff5eb'; c.beginPath(); c.arc(x - 1.1, y - 1.7, 1.15, 0, TAU); c.fill();
+  }
+  // Hinged sorting arms
+  for (const f of A.flaps) {
+    c.save(); c.translate(X(f.x), Y(f.y)); c.rotate(f.a);
+    c.fillStyle = '#7957b8'; rr(c, -39, -4, 78, 8, 4); c.fill();
+    c.strokeStyle = PAL.lilac; c.lineWidth = 1; c.stroke();
+    for (const s of [-1, 1]) {
+      c.save(); c.scale(s, 1);
+      c.fillStyle = BRASS; rr(c, 28, -3.4, 10.5, 6.8, 3); c.fill();
+      c.strokeStyle = '#dbcaff'; c.lineWidth = 1.35; c.beginPath();
+      for (const x of [11, 17]) { c.moveTo(x,-2); c.lineTo(x+3,0); c.lineTo(x,2); } c.stroke();
+      c.restore();
+    }
+    insetPin(c, 0, 0, 5.8);
+    c.restore();
+  }
+  // Use the same joints as auxDyn, including during the idle/overlay phases.
+  for (const f of A.fans) {
+    c.save(); c.translate(X(f.x), Y(f.y));
+    c.fillStyle = 'rgba(73,45,126,.18)'; c.strokeStyle = 'rgba(189,155,248,.32)';
+    c.lineWidth = 1.2; c.beginPath(); c.arc(0, 0, f.R + 5, 0, TAU); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(231,192,158,.47)'; c.lineWidth = 1.6;
+    for (let i = 0; i < 12; i++) {
+      const a = TAU * i / 12;
+      c.beginPath(); c.arc(0, 0, f.R + 5, a - .065, a + .065); c.stroke();
+    }
+    const ang = devT * f.om;
+    c.save(); c.rotate(ang); c.lineJoin = c.lineCap = 'round';
+    const x1 = Math.cos(.35) * 36, y1 = Math.sin(.35) * 36, x2 = Math.cos(.8) * f.R, y2 = Math.sin(.8) * f.R;
+    for (let k = 0; k < f.n; k++) {
+      c.save(); c.rotate(k * TAU / f.n);
+      c.beginPath(); c.moveTo(13, 0); c.lineTo(x1, y1); c.lineTo(x2, y2);
+      c.strokeStyle = '#c3a8f0'; c.lineWidth = 8; c.stroke();
+      c.strokeStyle = k % 2 ? '#7247bb' : '#9153bc'; c.lineWidth = 5.6; c.stroke();
+      c.strokeStyle = '#ebdaff'; c.lineWidth = 1.35; c.stroke();
+      c.strokeStyle = BRASS; c.lineWidth = 6.4; c.beginPath();
+      c.moveTo(lerp(x1, x2, .82), lerp(y1, y2, .82)); c.lineTo(x2, y2); c.stroke();
+      c.fillStyle = IVORY; c.beginPath(); c.arc(x1, y1, 1.9, 0, TAU); c.fill();
+      c.restore();
+    }
+    c.fillStyle = '#52377d'; c.beginPath(); c.arc(0, 0, 14, 0, TAU); c.fill();
+    c.strokeStyle = PAL.glow; c.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8;
+      c.beginPath(); c.arc(0, 0, 15, a, a + .39); c.stroke();
+    }
+    c.restore();
+    c.fillStyle = '#25163c'; c.beginPath(); c.arc(0, 0, 12, 0, TAU); c.fill();
+    c.strokeStyle = BRASS; c.lineWidth = 1.5; c.stroke();
+    drawEnvelopeShape(c, 14.5, 9.5, IVORY, '#674396', 1.4);
+    c.restore();
+  }
+  // spawner tubes
+  A.spX.forEach((sx, t) => {
+    c.fillStyle = 'rgba(200,180,255,0.12)'; rr(c, X(sx - 13), Y(10), 26, 56, 6); c.fill();
+    c.strokeStyle = PAL.lilac; c.lineWidth = 2; c.beginPath(); c.moveTo(X(sx - 13), Y(12)); c.lineTo(X(sx - 13), Y(64)); c.moveTo(X(sx + 13), Y(12)); c.lineTo(X(sx + 13), Y(64)); c.stroke();
+    c.fillStyle = TEAMS[t].c; c.fillRect(X(sx - 13), Y(8), 26, 4);
+    for (const side of [-1, 1]) {
+      c.fillStyle = '#644693'; rr(c, X(sx + side * 13 - 3), Y(54), 6, 12, 2); c.fill();
+      c.fillStyle = BRASS; c.fillRect(X(sx + side * 13 - 3), Y(57), 6, 2);
+    }
+    const b = A.balls[t];
+    if (b.st === ST_RACK) drawBall(c, X(sx), Y(46), BR, t, b.ang);
+  });
+  // portal floor
+  const fy = A.floorY;
+  for (let x = 12; x < 492; x += 30) {
+    const g = c.createLinearGradient(0, Y(fy), 0, Y(fy + 18)); g.addColorStop(0, 'rgba(150,145,165,0.85)'); g.addColorStop(1, 'rgba(70,66,84,0.9)');
+    c.fillStyle = g; rr(c, X(x), Y(fy), 28, 18, 4); c.fill();
+    c.strokeStyle = 'rgba(210,205,225,0.35)'; c.lineWidth = 1; c.beginPath(); c.ellipse(X(x + 14), Y(fy + 9), 9, 4, 0, devT + x, devT + x + 4.5); c.stroke();
+  }
+  const px = portalX();
+  const pg = c.createLinearGradient(X(px - PORTAL_W / 2), 0, X(px + PORTAL_W / 2), 0);
+  pg.addColorStop(0, '#ff5fd2'); pg.addColorStop(0.5, '#ffe6fb'); pg.addColorStop(1, '#c86bff');
+  c.save(); c.shadowColor = '#ff8ae6'; c.shadowBlur = 16; c.fillStyle = pg; rr(c, X(px - PORTAL_W / 2), Y(fy - 3), PORTAL_W, 22, 5); c.fill(); c.restore();
+  c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
+  for (let k = 0; k < 3; k++) { const u = (devT * 1.5 + k / 3) % 1; c.strokeStyle = `rgba(255,220,250,${0.8 * (1 - u)})`; c.beginPath(); c.moveTo(X(px - PORTAL_W / 2 + 4), Y(fy - 3 - u * 26)); c.lineTo(X(px + PORTAL_W / 2 - 4), Y(fy - 3 - u * 26)); c.stroke(); }
+  // balls
+  for (const b of A.balls) {
+    if (b.st === ST_RUN) drawBall(c, b.x, b.y, BR, b.team, b.ang);
+    else if (b.st === ST_WARP) { const u = b.wt / 0.55; drawBall(c, b.x, b.y - u * 6, BR * (1 - u * 0.8), b.team, b.ang, 1 - u); if (b.bonus) { c.strokeStyle = `rgba(255,200,245,${1 - u})`; c.lineWidth = 2; c.beginPath(); c.arc(b.x, b.y, 8 + u * 30, 0, TAU); c.stroke(); } }
+  }
+  // labels
+  c.fillStyle = 'rgba(20,10,38,0.95)'; rr(c, X(10), Y(474), 484, 28, 6); c.fill();
+  txt(c, 'SORTING SHAFT', X(80), Y(488), `900 13px ${FONT}`, PAL.pale);
+  txt(c, 'pink = BONUS  ·  grey = RETURN TO SENDER', X(330), Y(488), `bold 11px ${FONT}`, PAL.lilac);
+  c.restore();
+  drawPipeFrame(c, X(4), Y(4), 496, 498);
+}
+
+// ---------- lucky postmark wheel ----------
+function drawWheelPanel(c) {
+  const x0 = 1404, y0 = 568, w = 504, h = 172;
+  c.fillStyle = 'rgba(22,12,42,0.92)'; rr(c, x0, y0, w, h, 10); c.fill();
+  c.strokeStyle = 'rgba(190,160,255,0.45)'; c.lineWidth = 1.5; c.stroke();
+  const cx = x0 + 92, cy = y0 + 88, R = 70, W = G.wheel;
+  c.save(); c.translate(cx, cy); c.rotate(W.ang);
+  const cols = ['#5b3fb0', '#8a3fb5', '#4c3a9e', '#a8479f'];
+  for (let i = 0; i < 8; i++) {
+    const a0 = i * TAU / 8 - Math.PI / 2, a1 = (i + 1) * TAU / 8 - Math.PI / 2, k = WHEEL_SEG[i];
+    c.fillStyle = cols[k]; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, a0, a1); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(240,230,255,0.6)'; c.lineWidth = 1; c.stroke();
+    c.save(); c.rotate((a0 + a1) / 2 + Math.PI / 2); c.translate(0, -R * 0.66); buffIcon(c, k, 0, 0, 0.8); c.restore();
+  }
+  c.restore();
+  c.fillStyle = '#2a1c48'; c.beginPath(); c.arc(cx, cy, 13, 0, TAU); c.fill(); c.strokeStyle = PAL.glow; c.lineWidth = 2; c.stroke();
+  // postmark wavy lines on hub
+  c.strokeStyle = PAL.lilac; c.lineWidth = 1; for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(cx - 7, cy + k * 4); c.quadraticCurveTo(cx, cy + k * 4 - 3, cx + 7, cy + k * 4); c.stroke(); }
+  c.fillStyle = '#ff7ad9'; c.beginPath(); c.moveTo(cx - 9, cy - R - 10); c.lineTo(cx + 9, cy - R - 10); c.lineTo(cx, cy - R + 6); c.closePath(); c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke();
+  // text side
+  txt(c, 'LUCKY POSTMARK', x0 + 190, y0 + 22, `900 16px ${FONT}`, PAL.pale, 'left');
+  txt(c, 'bonus portal → spin → power-up', x0 + 190, y0 + 42, `italic 11.5px ${FONT}`, 'rgba(217,200,255,0.75)', 'left');
+  let line = '';
+  if (W.spin) { line = TEAMS[W.spin.team].name + ' is spinning…'; }
+  else if (W.show) { line = TEAMS[W.show.team].name + '  →  ' + W.show.name + '!'; }
+  if (line) {
+    const t = W.spin ? W.spin.team : W.show.team;
+    c.fillStyle = 'rgba(60,40,100,0.85)'; rr(c, x0 + 186, y0 + 54, 300, 30, 6); c.fill(); c.strokeStyle = TEAMS[t].c; c.lineWidth = 1.5; c.stroke();
+    txt(c, line, x0 + 200, y0 + 70, `900 14px ${FONT}`, '#fff', 'left');
+  }
+  // legend
+  const desc = ['5 last letters fly ahead', 'team rolls faster (8s)', 'team-only trapdoors open', 'next 10 letters score double'];
+  for (let k = 0; k < 4; k++) {
+    const yy = y0 + 100 + k * 17;
+    buffIcon(c, k, x0 + 198, yy, 0.62);
+    txt(c, BUFFS[k], x0 + 212, yy, `bold 11px ${FONT}`, PAL.pale, 'left');
+    txt(c, desc[k], x0 + 300, yy, `11px ${FONT}`, 'rgba(217,200,255,0.7)', 'left');
+  }
+}
+function buffIcon(c, k, x, y, s) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.strokeStyle = '#fff'; c.fillStyle = '#fff'; c.lineWidth = 2;
+  if (k === 0) { c.save(); c.translate(-4, 0); drawWing(c, 0.16, true, '#fff', '#fff'); c.restore(); c.save(); c.translate(4, 0); drawWing(c, 0.16, false, '#fff', '#fff'); c.restore(); c.fillRect(-5, -3, 10, 7); }
+  else if (k === 1) { for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(-10, j * 5); c.quadraticCurveTo(0, j * 5 - 4, 10, j * 5); c.stroke(); } }
+  else if (k === 2) { c.strokeRect(-9, -2, 18, 4); c.beginPath(); c.moveTo(-5, 4); c.lineTo(5, 4); c.lineTo(0, 11); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0, -10); c.lineTo(0, -2); c.stroke(); }
+  else { c.font = `900 13px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('x2', 0, 1); c.beginPath(); c.arc(0, 0, 11, 0, TAU); c.stroke(); }
+  c.restore();
+}
+
+// ---------- standings ----------
+function drawStandings(c) {
+  const x0 = 1404, y0 = 748, w = 504, h = 326;
+  c.fillStyle = 'rgba(22,12,42,0.92)'; rr(c, x0, y0, w, h, 10); c.fill();
+  c.strokeStyle = 'rgba(190,160,255,0.45)'; c.lineWidth = 1.5; c.stroke();
+  txt(c, 'RACE STANDINGS', x0 + 18, y0 + 22, `900 16px ${FONT}`, PAL.pale, 'left');
+  txt(c, 'LETTERS', x0 + 246, y0 + 22, `bold 10px ${FONT}`, PAL.lilac);
+  txt(c, 'GAME', x0 + 372, y0 + 22, `bold 10px ${FONT}`, PAL.lilac);
+  txt(c, 'TOTAL', x0 + 448, y0 + 22, `bold 10px ${FONT}`, PAL.lilac);
+  const score = standScore, ord = standOrder();
+  ord.forEach((t, r) => { if (rowY[t] < 10) rowY[t] = y0 + 44 + r * 66; });
+  for (let t = 0; t < 4; t++) {
+    const y = rowY[t], r = ord.indexOf(t);
+    c.fillStyle = r === 0 ? 'rgba(90,60,150,0.55)' : 'rgba(50,32,90,0.5)'; rr(c, x0 + 10, y, w - 20, 58, 8); c.fill();
+    c.fillStyle = TEAMS[t].c; c.fillRect(x0 + 10, y + 8, 4, 42);
+    txt(c, String(r + 1), x0 + 32, y + 29, `900 22px ${FONT}`, r === 0 ? '#fff' : PAL.lilac);
+    drawBallHQ(c, x0 + 62, y + 29, 11, t, clk * 0.5 + t);
+    txt(c, TEAMS[t].name, x0 + 82, y + 22, `900 15px ${FONT}`, '#fff', 'left');
+    // buffs
+    let bx = x0 + 84;
+    const by = y + 42;
+    if (G.x2[t] > 0) { badge(c, bx, by, 'x2×' + G.x2[t], '#a8479f'); bx += 46; }
+    if (G.tw[t] > 0) { badge(c, bx, by, 'WIND ' + Math.ceil(G.tw[t]), '#5b3fb0'); bx += 58; }
+    if (TRAP.open[t] > 0) { badge(c, bx, by, 'SHORT ' + Math.ceil(TRAP.open[t]), '#4c3a9e'); bx += 60; }
+    // letters delivered (n / 50) as a filling mail bar
+    const n = G.delivered[t].filter(id => { const b = G.balls[id]; return G.phase !== 'race' || simT >= b.ftime + 0.2; }).length;
+    const bx0 = x0 + 186, bw = 120, bf = bw * n / PER;
+    c.fillStyle = 'rgba(120,100,170,0.3)'; rr(c, bx0, y + 14, bw, 12, 6); c.fill();
+    if (bf > 0) { c.fillStyle = TEAMS[t].c; rr(c, bx0, y + 14, Math.max(12, bf), 12, 6); c.fill(); }
+    c.strokeStyle = 'rgba(220,200,255,0.4)'; c.lineWidth = 1; rr(c, bx0, y + 14, bw, 12, 6); c.stroke();
+    txt(c, n + '/' + PER, bx0 + bw / 2, y + 42, `bold 11px ${FONT}`, PAL.lilac);
+    txt(c, String(G.phase === 'race' || G.phase === 'ready' ? G.gamePts[t] : (G.hist.length ? G.hist[G.hist.length - 1].pts[t] : 0)), x0 + 372, y + 29, `900 20px ${FONT}`, '#fff');
+    txt(c, String(score(t)), x0 + 448, y + 29, `900 22px ${FONT}`, r === 0 ? '#ffe3fa' : PAL.pale);
+  }
+  txt(c, '1st letter = 200 pts · 200th = 1 pt', x0 + w / 2, y0 + h - 14, `italic 11px ${FONT}`, 'rgba(217,200,255,0.6)');
+}
+function badge(c, x, y, s, col) {
+  c.font = `bold 9.5px ${FONT}`; const w = c.measureText(s).width + 10;
+  c.fillStyle = col; rr(c, x, y - 7, w, 14, 7); c.fill(); txt(c, s, x + w / 2, y + 0.5, `bold 9.5px ${FONT}`, '#fff');
+}
+
+// ---------- top bar ----------
+function drawTopBar(c) {
+  c.fillStyle = 'rgba(14,7,28,0.92)'; c.fillRect(0, 0, VW, 48);
+  airmailStripe(c, 0, 46, VW, 4, clk * 20);
+  c.save(); c.translate(38, 24); drawWingedEnvelope(c, 0.55, PAL.pale, 'rgba(200,170,255,0.4)'); c.restore();
+  txt(c, 'PURPLE AIRMAIL', 76, 23, `900 24px ${FONT}`, PAL.pale, 'left');
+  txt(c, 'GRAND POST \u00b7 200 LETTERS', 290, 25, `bold 12px ${FONT}`, PAL.orchid, 'left');
+  const st = G.game ? STORY[G.game - 1] : 'Four teams · 200 letters · one winter';
+  txt(c, st, 900, 24, `italic 15px ${SERIF}`, 'rgba(225,210,255,0.8)');
+  const gtxt = 'GAME ' + Math.max(1, G.game) + ' / ' + GAMES;
+  txt(c, gtxt, 1440, 24, `900 17px ${FONT}`, '#fff', 'left');
+  const t = G.phase === 'race' ? simT : (G.hist.length && G.phase !== 'ready' ? G.hist[G.hist.length - 1].time : 0);
+  txt(c, fmtT(t), 1580, 24, `bold 17px ${FONT}`, PAL.lilac, 'left');
+  BTNS.length = 0;
+  if (VIDEO && G.vidSpeed > 1) {
+    c.fillStyle = 'rgba(138,92,246,0.85)'; rr(c, 1800, 10, 96, 28, 8); c.fill();
+    txt(c, '\u25b6\u25b6 ' + G.vidSpeed + '\u00d7', 1848, 25, `bold 15px ${FONT}`, '#fff');
+  }
+  if (!VIDEO) {
+    const labels = [['1×', 1], ['2×', 2], ['4×', 4], [PAUSED ? '▶' : '❚❚', 0]];
+    labels.forEach(([l, v], i) => {
+      const x = 1690 + i * 52, y = 9, w = 46, h = 30; BTNS.push({ x, y, w, h, v });
+      const on = v ? SPEED === v : PAUSED;
+      c.fillStyle = on ? '#8a5cf6' : HOVER === i ? 'rgba(138,92,246,0.45)' : 'rgba(70,46,120,0.7)'; rr(c, x, y, w, h, 7); c.fill();
+      c.strokeStyle = 'rgba(220,200,255,0.5)'; c.lineWidth = 1; c.stroke();
+      txt(c, l, x + w / 2, y + h / 2 + 1, `bold 14px ${FONT}`, '#fff');
+    });
+  }
+}
+function fmtT(t) { const m = Math.floor(t / 60), s = t - m * 60; return String(m).padStart(2, '0') + ':' + s.toFixed(1).padStart(4, '0'); }
+
+// ---------- overlays ----------
+function card(c, x, y, w, h, a) {
+  c.save(); c.globalAlpha = a;
+  c.fillStyle = 'rgba(18,9,36,0.93)'; rr(c, x, y, w, h, 14); c.fill();
+  c.strokeStyle = PAL.glow; c.lineWidth = 2; c.stroke();
+  c.save(); rr(c, x, y, w, h, 14); c.clip(); airmailStripe(c, x, y, w, 7, 0); airmailStripe(c, x, y + h - 7, w, 7, 0); c.restore();
+  c.restore();
+}
+function drawOverlays(c) {
+  const cx = VIEW.x + MW * VIEW.s / 2;
+  if (G.phase === 'intro') {
+    const a = Math.min(1, G.pt * 2, (2.6 - G.pt) * 2.5);
+    card(c, cx - 360, 380, 720, 230, a);
+    c.save(); c.globalAlpha = a;
+    c.save(); c.translate(cx, 440); drawWingedEnvelope(c, 1.3, PAL.pale, 'rgba(190,150,255,0.35)'); c.restore();
+    txt(c, 'PURPLE AIRMAIL', cx, 512, `900 54px ${FONT}`, '#fff');
+    txt(c, 'Grand Post · 200 letters · four teams · one long winter', cx, 556, `italic 19px ${SERIF}`, PAL.lilac);
+    txt(c, 'RED · BLUE · YELLOW · GREEN', cx, 586, `bold 14px ${FONT}`, 'rgba(230,215,255,0.8)');
+    c.restore();
+  }
+  if (G.banner && (G.phase === 'ready' || G.phase === 'race')) {
+    const t = G.banner.t, a = Math.min(1, t * 3, (3.2 - t) * 2.5);
+    if (a > 0) {
+      card(c, cx - 300, 430, 600, 120, a);
+      c.save(); c.globalAlpha = a;
+      txt(c, G.banner.title, cx, 472, `900 40px ${FONT}`, '#fff');
+      txt(c, G.banner.sub, cx, 516, `italic 18px ${SERIF}`, PAL.lilac);
+      c.restore();
+    }
+  }
+  if (G.phase === 'results') {
+    const a = Math.min(1, G.pt * 3, (3.4 - G.pt) * 3), H = G.hist[G.hist.length - 1];
+    card(c, cx - 330, 330, 660, 330, a);
+    c.save(); c.globalAlpha = a;
+    txt(c, 'GAME ' + G.game + ' DELIVERED', cx, 372, `900 30px ${FONT}`, '#fff');
+    txt(c, 'finished in ' + fmtT(H.time), cx, 402, `italic 15px ${SERIF}`, PAL.lilac);
+    const ord = [0, 1, 2, 3].sort((p, q) => H.pts[q] - H.pts[p]);
+    ord.forEach((t, r) => {
+      const y = 444 + r * 44;
+      c.fillStyle = 'rgba(60,40,100,0.6)'; rr(c, cx - 280, y - 18, 560, 36, 8); c.fill();
+      txt(c, String(r + 1), cx - 254, y, `900 20px ${FONT}`, '#fff');
+      drawBall(c, cx - 222, y, 11, t, 0);
+      txt(c, TEAMS[t].name, cx - 200, y, `900 17px ${FONT}`, '#fff', 'left');
+      const first = H.order.findIndex(id => G.balls[id].team === t);
+      txt(c, 'first letter #' + (first + 1), cx - 40, y, `13px ${FONT}`, PAL.lilac, 'left');
+      txt(c, '+' + H.pts[t], cx + 170, y, `900 20px ${FONT}`, TEAMS[t].l);
+      txt(c, String(G.totPts[t]), cx + 240, y, `bold 16px ${FONT}`, PAL.pale);
+    });
+    if (G.game < GAMES) txt(c, 'early letters get priority post next game', cx, 636, `italic 13px ${FONT}`, 'rgba(217,200,255,0.7)');
+    c.restore();
+  }
+  if (G.phase === 'transform') {
+    const a = 0.6 + 0.4 * Math.sin(clk * 6);
+    c.save(); c.globalAlpha = a;
+    c.fillStyle = 'rgba(18,9,36,0.85)'; rr(c, cx - 170, 60, 340, 30, 8); c.fill();
+    txt(c, 'RE-ROUTING THE POST…', cx, 76, `900 15px ${FONT}`, PAL.pale);
+    c.restore();
+  }
+  if (G.phase === 'final') {
+    const a = Math.min(1, G.pt * 2), ch = G.champion;
+    card(c, cx - 360, 300, 720, 420, a);
+    c.save(); c.globalAlpha = a;
+    txt(c, 'ALL SEVEN LETTERS DELIVERED', cx, 344, `900 26px ${FONT}`, PAL.pale);
+    drawBallHQ(c, cx, 410, 30, ch, clk);
+    c.save(); c.translate(cx - 34, 400); c.rotate(-0.3); drawWing(c, 0.7, true, '#fff', 'rgba(255,255,255,0.7)'); c.restore();
+    c.save(); c.translate(cx + 34, 400); c.rotate(0.3); drawWing(c, 0.7, false, '#fff', 'rgba(255,255,255,0.7)'); c.restore();
+    txt(c, TEAMS[ch].name + ' WINS THE WINTER POST', cx, 474, `900 34px ${FONT}`, TEAMS[ch].c);
+    const ord = [0, 1, 2, 3].sort((p, q) => G.totPts[q] - G.totPts[p]);
+    ord.forEach((t, r) => {
+      const y = 520 + r * 38;
+      txt(c, (r + 1) + '.  ' + TEAMS[t].name, cx - 150, y, `bold 18px ${FONT}`, '#fff', 'left');
+      txt(c, G.totPts[t] + ' pts', cx + 150, y, `bold 18px ${FONT}`, TEAMS[t].l, 'right');
+    });
+    txt(c, '“Every word arrived.”', cx, 690, `italic 17px ${SERIF}`, PAL.lilac);
+    c.restore();
+  }
+}
+
+function render() {
+  const c = ctx;
+  c.setTransform(K, 0, 0, K, 0, 0);
+  if (!BG) buildBG();
+  c.drawImage(BG, 0, 0);
+  drawSnow(c);
+  drawPipeFrame(c, 14, 52, 1380, 1024);
+  drawMain(c);
+  drawAux(c);
+  drawFX(c, FXS, 1);
+  drawWheelPanel(c);
+  drawStandings(c);
+  drawTopBar(c);
+  drawOverlays(c);
+  if (G.cutFlash > 0) { c.fillStyle = `rgba(235,220,255,${G.cutFlash})`; c.fillRect(0, 0, VW, VH); }
+}
+
+// ===================== boot, loop, input, capture API =====================
+const QS = new URLSearchParams(location.search);
+VIDEO = QS.get('video') === '1';
+const TEST = QS.get('test') === '1';
+function resize() {
+  if (VIDEO) { cv.width = VW; cv.height = VH; cv.style.width = VW + 'px'; cv.style.height = VH + 'px'; K = 1; return; }
+  const cs = getComputedStyle(document.body);
+  const W = window.innerWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const H = window.innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const s = Math.max(0.05, Math.min(W / VW, H / VH));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.style.width = Math.floor(VW * s) + 'px'; cv.style.height = Math.floor(VH * s) + 'px';
+  cv.width = Math.round(VW * s * dpr); cv.height = Math.round(VH * s * dpr); K = cv.width / VW;
+}
+window.addEventListener('resize', resize);
+resize();
+const seedQ = QS.get('seed');
+initGame(seedQ ? (+seedQ >>> 0) : undefined);
+
+let last = 0, autoPaused = false;
+function loop(ts) {
+  const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
+  if (!PAUSED) tick(dt * SPEED);
+  render();
+  requestAnimationFrame(loop);
+}
+function toLogical(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * VW, (e.clientY - r.top) / r.height * VH]; }
+function btnAt(x, y) { return BTNS.findIndex(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); }
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = toLogical(e), i = btnAt(x, y); if (i < 0) return;
+  const v = BTNS[i].v; if (v) { SPEED = v; PAUSED = false; } else PAUSED = !PAUSED;
+});
+cv.addEventListener('pointermove', e => { const [x, y] = toLogical(e); HOVER = btnAt(x, y); cv.style.cursor = HOVER >= 0 ? 'pointer' : 'default'; });
+window.addEventListener('keydown', e => {
+  if (e.key === '1') SPEED = 1; else if (e.key === '2') SPEED = 2; else if (e.key === '4') SPEED = 4;
+  else if (e.key === ' ') { PAUSED = !PAUSED; e.preventDefault(); }
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (!PAUSED) { PAUSED = true; autoPaused = true; } }
+  else if (autoPaused) { PAUSED = false; autoPaused = false; last = 0; }
+});
+
+// ---- headless / capture API ----
+window.AIRMAIL = {
+  G, get clk() { return clk; }, get simT() { return simT; },
+  advance(dt, n) { for (let i = 0; i < (n || 1); i++) tick(dt); },
+  draw() { render(); },
+  shot(q) { render(); return cv.toDataURL('image/jpeg', q || 0.9); },
+  setFlash(v) { G.cutFlash = v; },
+  setVidSpeed(v) { G.vidSpeed = v; },
+  setCam(x, y, z) { CAM.x = x; CAM.y = y; CAM.z = z; },
+  simulate(maxClk, dt) {
+    dt = dt || 1 / 60; const t0 = performance.now();
+    while (G.phase !== 'final' && clk < (maxClk || 1200)) tick(dt);
+    return { ms: performance.now() - t0, clk, hist: G.hist, events: G.events, nudges: G.nudges, oob: G.oob, late: G.lateBalls, tot: G.totPts };
+  },
+  newSeries(seed) { clk = 0; newSeries(seed); }
+};
+if (!VIDEO && !TEST) requestAnimationFrame(loop);
+else render();
+
+</script></body></html>

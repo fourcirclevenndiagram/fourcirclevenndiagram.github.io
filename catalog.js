@@ -62,6 +62,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "purple-airmail-grand3",
+      "cat": "temp",
+      "title": "Purple Airmail: Grand Post III",
+      "desc": "네 팀의 구슬 200개가 편지를 싣고 여섯 층의 우편 분류장을 달려요. 밀랍 봉인에 튕기고 기어를 지나 우체통까지! 매번 층이 뒤바뀌는 일곱 경기에서 가장 많은 점수를 모을 팀은 어디일까요?",
+      "tags": [
+        "퍼플 에어메일",
+        "퍼플 에어 메일",
+        "항공우편",
+        "편지",
+        "우체국",
+        "톱니바퀴",
+        "구슬",
+        "마블레이스",
+        "물리",
+        "관전",
+        "Purple Airmail",
+        "Grand Post",
+        "Grand 3",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/purple-airmail-grand3.html"
+    },
+    {
       "id": "chrono-rush-second-wind",
       "cat": "temp",
       "title": "Chrono Rush: Second Wind",
