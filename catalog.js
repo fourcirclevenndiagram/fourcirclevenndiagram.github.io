@@ -62,6 +62,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "temp-17",
+      "cat": "temp",
+      "title": "Bento Relay",
+      "desc": "연어부터 두부까지 도시락 다섯 상자를 트레이에 담아 손님에게 전하세요. 먼저 도착한 공이 집게를 열고, 다섯 번째 공이 팀 기록을 정합니다. 일곱 코스와 50초 배식 피날레가 이어집니다.",
+      "tags": [
+        "도시락",
+        "트레이",
+        "릴레이",
+        "포장",
+        "배식",
+        "구슬",
+        "마블레이스",
+        "전원 완주전",
+        "관전",
+        "물리",
+        "미니게임",
+        "합체",
+        "Bento Relay",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Bento-Relay.html"
+    },
+    {
       "id": "temp-16",
       "cat": "temp",
       "title": "Deepbreak Expedition",
