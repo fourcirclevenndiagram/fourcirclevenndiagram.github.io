@@ -62,6 +62,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "chrono-rush-second-wind",
+      "cat": "temp",
+      "title": "Chrono Rush: Second Wind",
+      "desc": "네 팀의 구슬 20개가 시계 시장 세 곳을 달려요. 가장 먼저 도착하면 1,000달러 할인, 루비를 맞히면 100달러 추가 할인! 새로 배치한 톱니바퀴와 시계 바늘을 뚫고 가장 많이 아낄 팀은 어디일까요?",
+      "tags": [
+        "크로노 러시",
+        "크로노 러쉬",
+        "세컨드 윈드",
+        "시계",
+        "경매",
+        "톱니바퀴",
+        "루비",
+        "구슬",
+        "마블레이스",
+        "물리",
+        "관전",
+        "Chrono Rush",
+        "Second Wind",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Chrono-Rush-Second-Wind.html"
+    },
+    {
       "id": "bento-breakwater",
       "cat": "temp",
       "title": "Bento Breakwater",
