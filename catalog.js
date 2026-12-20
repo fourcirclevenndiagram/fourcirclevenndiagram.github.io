@@ -62,6 +62,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "clock-out-rush",
+      "cat": "temp",
+      "title": "Clock Out Rush",
+      "desc": "오후 6시, 구슬 20알이 퇴근길에 나섭니다. 회전문과 지하철 승강장, 버스 정류장을 지나 집까지 16홀! 네 팀 중 다섯 알의 도착 점수 합계가 가장 높은 팀이 이겨요.",
+      "tags": [
+        "퇴근길",
+        "퇴근",
+        "클록 아웃 러시",
+        "클락아웃 러쉬",
+        "회전문",
+        "지하철",
+        "버스",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "Classic Series",
+        "commute",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Clock-Out-Rush.html"
+    },
+    {
       "id": "purple-airmail-grand3",
       "cat": "temp",
       "title": "Purple Airmail: Grand Post III",
