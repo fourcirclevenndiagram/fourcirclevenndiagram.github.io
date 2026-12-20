@@ -62,6 +62,34 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "bento-circuit",
+      "cat": "temp",
+      "title": "Bento Circuit",
+      "desc": "네 팀의 구슬 20개가 연어·돈가스·불고기·새우·두부 도시락을 트레이에 담습니다. 일곱 구역에서 본진과 이어진 칸만 점수가 쌓여요. 마지막 자기 기중기가 도시락을 들어 올릴 때까지 누가 보급선을 지킬까요?",
+      "tags": [
+        "벤토 서킷",
+        "도시락",
+        "트레이",
+        "포장",
+        "연어",
+        "돈가스",
+        "불고기",
+        "새우",
+        "두부",
+        "보급선",
+        "영역 점령전",
+        "구슬",
+        "마블레이스",
+        "물리",
+        "관전",
+        "Bento Circuit",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Bento-Circuit.html"
+    },
+    {
       "id": "temp-17",
       "cat": "temp",
       "title": "Bento Relay",
