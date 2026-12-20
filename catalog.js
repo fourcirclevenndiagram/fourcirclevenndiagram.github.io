@@ -62,6 +62,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "ace-rush",
+      "cat": "temp",
+      "title": "Ace Rush",
+      "desc": "라켓에 맞아 튕겨 나온 구슬이 네트가 열리는 순간 틈새로 파고들어요. 네 팀의 구슬 20알이 하드·잔디·클레이 코트 27곳을 달려 도착 순위에 따라 점수를 쌓아요.",
+      "tags": [
+        "테니스",
+        "에이스 러시",
+        "에이스 러쉬",
+        "에이스러시",
+        "에이스러쉬",
+        "라켓",
+        "네트",
+        "서브",
+        "부스터",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "ace rush",
+        "tennis",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-21",
+      "href": "temp/Ace-Rush.html"
+    },
+    {
       "id": "pillow-fight",
       "cat": "temp",
       "title": "Pillow Fight",
