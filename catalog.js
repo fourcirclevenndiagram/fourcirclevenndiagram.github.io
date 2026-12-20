@@ -62,6 +62,30 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "pillow-fight",
+      "cat": "temp",
+      "title": "Pillow Fight",
+      "desc": "스무 알이 베개싸움을 벌이는 9개 경기장! 앞선 구슬이 발판을 밟으면 다음 부스터가 켜지고, 여러 알이 한꺼번에 베개를 누르면 깃털과 함께 튕겨 올라요. 네 팀 중 도착 점수 합계가 가장 높은 팀이 이겨요.",
+      "tags": [
+        "베개싸움",
+        "베개",
+        "필로우 파이트",
+        "필로우파이트",
+        "토끼",
+        "깃털",
+        "부스터",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "pillow fight",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-21",
+      "href": "temp/Pillow-Fight.html"
+    },
+    {
       "id": "clock-out-rush",
       "cat": "temp",
       "title": "Clock Out Rush",
