@@ -62,6 +62,34 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "cart-rush",
+      "cat": "temp",
+      "title": "Cart Rush",
+      "desc": "쇼핑카트가 구슬을 싣고 달리다 앞문을 활짝 열어요. 네 팀의 구슬 20알이 신선식품 코너부터 계산대까지 27개 구간을 달려 도착 순위로 점수를 겨뤄요.",
+      "tags": [
+        "쇼핑카트",
+        "쇼핑 카트",
+        "카트 러시",
+        "카트 러쉬",
+        "카트러시",
+        "카트러쉬",
+        "마트",
+        "장보기",
+        "계산대",
+        "부스터",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "cart rush",
+        "shopping cart",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-21",
+      "href": "temp/Cart-Rush.html"
+    },
+    {
       "id": "ace-rush",
       "cat": "temp",
       "title": "Ace Rush",
