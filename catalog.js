@@ -62,6 +62,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "bento-breakwater",
+      "cat": "temp",
+      "title": "Bento Breakwater",
+      "desc": "지름길을 열면 뜨거운 증기도 빨라집니다. 네 팀의 구슬 20개가 다섯 종류의 도시락을 포장하며 보호판을 지켜요. 마지막 50초, 역류를 뚫고 도시락을 부두에 묶어 두는 팀은 어디일까요?",
+      "tags": [
+        "벤토 브레이크워터",
+        "도시락",
+        "트레이",
+        "포장",
+        "증기",
+        "추격 생존전",
+        "보호판",
+        "마블레이스",
+        "구슬",
+        "물리",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "Bento Breakwater",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/Bento-Breakwater.html"
+    },
+    {
       "id": "bento-breach",
       "cat": "temp",
       "title": "Bento Breach",
