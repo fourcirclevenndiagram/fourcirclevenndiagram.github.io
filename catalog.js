@@ -62,6 +62,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "bento-breach",
+      "cat": "temp",
+      "title": "Bento Breach",
+      "desc": "연어·돈가스·새우튀김·김밥·불고기 도시락을 포장하는 네 팀의 코어 공성전. 장갑을 깨면 2점, 열린 틈으로 코어를 치면 3점! 여덟 구역에서 모은 파편으로 마지막 50초 동안 봉인 결정을 지켜요.",
+      "tags": [
+        "벤토 브리치",
+        "도시락",
+        "트레이",
+        "포장",
+        "마블레이스",
+        "코어 공성전",
+        "장갑",
+        "구슬",
+        "물리",
+        "변신",
+        "합체",
+        "미니게임",
+        "관전",
+        "Bento Breach",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-20",
+      "href": "temp/bento-breach.html"
+    },
+    {
       "id": "bento-circuit",
       "cat": "temp",
       "title": "Bento Circuit",
