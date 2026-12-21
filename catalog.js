@@ -65,7 +65,7 @@ window.JJ_CATALOG = {
       "id": "cactus-rush",
       "cat": "temp",
       "title": "Cactus Rush",
-      "desc": "구슬 세 알이 급수판을 지나면 선인장에 꽃이 피고 지름길 수문이 열려요. 네 팀의 구슬 20알이 세 구역을 달려 도착 순위로 점수를 겨뤄요.",
+      "desc": "구슬 20알이 물을 모으고 선인장에 꽃을 피워요. 레이스에서 앞설수록 물탱크 쟁탈전과 핀볼에서 유리해져요. 마지막엔 물에 잠긴 온실을 탈출하세요!",
       "tags": [
         "선인장",
         "선인장에 물 주기",
@@ -81,7 +81,16 @@ window.JJ_CATALOG = {
         "물리",
         "cactus rush",
         "cactus",
-        "marble race"
+        "marble race",
+        "물탱크 쟁탈전",
+        "미니게임",
+        "선인장 핀볼",
+        "온실 침수",
+        "홍수",
+        "탈출",
+        "water heist",
+        "cactus pinball",
+        "flood escape"
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
