@@ -1231,16 +1231,113 @@ const game2=(()=>{
  }
 })();
 
-// Feather Fever. Fan currents transport both loose plumes and racing marbles.
+// Feather Fever. One moving floor field for every marble.
 const game3=(()=>{
  const sizes=[31,43,56], hues=['#f6efff','#92e8ff','#ffe06a'], worth=[1,3,10];
  const vents=[[260,186],[1660,186],[1660,702],[260,702]];
+ // The floor owns the acceleration. Each marble samples the same four
+ // neighboring arrows, regardless of team, rank, cargo or approach speed.
+ const cols=38,rows=17,dx=49,dy=50,ox=53.5,oy=44;
+ const range=[120,220,380],weight=[1,1.5,2.5];
+ const ink=['#ac88ed','#64ccff','#f1f6ff','#ffd454','#56ffcd','#ff79bb'];
+ const density=Array.from({length:cols*rows},()=>({u:0,v:0,mass:0,peak:0,tint:0}));
+ function newFloor(m){
+   m.tiles=density.map((_,i)=>({x:ox+i%cols*dx,y:oy+floor(i/cols)*dy,
+     a:0,power:0,ax:0,ay:0,tint:0,lit:-10,fade:0,flash:0}));
+ }
+ // A common wind cone acts more strongly on the lighter plumes.
+ function windAt(f,x,y){
+   const rx=x-f.x,ry=y-f.y,h=rx*f.u+ry*f.v;
+   if(h<0||h>530)return 0;
+   const side=abs(ry*f.u-rx*f.v)/(49+h*.224);
+   return side>=1?0:(1-h/530)*(1-side*side)
+ }
+ function shockAt(p,t,r){
+   const age=t-p.open;
+   if(!(age>=0&&age<.60))return 0;
+   const q=r/(p.big?392:336);
+   if(q>=1)return 0;
+   // The travelling front and the decaying outward pressure end together.
+   const rise=.245*q,drop=.265+.125*q;
+   return ease((age-rise)/.072)*(1-ease((age-drop)/(.60-drop)))*(1-ease((q-.46)/.54))
+ }
+ function field(m,first=false){
+   const t=m.t;
+   for(const q of density){q.u=q.v=q.mass=q.peak=q.tint=0}
+   // Deposit only inside a plume's footprint, with a smooth falloff at its edge.
+   for(const f of m.loose){
+     const rad=range[f.j],s=weight[f.j],r2=rad*rad;
+     const x0=max(0,ceil((f.x-rad-ox)/dx)),x1=min(cols-1,floor((f.x+rad-ox)/dx));
+     const y0=max(0,ceil((f.y-rad-oy)/dy)),y1=min(rows-1,floor((f.y+rad-oy)/dy));
+     for(let j=y0;j<=y1;j++){
+       const v=f.y-(oy+j*dy);
+       for(let i=x0;i<=x1;i++){
+         const u=f.x-(ox+i*dx),d2=u*u+v*v;
+         if(d2>=r2)continue;
+         const k=1-d2/r2,force=s*k*k,scale=force/sqrt(289+d2);
+         const q=density[i+j*cols];
+         q.u+=scale*u;q.v+=scale*v;q.mass+=force;
+         if(force>q.peak){q.peak=force;q.tint=f.j+1}
+       }
+     }
+   }
+   const a=t*.94+m.wind,driftX=sin(a)*.18,driftY=cos(a*1.36)*.13;
+   for(let i=0;i<m.tiles.length;i++){
+     const g=m.tiles[i],q=density[i],x=g.x,y=g.y;
+     // A slow recirculating current and banked edges keep empty regions moving.
+     const rx=(x-960)/860,ry=(y-444)/375;
+     const swirl=.57/sqrt(.16+rx*rx+ry*ry);
+     const eddy=.27*sin(x*.006+a)*cos(y*.009-a);
+     let u=-ry*swirl-.21*rx+driftX+eddy,v=rx*swirl-.35*ry+driftY-eddy;
+     const pull=1.53/sqrt(1+.26*q.mass);
+     u+=pull*q.u;v+=pull*q.v;
+     let tint=q.peak>.095?q.tint:0,jet=0;
+     for(const f of m.fans){
+       const power=windAt(f,x,y);
+       if(!power)continue;
+       jet=max(jet,power);u+=2.05*f.u*power;v+=2.05*f.v*power;
+     }
+     if(jet>.075&&jet*2.05>q.peak)tint=4;
+     u+=1.7*(ease((185-x)/134)-ease((x-1735)/134));
+     v+=1.7*(ease((156-y)/113)-ease((y-732)/113));
+     const mag=sqrt(u*u+v*v),strength=1540*mag/(1+.585*mag),target=atan2(v,u);
+     if(first){g.a=target;g.power=strength}
+     else{
+       // 48 Hz, short turns settle in about .3 s, half turns in about .55 s.
+       const diff=target-g.a;
+       g.a+=clamp(atan2(sin(diff),cos(diff))*.183,-.157,.157);
+       g.power+=(strength-g.power)*.162;
+     }
+     if(tint||t>=g.fade){g.tint=tint;if(tint)g.fade=t+.125}
+     g.ax=cos(g.a)*g.power;g.ay=sin(g.a)*g.power;
+     g.flash=0;
+     for(const p of m.pods){
+       const age=t-p.open;
+       if(!(age>=0&&age<.6))continue;
+       const xx=x-p.x,yy=y-p.y,r=sqrt(xx*xx+yy*yy),wave=shockAt(p,t,r);
+       if(!wave)continue;
+       g.ax=g.ax*(1-wave)+wave*2590*xx/max(16,r);
+       g.ay=g.ay*(1-wave)+wave*2590*yy/max(16,r);
+       g.flash=max(g.flash,wave)
+     }
+   }
+ }
+ function carry(m,b){
+   const u=clamp((b.x-ox)/dx,0,cols-1),v=clamp((b.y-oy)/dy,0,rows-1);
+   const i=min(cols-2,floor(u)),j=min(rows-2,floor(v)),k=j*cols+i;
+   const fx=u-i,fy=v-j,T=m.tiles,l=T[k],r=T[k+1],s=T[k+cols],t=T[k+cols+1];
+   const ax=mix(mix(l.ax,r.ax,fx),mix(s.ax,t.ax,fx),fy);
+   const ay=mix(mix(l.ay,r.ay,fx),mix(s.ay,t.ay,fx),fy);
+   // Viscous rolling resistance opposes motion even in a reversing current.
+   b.vx+=(ax-1.40*b.vx)*STEP;b.vy+=(ay-1.40*b.vy)*STEP;
+   for(const q of [l,r,s,t])if((b.x-q.x)**2+(b.y-q.y)**2<43*43)q.lit=m.t;
+ }
  function plume(m,x,y,a,s,j,delay){
    m.loose.push({x,y,vx:s*cos(a),vy:s*sin(a),j,a,spin:(miniRand(m)-.5)*7,at:m.t+delay});
  }
  function cloud(m,p){
    const amount=p.big?39:26;
-   p.open=m.t;
+   p.open=m.t;p.next+=2.88;p.left--;
    for(let k=0;k<amount;k++){
      const a=TAU*(k+miniRand(m))/amount;
      plume(m,p.x,p.y,a,330+655*miniRand(m),k===0?2:k%5===0?1:0,.34);
@@ -1256,25 +1353,94 @@ const game3=(()=>{
    if(b.miniSack<1||m.t<b.miniSafe)return;
    b.miniSafe=m.t+.78;
    let n=min(6,ceil(b.miniSack*.24)),v=n;
+   m.spills.push({x:b.x,y:b.y,t:m.t});
    b.miniSack-=n;m.values[b.team]-=n;
    label(m,b,-n);
    while(v>0){
      const j=v>=3?1:0;
-     plume(m,b.x,b.y,TAU*miniRand(m),425+miniRand(m)*278,j,.29);
+     plume(m,b.x,b.y,TAU*miniRand(m),370+miniRand(m)*295,j,.25);
      v-=worth[j];
    }
    miniBurst(b.x,b.y,COL[b.team],.55);
+ }
+ // The very vectors used by carry() are also the glyph axes. Batch the
+ // chevrons by pigment, leaving high contrast for the marbles and plumes.
+ function arrows(m){
+   const passes=ink.map(()=>[]),near=[];
+   for(const g of m.tiles){
+     const mag=sqrt(g.ax*g.ax+g.ay*g.ay);
+     if(mag<12)continue;
+     const pink=g.flash>.09,kind=pink?5:g.tint;
+     const len=5.4+min(4.6,mag*.0024);
+     const gl=clamp(1-(m.t-g.lit)/.24);
+     const p={x:g.x,y:g.y,u:g.ax*len/mag,v:g.ay*len/mag,gl,kind};
+     passes[kind].push(p);
+     if(gl>0)near.push(p)
+   }
+   function pair(p){
+     const {x,y,u,v}=p;
+     for(let k of [-.48,.47]){
+       const xx=x+u*k,yy=y+v*k;
+       c.moveTo(xx-u*.4+v*.71,yy-v*.4-u*.71);
+       c.lineTo(xx+u*.32,yy+v*.32);
+       c.lineTo(xx-u*.4-v*.71,yy-v*.4+u*.71)
+     }
+   }
+   c.save();c.lineJoin=c.lineCap='round';
+   const opacity=[.43,.63,.66,.83,.71,.88],old=c.globalAlpha;
+   for(let i=0;i<6;i++){
+     if(!passes[i].length)continue;
+     c.beginPath();
+     for(const p of passes[i])pair(p);
+     c.globalAlpha=old*.34;fill(null,'#190e3f',5.3);
+     c.globalAlpha=old*opacity[i];fill(null,ink[i],i===0?2.4:2.9);
+   }
+   for(const p of near){
+     c.globalAlpha=old;
+     glow(p.x,p.y,30,'#55faff',.43*p.gl);
+     c.globalAlpha=old*p.gl;
+     c.beginPath();pair(p);fill(null,'#96ffff',4.4);fill(null,'#f4ffff',1.9)
+   }
+   c.restore()
+ }
+ function warning(p,t,z){
+   if(p.left<1)return;
+   const left=p.next-t;
+   if(left<=0||left>.46)return;
+   const w=ease((.46-left)/.2)*(.72+.28*cos(left*34));
+   c.save();c.globalAlpha*=w;
+   glow(0,0,165*z,'#ff569e',.51);
+   disk(0,0,94*z,null,'#ff73bd',5.5);
+   for(let k=0;k<12;k++){
+     place(0,0,TAU*k/12);chevron((111-left*14)*z,0,10,'#ffb2d8',4);c.restore()
+   }
+   c.restore()
+ }
+ function legend(){
+   // Leave every loose feather visible, even directly under the upper rail.
+   const y=65;
+   for(const [x,i,word] of [[664,4,'WIND'],[1014,5,'BURST']]){
+     chevron(x,y,7.5,ink[i],3.2);chevron(x+9,y,7.5,ink[i],3.2);
+     txt(word,x+21,y+1,18,ink[i],'left','Display',74)
+   }
+   for(let j=0;j<3;j++){
+     const x=778+j*83;
+     chevron(x-27,y,7,ink[j+1],3.2);
+     place(x-9,y);c.scale(.71,.71);drawPlume(j,0,0,-.4,0);c.restore();
+     txt('+'+worth[j],x+10,y+1,20,ink[j+1],'left','Display',39)
+   }
+   for(const x of [739,1001])line(x,52,x,77,'#634684',1.5)
  }
  function fan(f,t){
    const {x,y,a}=f;
    place(x,y,a);
    const pulse=.5+.5*cos(3*t);
-   const wind=shade(68,0,440,0,'#5be6ff41','#52aaff13','#82dfff00');
-   c.beginPath();c.moveTo(33,-29);c.lineTo(453,-112);c.lineTo(453,112);c.lineTo(33,29);fill(wind);
+   const wind=shade(58,0,530,0,'#5bffce47','#52ffc223','#82ffdf00');
+   c.beginPath();c.moveTo(33,-29);c.lineTo(530,-168);c.lineTo(530,168);c.lineTo(33,29);fill(wind);
    for(let j=-1;j<=1;j++){
      for(let k=0;k<4;k++){
-       const u=(k+.9*t*2.5+j*.13+5)%4/4,s=84+356*u,off=j*(33+s*.12)+sin(t*7+s*.01)*4;
-       c.save();c.globalAlpha=(1-u)*.78;line(s,off,s+32,off+j*3,'#9be9ff',2.8);c.restore()
+       const u=(k+.9*t*2.5+j*.13+5)%4/4,s=84+416*u,off=j*(33+s*.12)+sin(t*7+s*.01)*4;
+       c.save();c.globalAlpha=(1-u)*.78;line(s,off,s+32,off+j*3,'#98ffe0',2.8);c.restore()
      }
    }
    disk(0,4,69,'#0f082a','#643b95',4);
@@ -1306,16 +1472,22 @@ const game3=(()=>{
    }
  }
  return {
-   title:'Feather Fever',unit:'FLUFF',
-   tip:'Catch feathers. Hard collisions shake some loose!',
+   legend,title:'Feather Fever',unit:'FLUFF',
+   tip:'Ride the arrows. Hard hits spill feathers for rivals to grab!',
    perk:'Faster finishers have a wider collection ring.',
    init(m){
-     m.loose=[];m.pops=[];m.wave=0;m.rethink=0;
+     m.loose=[];m.pops=[];m.spills=[];
      m.pods=[{x:498,y:444},{x:960,y:444,big:true},{x:1422,y:444}];
+     m.pods.forEach((p,i)=>{p.left=7;p.next=.52+i*.52});
      m.wind=miniRand(m)*TAU;
      m.fans=vents.map(([x,y])=>({x,y,base:atan2(444-y,960-x),a:atan2(444-y,960-x),u:0,v:0}));
+     for(let k=0;k<4;k++){
+       const f=m.fans[k];f.a=f.base+.89*sin(k*1.57+m.wind);
+       f.u=cos(f.a);f.v=sin(f.a)
+     }
+     newFloor(m);field(m,true);
      for(const b of balls){
-       b.miniSack=b.miniSafe=0;b.miniReach=44*b.boost;b.miniGoal=-1;
+       b.miniSack=b.miniSafe=0;b.miniReach=44*b.boost;
      }
    },
    slot(m,b){
@@ -1324,10 +1496,8 @@ const game3=(()=>{
    },
    step(m){
      const t=m.t;
-     if(t>.24+2.88*m.wave&&m.wave<7){
-       m.wave++;
-       for(const p of m.pods)cloud(m,p);
-     }
+     for(const p of m.pods)if(p.left&&t>=p.next)cloud(m,p);
+     while(m.spills.length&&t-m.spills[0].t>.46)m.spills.shift();
      while(m.pops.length&&t-m.pops[0].t>.58)m.pops.shift();
      const gust=sin(t*1.83+m.wind);
      for(let k=0;k<4;k++){
@@ -1338,9 +1508,14 @@ const game3=(()=>{
        const f=m.loose[i];
        let ax=94*cos(t*3.8+f.spin)+160*gust,ay=99*sin(t*4.8+f.spin)+120*cos(t*1.87+m.wind),near=1e8,catcher;
        for(const v of m.fans){
-         const dx=f.x-v.x,dy=f.y-v.y,len=dx*v.u+dy*v.v;
-         if(len<0||len>620||abs(dy*v.u-dx*v.v)>60+.23*len)continue;
-         ax+=v.u*(1680-2*len);ay+=v.v*(1680-2*len)
+         const wind=windAt(v,f.x,f.y)*2150;
+         ax+=v.u*wind;ay+=v.v*wind
+       }
+       for(const p of m.pods){
+         if(!(t>=p.open&&t-p.open<.60))continue;
+         const x=f.x-p.x,y=f.y-p.y,r=sqrt(x*x+y*y);
+         const push=shockAt(p,t,r)*3570/max(r,9);
+         ax+=x*push;ay+=y*push;
        }
        if(t>=f.at)for(const b of balls){
          const x=b.x-f.x,y=b.y-f.y;
@@ -1353,45 +1528,32 @@ const game3=(()=>{
          catcher.miniSack+=n;m.values[catcher.team]+=n;
          label(m,catcher,n);
          if(n>1)miniBurst(catcher.x,catcher.y,hues[f.j],n===10?1:.5);
-         m.loose.splice(i,1);m.rethink=0;continue
+         m.loose.splice(i,1);continue
        }
        f.vx+=(ax-f.vx*1.82)*STEP;f.vy+=(ay-f.vy*1.82)*STEP;
        f.x+=f.vx*STEP;f.y+=f.vy*STEP;f.a+=STEP*(f.spin+.8*gust);
        if(f.x<42||f.x>1878){f.x=clamp(f.x,42,1878);f.vx*=-.81}
        if(f.y<44||f.y>844){f.y=clamp(f.y,44,844);f.vy*=-.81}
      }
-     if(t>=m.rethink){
-       m.rethink=t+.115;
-       for(const b of balls){
-         let best=1e12;b.miniGoal=-1;
-         for(let i=0;i<m.loose.length;i++){
-           const f=m.loose[i],x=f.x+.12*f.vx-b.x,y=f.y+.12*f.vy-b.y;
-           const d=(x*x+y*y)/(f.j===2?6:f.j===1?1.8:1);
-           if(d<best){best=d;b.miniGoal=i}
-         }
-       }
-     }
-     for(const b of balls){
-       const f=m.loose[b.miniGoal],z=t*1.6+b.id*TAU/20;
-       miniDrive(b,f?f.x+.08*f.vx:960+550*cos(z),f?f.y+.08*f.vy:444+290*sin(z),f?410:293,3.65);
-       for(const v of m.fans){
-         const dx=b.x-v.x,dy=b.y-v.y,h=dx*v.u+dy*v.v;
-         if(h>0&&h<435&&abs(dy*v.u-dx*v.v)<45+h*.19){
-           b.vx+=v.u*(990-2*h)*STEP;b.vy+=v.v*(990-2*h)*STEP
-         }
-       }
-     }
+     if(round(t*144)%3===0)field(m);
+     for(const b of balls)carry(m,b);
    },
    collide(m,b){for(const f of m.fans)if(abs(b.x-f.x)<85)miniDisk(b,f.x,f.y,65,.92)},
-   hit(m,a,b,impact){if(impact>337){spill(m,a);spill(m,b)}},
+   hit(m,a,b,impact){if(impact>308){spill(m,a);spill(m,b)}},
    draw(m){
      const t=m.t;
      c.save();c.beginPath();c.rect(18,18,m.w-36,m.h-36);c.clip();
+     if(m.stage==='play'||m.stage==='award')arrows(m);
+     for(const e of m.spills){
+       const u=clamp((t-e.t)/.46);
+       c.save();c.globalAlpha*=1-u;
+       c.setLineDash([7,7]);disk(e.x,e.y,20+u*108,null,'#9dfbff',3.6);c.restore()
+     }
      for(const f of m.fans)fan(f,t);
      c.restore();
      for(const p of m.pods){
        const age=p.open===undefined?-1:t-p.open;
-       const reload=age<0?1:ease((age-1.65)/1.23);
+       const reload=age<0?1:p.left?ease((age-1.65)/1.23):0;
        const z=p.big?1.25:1;
        place(p.x,p.y);
        disk(0,0,91*z,'#1c123d80','#8665cf',2);
@@ -1401,11 +1563,16 @@ const game3=(()=>{
          line(84*z,0,91*z,0,reload>i/12?'#ffd8fb':'#754689',4)
        }
        c.beginPath();c.arc(0,0,72*z,-PI/2,-PI/2+TAU*reload);fill(null,'#ff93ee',4);
-       if(age>=0&&age<.5){
-         c.save();c.globalAlpha=1-2*age;disk(0,0,105*z+320*age,null,'#fff7ff',6);c.restore()
+       warning(p,t,z);
+       if(age>=0&&age<.60){
+         const f=clamp(age/.6),radius=(p.big?392:336)*min(1,age/.33);
+         c.save();c.globalAlpha*=1-f;
+         disk(0,0,radius,null,'#ef4d9d66',19);
+         disk(0,0,radius,null,'#ffa4d1',4);
+         disk(0,0,radius*.88,null,'#fff2fd',1.8);c.restore()
        }
        if(reload>0||age<.32){
-         const v=z*(age>=0&&age<.32?1+age*1.3:.53+.47*reload);
+         const v=z*(age>=0&&age<.32?1.18+age*.7:.53+.47*reload+.18*ease((.44-p.next+t)/.44));
          c.save();c.globalAlpha=age>=0&&age<.32?1-age/.32:min(1,3*reload);
          Fabric.pillow(c,0,0,169*v,103*v,sin(t*6)*.12,p.big?1:2,1);
          c.restore()
@@ -1414,12 +1581,7 @@ const game3=(()=>{
        }
        c.restore()
      }
-     rect(751,33,418,51,22,'#140a30ec','#8154b7',2);
-     for(let j=0;j<3;j++){
-       const x=821+j*137;
-       if(j)line(x-68,44,x-68,73,'#634684',1.5);
-       drawPlume(j,x-27,59,-.33,t);txt('+'+worth[j],x+25,60,25,hues[j],'center','Display')
-     }
+
      if(m.stage==='play')for(const b of balls){
        const col=COL[b.team];
        disk(b.x,b.y,b.miniReach,col+'0d',col+'69',2);
@@ -3859,8 +4021,14 @@ function miniHeader(m){
  line(505,23,505,73,'#4f316f',2);
  txt('BONUS',542,28,16,'#efbcf4');
  txt(tiny(m.id+1),542,60,39,'#ffe29a','left','Board');txt('/ 08',587,62,24,'#b08cdd','left','Board');
- txt(game.title.toUpperCase(),658,37,32,'#fff5ff','left','Display',447);
- for(let i=0;i<8;i++)rect(660+55*i,63,46,6,3,i===m.id?a:i<m.id?'#ae7bff':'#452b69');
+ if(game.legend){
+   txt(game.title.toUpperCase(),658,28,30,'#fff5ff','left','Display',267);
+   for(let i=0;i<8;i++)rect(945+20*i,25,16,6,3,i===m.id?a:i<m.id?'#ae7bff':'#452b69');
+   game.legend()
+ }else{
+   txt(game.title.toUpperCase(),658,37,32,'#fff5ff','left','Display',447);
+   for(let i=0;i<8;i++)rect(660+55*i,63,46,6,3,i===m.id?a:i<m.id?'#ae7bff':'#452b69');
+ }
  line(1130,22,1130,74,'#503375',2);
  txt(m.stage==='out'?'NEXT ROOM':m.stage==='award'?'WINNER':m.stage==='play'?'TIME LEFT':'GET READY',1175,28,16,'#bea5eb');
  if(m.stage==='award')txt(TEAM[m.order[0]],1173,61,29,COL[m.order[0]],'left','Display',151);
