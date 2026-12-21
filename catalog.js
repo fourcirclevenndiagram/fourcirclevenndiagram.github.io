@@ -62,6 +62,34 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "hex-vs-star",
+      "cat": "temp",
+      "title": "HEX vs STAR",
+      "desc": "푸른 육각형과 황금빛 별이 맞붙어요. 네 팀의 구슬 20알이 회전하는 모서리에 튕기고 범퍼로 지름길을 열며 27개 구간을 달려요.",
+      "tags": [
+        "육각형",
+        "별",
+        "별모양",
+        "육각형과 별",
+        "헥스",
+        "헥스 vs 스타",
+        "헥스 대 스타",
+        "부스터",
+        "범퍼",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "hex vs star",
+        "hexagon",
+        "star",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-21",
+      "href": "temp/Hex-vs-Star.html"
+    },
+    {
       "id": "cart-rush",
       "cat": "temp",
       "title": "Cart Rush",
