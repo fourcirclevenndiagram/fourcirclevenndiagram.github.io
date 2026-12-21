@@ -62,6 +62,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "cactus-rush",
+      "cat": "temp",
+      "title": "Cactus Rush",
+      "desc": "구슬 세 알이 급수판을 지나면 선인장에 꽃이 피고 지름길 수문이 열려요. 네 팀의 구슬 20알이 세 구역을 달려 도착 순위로 점수를 겨뤄요.",
+      "tags": [
+        "선인장",
+        "선인장에 물 주기",
+        "캑터스 러시",
+        "캑터스 러쉬",
+        "물주기",
+        "수문",
+        "지름길",
+        "부스터",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "cactus rush",
+        "cactus",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-21",
+      "href": "temp/Cactus-Rush.html"
+    },
+    {
       "id": "hex-vs-star",
       "cat": "temp",
       "title": "HEX vs STAR",
