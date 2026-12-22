@@ -325,24 +325,26 @@ function part(d,i,x,y,a,l,r){
  p.x=x;p.y=y;p.a=a;p.l=l;p.r=r;p.c=cos(a);p.s=sin(a);
 }
 function cushion(b,nx,ny,vx,vy,bounce,extra,soft=false,shade){
+ const radius=b.r||R;
  const dx=b.vx-vx,dy=b.vy-vy,vn=dx*nx+dy*ny;
  if(vn>=0)return 0;
  const normal=-(1+bounce)*vn+extra;
- const slip=dy*nx-dx*ny-b.spin*R,fr=clamp(-.16*slip,-.105*normal,.105*normal);
- b.vx+=nx*normal-ny*fr; b.vy+=ny*normal+nx*fr;b.spin-=fr*2/R;
+ const slip=dy*nx-dx*ny-b.spin*radius,fr=clamp(-.16*slip,-.105*normal,.105*normal);
+ b.vx+=nx*normal-ny*fr; b.vy+=ny*normal+nx*fr;b.spin-=fr*2/radius;
  ping(b,nx,ny,-vn+extra,soft,shade);return -vn;
 }
 function walls(b){
+ const radius=b.r||R;
  const x=b.x-room.id*W;
  if(x>W-1||x<1){
-   const middle=x<1?room.entry:room.exit,diff=b.y-middle,limit=114-R;
+   const middle=x<1?room.entry:room.exit,diff=b.y-middle,limit=114-radius;
    if(abs(diff)>limit){const q=Math.sign(diff);b.y=middle+limit*q;cushion(b,0,-q,0,0,.54,0)}
    return;
  }
  const {f,nx,ny}=room.grid,dist=sample(f,x,b.y);
- if(dist<R){
+ if(dist<radius){
    const ax=sample(nx,x,b.y),ay=sample(ny,x,b.y),mag=sqrt(ax*ax+ay*ay)||1,ux=ax/mag,uy=ay/mag;
-   const pen=min(8,R-dist+.015);
+   const pen=min(8,radius-dist+.015);
    b.x+=pen*ux; b.y+=pen*uy;cushion(b,ux,uy,0,0,.72,0);
  }
 }
@@ -371,21 +373,290 @@ function burst(x,y,color,power,heavy=false){
 }
 function ping(b,nx,ny,power,soft=false,color='#f2dfff'){
  if(clock-b.hit<.062||power<88)return;
- burst(b.x-nx*R,b.y-ny*R,color,clamp(power/310,.36,1.35),soft);b.hit=clock;
+ burst(b.x-nx*(b.r||R),b.y-ny*(b.r||R),color,clamp(power/310,.36,1.35),soft);b.hit=clock;
 }
+// One launcher and return pocket per racket. All sockets sit on the track rim.
+const portPlan={
+ 0:[[664,33,393,265],[1485,852,1242,657]],
+ 3:[[40,366,273,319]],
+ 7:[[1199,622,1455,861]],
+ 16:[[847,347,1089,590]],
+ 19:[[195,548,488,306]],
+ 23:[[911,321,662,624]],
+ 26:[[546,49,333,261]]
+};
+
+// A fraying net resists motion until the work done by impacts or sustained
+// pressure drains its tension. The mesh cannot close through a moving body.
+function resetNet(d){
+  Object.assign(d,{state:'intact',hp:1,since:0,tear:0,open:0,breaks:0,repairs:0});
+}
+function advanceNet(r,d,initial){
+  if(initial||r!==room)return;
+  d.since+=STEP;
+  if(d.state==='breaking'){
+    d.open=mix(d.gapAtBreak,1,ease(d.since/.29));
+    if(d.since>=.29){d.open=1;d.since=0;d.state='broken'}
+  }else if(d.state==='broken'&&d.since>=2.95){
+    d.state='repairing';d.since=0;d.hp=1;
+  }else if(d.state==='repairing'){
+    const u=cos(d.a),v=sin(d.a),proposed=max(0,d.open-STEP/1.06);
+    const blocks=b=>{
+      const x=b.x-r.id*W-d.x,y=b.y-d.y,z=(b.r||R)+15;
+      const along=abs(u*x+v*y),across=abs(u*y-v*x);
+      const clear=max(0,proposed*d.n*.5-along);
+      return clear*clear+across*across<(z-2.8)**2&&along<d.open*d.n*.5+1;
+    };
+    if(!balls.some(blocks)&&!r.shots.some(blocks)){
+      d.open=proposed;
+      if(!d.open){d.state='intact';d.since=0;d.hp=1;d.tear=0;d.repairs++}
+    }
+  }
+}
+function tensionHit(d,b,impact,x,y){
+  if((d.state!=='intact'&&d.state!=='repairing')||impact<.5||d.open>.87)return;
+  // At rest, contact impulses merely offset the floor motor. Accumulate
+  // that actual load, never the number of solver iterations.
+  const load=(b.tennis?1.46:1)*(impact<42?impact*.0004:.036+.00032*impact+.00000086*impact*impact);
+  d.hp=max(0,d.hp-load);
+  if(impact>36)d.tear=clamp((x-d.x)*cos(d.a)+(y-d.y)*sin(d.a),-d.n*.25,d.n*.25);
+  if(d.hp>0)return;
+  d.gapAtBreak=d.open;d.state='breaking';d.since=0;d.breaks++;d.hit=clock;
+  const hx=d.x+cos(d.a)*d.tear,hy=d.y+sin(d.a)*d.tear;
+  burst(hx+room.id*W,hy,'#feffbf',2.15,true);
+  burst(hx+room.id*W,hy,'#71eeff',1.8,true);
+  callout(d,hx,hy,'RALLY BREAK!',1.03,'#a1faff');
+}
+function callout(d,x,y,label,duration,color){
+  if(!enableFx)return;
+  if(label==='TOPSPIN'&&d.note&&clock<d.note.start+d.note.duration)return;
+  d.note={x,y,label,start:clock,duration,color};
+}
+function clearRacket(d){
+  d.flex=0;d.flexV=0;d.touch=0;d.hitSide=1;d.note=null;
+  d.zones={handle:0,frame:0,spin:0,smash:0};
+}
+function tickRacket(d,angle,z,initial){
+  const u=cos(angle),v=sin(angle),n=d.n;
+  // Handle, two rim caps and a yielding contact line across the string bed.
+  // The visible longitudinal string position is the actual contact coordinate.
+  if(!initial){
+    d.flexV+=(-1050*d.flex-15*d.flexV)*STEP;
+    d.flex=clamp(d.flex+STEP*d.flexV,-13,13);
+  }
+  const pos=(i,k,l,r)=>part(d,i,d.x+u*z*k,d.y+v*z*k,angle,l*z,r*z);
+  pos(0,32,36,10);
+  pos(1,116,34,2.45);
+  pos(2,76,2,6);
+  pos(3,156,2,6);
+}
+function racketHit(d,i,b,p,j,nx,ny,ux,uy){
+  const rx=b.vx-ux,ry=b.vy-uy,vn=-(rx*nx+ry*ny);
+  if(vn<=0)return;
+  const impactSpeed=hypot(b.vx,b.vy);
+  const z=d.n/116,s=j/z,isNew=b.racket!==d||clock-b.lastBat>.125;
+  const region=i===0?'handle':i>=2||abs(s)>31?'frame':abs(s)<=12.5&&vn>=74?'smash':'spin';
+  const live=isNew&&vn>39;
+  const grip=region==='handle',rim=region==='frame';
+  const strength=grip?.68:rim?.97:.87;
+  const hit=cushion(b,nx,ny,ux,uy,strength,live&&rim?112:0,!grip,'#f3ffbc');
+  if(!live||!hit)return;
+  b.racket=d;b.lastBat=clock;d.count++;d.zones[region]++;d.hit=clock;
+  if(grip)return;
+  if(rim){
+    // The circular end caps and ridged guard turn glancing blows off axis.
+    const turn=.21*sin(5*atan2(ny,nx)-p.a*2);
+    const a=cos(turn),h=sin(turn),vx=b.vx-ux,vy=b.vy-uy;
+    if((a*vx-h*vy)*nx+(h*vx+a*vy)*ny>0){
+      b.vx=ux+a*vx-h*vy;b.vy=uy+h*vx+a*vy
+    }
+    return;
+  }
+  d.touch=s;d.hitSide=Math.sign(nx*(-p.s)+ny*p.c)||1;
+  d.flexV=-d.hitSide*clamp(vn*1.03,175,493);
+  if(region==='spin'){
+    const sign=Math.sign(s)*d.hitSide;
+    b.spin+=sign*18;b.slice=sign*clamp(vn*.004,.74,2.25);
+    const sideways=.32*clamp(vn,100,570)*Math.sign(s);
+    b.vx+=p.c*sideways;b.vy+=p.s*sideways;
+    if(vn>175)callout(d,p.x,p.y,'TOPSPIN',.52,'#86f9ff');
+  }else{
+    // Three times the incoming speed along the physically reflected vector.
+    // The powered swing supplies a floor for a nearly stationary contact.
+    const target=3*clamp(max(impactSpeed,abs(ux*nx+uy*ny)),150,1024);
+    const out=hypot(b.vx,b.vy)||1;
+    b.vx*=target/out;b.vy*=target/out;b.kick=.35;b.hot=clock+.46;
+    b.smash=clock;d.perfect=clock;
+    burst(b.x,b.y,'#efff65',2.1,true);
+    callout(d,p.x,p.y,'PERFECT SMASH!',.84,'#e5ff55');
+  }
+}
+function spinFlight(b,h){
+  if(!b.slice||abs(b.slice)<.019)return;
+  const t=b.slice*h,x=b.vx,y=b.vy;
+  b.vx=x*cos(t)-y*sin(t);b.vy=x*sin(t)+y*cos(t);
+  b.slice*=exp(-3.6*h)
+}
+const FELT=21.5;
+function initPorts(r){
+  const f=r.grid.f;
+  function socket(x,y){
+    const a=atan2(sample(r.grid.ny,x,y),sample(r.grid.nx,x,y)),c=cos(a),s=sin(a);
+    const gap=clamp(sample(f,x,y),-6,6);
+    x-=gap*c;y-=gap*s;
+    return {x,y,a,c,s,px:x+25*c,py:y+25*s,flash:-10};
+  }
+  r.shots=[];r.ports=[];
+  for(const [a,b,c,d] of portPlan[r.id]||[]){
+    const from=socket(a,b),to=socket(c,d);
+    const rack=r.machines.filter(d=>d.k==='R')[r.ports.length];
+    const p={from,to,rack,period:2.12+rand()*.91,charge:.7,remaining:2,reload:[],last:-10,
+       fired:0,caught:0,hits:0,returns:0,shotAngle:atan2(to.py-from.py,to.px-from.px)};
+    p.angle=p.shotAngle;
+    r.ports.push(p)
+  }
+}
+// Roll a loose ball back to a pocket after the rally. The return belt uses
+// a distance field through the actual track and fixed obstructions.
+const TILE=18,COLS=ceil(W/TILE),ROWS=ceil(H/TILE);
+function returnMap(r,p){
+  const cells=new Int16Array(COLS*ROWS);cells.fill(-1);
+  for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){
+    const x=i*TILE+TILE/2,y=j*TILE+TILE/2;
+    if(sample(r.grid.f,x,y)<FELT+1.5)continue;
+    if(r.machines.some(d=>d.k==='pin'&&(x-d.x)**2+(y-d.y)**2<(d.n+FELT+2)**2))continue;
+    cells[j*COLS+i]=30000;
+  }
+  const key=clamp(floor(p.to.py/TILE),0,ROWS-1)*COLS+clamp(floor(p.to.px/TILE),0,COLS-1);
+  const q=[key];cells[key]=0;
+  for(let i=0;i<q.length;i++){
+    let k=q[i],x=k%COLS;
+    for(let a of [-1,1,-COLS,COLS]){
+      let b=k+a;
+      if(abs(b%COLS-x)>1||cells[b]!==30000)continue;
+      cells[b]=cells[k]+1;q.push(b);
+    }
+  }
+  return cells;
+}
+function toPocket(r,b,x,y,h){
+  const p=b.owner;
+  let aux=b.age>4.35&&floor((b.age-4.35)/2.9)%2===0;
+  const t=aux?p.from:p.to;
+  const map=t.way||(t.way=returnMap(r,{to:t}));
+  const i=floor(x/TILE),j=floor(y/TILE);
+  let gx=t.px,gy=t.py,best=1e8;
+  if((gx-x)**2+(gy-y)**2>82*82){
+   for(let u=max(0,i-2);u<=min(i+2,COLS-1);u++)for(let v=max(0,j-2);v<=min(j+2,ROWS-1);v++){
+    const dist=map[v*COLS+u];if(dist<0||dist===30000)continue;
+    const ax=(u+.5)*TILE,ay=(v+.5)*TILE;
+    let e=dist+abs(u-i)*.1+abs(v-j)*.1+hypot(ax-t.px,ay-t.py)/TILE*.45;
+    if(e>=best||sample(r.grid.f,(ax+x)*.5,(ay+y)*.5)<FELT)continue;
+    best=e;gx=ax;gy=ay;
+   }
+  }
+  const dx=gx-x,dy=gy-y,dist=hypot(dx,dy)||1;
+  const t1=clamp((b.age-1.94)*1.6),wiggle=t1*clamp((b.age-3.35)*1.15)*sin(b.age*6.72)*320;
+  b.pull=atan2(dy,dx);
+  b.vx+=((dx*448-dy*wiggle)/dist-b.vx)*6.2*h*t1;
+  b.vy+=((dy*448+dx*wiggle)/dist-b.vy)*6.2*h*t1;
+}
+function serviceFeed(r){
+  if(phase!=='run'||finished>=17)return;
+  const off=r.id*W;
+  for(const p of r.ports){
+    const f=p.from,g=p.to;
+    while(p.reload.length&&p.reload[0]<=clock){p.reload.shift();p.remaining++}
+    if(p.remaining>0&&p.fired<6)p.charge=min(1,p.charge+STEP/p.period);
+    if(p.charge<1||p.fired>=6)continue;
+    if(!balls.some(b=>!b.done&&(b.x-off-p.rack.x)**2+(b.y-p.rack.y)**2<323*323))continue;
+    const x=off+f.px,y=f.py;
+    if(balls.some(b=>(b.x-x)**2+(b.y-y)**2<(R+FELT+8)**2)||r.shots.some(b=>(b.x-x)**2+(b.y-y)**2<(2*FELT+12)**2))continue;
+    const a=p.angle,speed=562+rand()*185;
+    p.angle=p.shotAngle+(rand()-.5)*.41;
+    p.fired++;p.charge=0;p.last=clock;p.remaining--;f.flash=clock;
+    r.shots.push({tennis:true,r:FELT,mass:1.54,x,y,vx:cos(a)*speed,vy:sin(a)*speed,age:0,rot:0,spin:rand()*10-5,
+      kick:0,hot:-10,smash:-10,slice:0,owner:p,hit:-10,trail:[],lastContact:-10,collect:0,pull:null});
+    burst(x,y,'#e1ff5e',1.1)
+  }
+}
+function moveShot(r,b){
+  b.age+=STEP;
+  const x=b.x-r.id*W,y=b.y;
+  if(b.collect){
+    b.collect+=STEP;
+    const t=b.collector;
+    b.x+=(t.x+r.id*W-b.x)*STEP*21;b.y+=(t.y-b.y)*STEP*21;
+    return
+  }
+  b.spin*=.995;
+  b.kick=max(0,b.kick-STEP);
+  b.vx*=1-.145*STEP;b.vy*=1-.145*STEP;
+  spinFlight(b,STEP);
+  if(b.age>1.94)toPocket(r,b,x,y,STEP);
+  b.rot+=(b.spin+.017*(b.vx+b.vy))*STEP;
+  if(enableFx){
+    b.trail.push([b.x,b.y,clock]);
+    while(b.trail.length&&clock-b.trail[0][2]>.17)b.trail.shift()
+  }
+}
+function catchShot(r,b){
+  if(b.age<.12||b.collect)return;
+  const x=b.x-r.id*W,y=b.y;
+  for(const p of r.ports){
+    for(const t of [p.to,p.from]){
+    if(t===p.from&&b.age<.24)continue;
+    const across=(x-t.x)*t.s-(y-t.y)*t.c,along=(x-t.x)*t.c+(y-t.y)*t.s;
+    if(abs(across)>35||along>39||along<0)continue;
+    t.flash=clock;b.collector=t;b.collect=STEP;b.owner.caught++;
+    b.owner.reload.push(clock+.81);
+    burst(b.x,b.y,'#5df8ff',.81);return
+    }
+  }
+}
+function hitShot(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,ra=a.r||R,rb=b.r;
+  const w=ra+rb;if(abs(dx)>w||abs(dy)>w)return;
+  const ss=dx*dx+dy*dy;if(ss>=w*w)return;
+  const distance=sqrt(ss)||.001,nx=dx/distance,ny=dy/distance;
+  const im=1/(a.mass||1),jm=1/b.mass,total=im+jm;
+  const depth=min(8,w-distance+.01)/total;
+  a.x-=nx*depth*im;a.y-=ny*depth*im;b.x+=nx*depth*jm;b.y+=ny*depth*jm;
+  const vx=b.vx-a.vx,vy=b.vy-a.vy,speed=-(vx*nx+vy*ny);
+  if(speed<=0)return;
+  const impulse=1.87*speed/total;
+  const fr=clamp(-(vy*nx-vx*ny-ra*a.spin-rb*b.spin)/(3*total),-.115*impulse,.115*impulse);
+  const ix=nx*impulse-ny*fr,iy=ny*impulse+nx*fr;
+  a.vx-=ix*im;a.vy-=iy*im;b.vx+=ix*jm;b.vy+=iy*jm;
+  a.spin-=2*fr*im/ra;b.spin-=2*fr*jm/rb;
+  if(speed>72&&clock-b.lastContact>.045){
+    b.lastContact=clock;b.owner.hits++;
+    ping(a,-nx,-ny,speed,true,'#ecff65');
+  }
+}
+function speedLimit(b){
+  const cap=b.hot>clock?3072:b.tennis?1150:1024;
+  const m=b.vx*b.vx+b.vy*b.vy;
+  if(m>cap*cap){const k=cap/sqrt(m);b.vx*=k;b.vy*=k}
+  return min(m,cap*cap)
+}
+
 function windUp(r){
  if(r.race===roundNo)return;
  r.race=roundNo;
  for(const d of r.machines){d.phase=rand()*TAU;
-   if(r.id===0&&d.k==='N')d.phase*=.26;
+   d.note=null;d.perfect=-10;
+   if(d.k==='N')resetNet(d);
+   if(d.k==='R')clearRacket(d);
    d.count=0;d.hit=-100;d.force=d.jolt=0;d.parts=[]}
  for(const p of r.pads){p.hit=-100;p.ph=rand()*TAU;p.count=0}
  for(const a of r.arrows)a.lit=-1;
+ initPorts(r);
  tickMachines(r,true);
 }
 function setRoom(id){
  room=getRoom(id);windUp(room);
- for(const b of balls){b.done=false;b.origin=b.x;b.lane=b.y;b.dwell=0;b.stall=0;b.rescue=0;b.kick=0;b.hit=-100;b.cool=-1;b.inPad=null;b.device=null;b.reverseLock=-1;b.lastX=b.x;b.lastY=b.y;}
+ for(const b of balls){b.racket=null;b.lastBat=b.hot=b.smash=-10;b.slice=0;b.done=false;b.origin=b.x;b.lane=b.y;b.dwell=0;b.stall=0;b.rescue=0;b.kick=0;b.hit=-100;b.cool=-1;b.inPad=null;b.device=null;b.reverseLock=-1;b.lastX=b.x;b.lastY=b.y;}
  for(const s of score)s.here=0;finished=0;opened=0;ranking=[];cam=id*W;phase='ready';phaseT=0;
 }
 function initRace(number){
@@ -411,8 +682,7 @@ function tickMachines(r,initial=false){
   const {x,y,a,k,v,n}=d,t=clock*v+d.phase;
   if(k==='R'){
    const ang=a+.94*sin(t)+.08*sin(t*2),u=cos(ang),w=sin(ang),z=n/116;
-   part(d,0,x+n*.36*u,y+n*.36*w,ang,n*.36,10*z);
-   part(d,1,x+n*u,y+n*w,ang,12*z,34*z);
+   tickRacket(d,ang,z,initial);
   }else if(k==='L'){
    const h=37*sin(t);
    part(d,0,x-h*sin(a),y+h*cos(a),a+.41*cos(t),n,12);
@@ -426,15 +696,19 @@ function tickMachines(r,initial=false){
   }else if(k==='D'){
    d.tension=.5+.5*sin(clock*4.6+d.phase);
   }else if(k==='gate'||k==='N'){
-   let z=(clock/abs(v)+d.phase/TAU)%1;
-   const aperture=k==='N'?(r.id===0?.63:.74):1;
-   const desired=aperture*ease((z-.34)/.13)*(1-ease((z-.84)/.16));
    const c=cos(a),u=sin(a),th=k==='N'?12:9;
-   if(d.open>.27&&desired<d.open&&balls.some(b=>{
-     const dx=b.x-off-x,dy=b.y-y;
-     return abs(-u*dx+c*dy)<R+th+4&&abs(dx*c+dy*u)<n*.5;
-   }))d.force=clock+.13;
-   d.open=initial?desired:clamp(clock<d.force?aperture:desired,d.open-STEP*2.8,d.open+STEP*2.8);
+   if(k==='N')advanceNet(r,d,initial);
+   else{
+     const z=(clock/abs(v)+d.phase/TAU)%1;
+     const desired=ease((z-.34)/.13)*(1-ease((z-.84)/.16));
+     const blocking=b=>{
+       if(b.collect)return false;
+       const dx=b.x-off-x,dy=b.y-y;
+       return abs(-u*dx+c*dy)<(b.r||R)+th+4&&abs(dx*c+dy*u)<n*.5;
+     };
+     if(d.open>.27&&desired<d.open&&(balls.some(blocking)||r.shots.some(blocking)))d.force=clock+.13;
+     d.open=initial?desired:clamp(clock<d.force?1:desired,d.open-STEP*2.8,d.open+STEP*2.8);
+   }
    for(let i=0;i<2;i++){
     const h=(i?1:-1)*n*.5,arm=n*.25*(1-d.open),l=h+(i?-arm:arm);
     part(d,i,x+c*l,y+u*l,a,arm,th);
@@ -447,27 +721,34 @@ function tickMachines(r,initial=false){
  }
 }
 function devices(b){
- const off=W*room.id;
+ const off=W*room.id,radius=b.r||R;
  for(const d of room.machines){
   if(abs(b.x-off-d.x)>193||abs(b.y-d.y)>193)continue;
   for(let i=0;i<d.parts.length;i++){
    const p=d.parts[i],dx=b.x-off-p.x,dy=b.y-p.y,j=clamp(p.c*dx+p.s*dy,-p.l,p.l);
-   const rx=dx-p.c*j,ry=dy-p.s*j,D=rx*rx+ry*ry,w=p.r+R;
+   const rx=dx-p.c*j,ry=dy-p.s*j,D=rx*rx+ry*ry,w=p.r+radius;
    if(D>=w*w)continue;
    const len=sqrt(D)||.001,nx=rx/len,ny=ry/len;
    const depth=min(7,w-len+.005);b.x+=nx*depth;b.y+=ny*depth;
-   const racket=d.k==='R'&&i===1,soft=racket||d.k==='K'||d.k==='N',fresh=clock-d.hit>.08;
-   const extra=fresh?(d.k==='pin'?48:d.k==='K'?159:racket?63:d.k==='L'?42:0):0;
-   let ux=p.vx-p.om*(dy-ny*R),uy=p.vy+p.om*(dx-nx*R);
+   let ux=p.vx-p.om*(dy-ny*radius),uy=p.vy+p.om*(dx-nx*radius);
+   if(d.k==='R'){
+     const before=d.count;
+     racketHit(d,i,b,p,j,nx,ny,ux,uy);
+     if(b.tennis&&d.count!==before)b.owner.returns++;
+     continue
+   }
+   const soft=d.k==='K'||d.k==='N',fresh=clock-d.hit>.08;
+   const extra=fresh?(d.k==='pin'?48:d.k==='K'?159:d.k==='L'?42:0):0;
    if((d.k==='N'||d.k==='gate')&&i<2){
      const scale=1+(i?-1:1)*j/(p.l||1);
      ux*=scale;uy*=scale
    }
    const impact=cushion(b,nx,ny,ux,uy,soft?.83:d.k==='pin'?.92:.68,extra,soft,soft?'#e5ff71':'#f5d9ff');
+   if(d.k==='N'&&i<2&&impact>0)tensionHit(d,b,impact,b.x-off,b.y);
    if(impact>12||impact&&extra){
      if(d.k==='T'){
        const shear=clamp((p.om*p.r-(b.vy*nx-b.vx*ny))*.69,-224,224);
-       b.vx-=ny*shear;b.vy+=nx*shear;b.spin-=shear/R
+       b.vx-=ny*shear;b.vy+=nx*shear;b.spin-=shear/radius
      }
      d.hit=clock;d.count++;
    }
@@ -571,15 +852,30 @@ function step(){
  }
  const freeze=phase==='ready'&&room.id===0;
  if(!freeze){
+  serviceFeed(room);
+  let peak=0;
   for(const b of balls){
    b.prev=b.x;b.kick=max(0,b.kick-STEP);
-   drive(b);b.spin*=.991;
-   const v2=b.vx*b.vx+b.vy*b.vy;
-   if(v2>1024*1024){let m=1024/sqrt(v2);b.vx*=m;b.vy*=m}
-   b.x+=b.vx*STEP;b.y+=b.vy*STEP;
+   drive(b);b.spin*=.991;spinFlight(b,STEP);
+   peak=max(peak,speedLimit(b));
    b.rot+=(b.spin+.017*(b.vx+b.vy))*STEP;
   }
+  for(const b of room.shots){moveShot(room,b);peak=max(peak,speedLimit(b))}
+  // Subdivide fast smashes to keep each advance below half a marble radius.
+  const slices=min(3,ceil(sqrt(peak)/1130)||1),h=STEP/slices;
+  for(let micro=0;micro<slices;micro++){
+  for(const b of balls){b.x+=b.vx*h;b.y+=b.vy*h}
+  for(const b of room.shots)if(!b.collect){b.x+=b.vx*h;b.y+=b.vy*h;catchShot(room,b)}
   for(let it=0;it<3;it++){
+   for(let i=0;i<room.shots.length;i++){
+     const t=room.shots[i];if(t.collect)continue;
+     for(let j=0;j<i;j++)if(!room.shots[j].collect)hitShot(room.shots[j],t);
+     for(const b of balls)if(!b.done)hitShot(b,t);
+     devices(t);walls(t);
+     if(t.x<off+FELT){t.x=off+FELT;cushion(t,1,0,0,0,.86,0)}
+     if(t.x>off+W-FELT){t.x=off+W-FELT;cushion(t,-1,0,0,0,.86,0)}
+     catchShot(room,t);
+   }
    for(let i=0;i<20;i++){
     const b=balls[i];
     for(let j=0;j<i;j++)contact(b,balls[j]);
@@ -594,6 +890,8 @@ function step(){
     if(b.x<off+R&&abs(b.y-room.entry)<125){b.x=off+R;cushion(b,1,0,0,0,.5,0)}
    }
   }
+  }
+  for(let i=room.shots.length-1;i>=0;i--)if(room.shots[i].collect>.18)room.shots.splice(i,1);
   let crossed=null;
   for(const b of balls){
    if(!b.done&&b.x>=off+finishX&&abs(b.y-room.exit)<118&&phase==='run'){
@@ -617,6 +915,206 @@ function step(){
    phase=room.id===COUNT-1?'results':'pan';phaseT=0;
  }
 }
+
+// The illuminated bottom tape shows tension. Torn yarns retract with the physical mesh.
+function drawRallyNet(ctx,d,time,flash){
+ const h=d.n*.5,clamp01=k=>Math.min(1,Math.max(0,k)),f=clamp01(d.open);
+ const hp=clamp01(d.hp),repair=d.state==='repairing',snap=d.state==='breaking';
+ const torn=snap||d.state==='broken',t=Math.max(0,d.since);
+ const rgb=repair?'#78ffe0':hp>.55?'#64f2ff':hp>.26?'#ffce54':'#ff557a';
+ const tear=Math.max(-h*.5,Math.min(h*.5,d.tear||0));
+ GearArt.net(ctx,d.x,d.y,d.a,d.n,f,flash);
+ ctx.save();ctx.translate(d.x,d.y);ctx.rotate(d.a);
+ ctx.lineCap=ctx.lineJoin='round';
+ const stroke=(s,w)=>{ctx.strokeStyle=s;ctx.lineWidth=w;ctx.stroke()};
+ const line=(x,y,u,v,s,w)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);stroke(s,w)};
+ const flicker=.5+.5*Math.sin(time*21);
+ const energy=repair?1-f:torn?0:hp;
+ for(const side of [-1,1]){
+   ctx.save();ctx.scale(side,1);
+   // Both tapes drain from the break toward the anchor.
+   const lip=f*h,tail=h-17,span=tail-lip-7;
+   if(span>2){
+     const left=lip+6;
+     line(left,9,tail,9,'#0a062b',8);
+     const width=(h-24)/6;
+     for(let j=0;j<6;j++){
+       let end=tail-width*j,start=Math.max(left,end-width+1.45);
+       if(end-start<.8)continue;
+       ctx.fillStyle='#453b69';ctx.fillRect(start,6.5,end-start,5);
+       const amt=clamp01((repair?1:energy)*6-j);
+       if(amt<=0)continue;
+       const w=(end-start)*amt;
+       ctx.fillStyle=rgb;ctx.fillRect(end-w,6.25,w,5.5);
+       ctx.fillStyle='#ffffff98';ctx.fillRect(end-w,6.65,w,1.3);
+     }
+     if(repair){
+       line(left,-10,tail,-10,'#84ffda',3.2);
+       line(left,-9,left,11,'#f4fff8',2.8)
+     }else if(hp<=.55||torn){
+       line(left,-10,tail,-10,rgb,1.9);
+       ctx.save();ctx.globalAlpha*=hp<=.26?.15+.21*flicker:.08;
+       ctx.fillStyle=rgb;ctx.fillRect(left,-8,tail-left,13);ctx.restore()
+     }
+     // A frayed patch spreads from the most recent point of impact.
+     if(!repair&&hp<.87){
+       ctx.save();ctx.beginPath();ctx.rect(left,-8,tail-left,13);ctx.clip();
+       for(let k=0;k<Math.ceil((.87-hp)*6);k++){
+         const x=side*tear+(k%2?-1:1)*k*6,y=(k%2?-4:2);
+         if(x<left-7||x>tail+7)continue;
+         line(x-3,y+2,x+3,y-3,'#1b1138',5);
+         line(x-5,y-2,x-2,y+1,rgb,1.5);
+         line(x+2,y-3,x+5,y,rgb,1.5)
+       }
+       ctx.restore()
+     }
+   }
+   // Coiled ends stay attached to the moving seam, then disappear under the posts.
+   const loose=snap?clamp01(f*5):torn?1:repair?clamp01((f-.74)*4):0;
+   if(loose>0){
+     const edge=Math.min(h-15,lip+1);
+     const recoil=snap?Math.sin(Math.PI*f):torn?Math.max(0,1-5*t):0;
+     for(let j=0;j<5;j++){
+       const sign=j<2?-1:1,root=(j-2)*4.4;
+       const wave=Math.sin(time*7.4+side*2+j*2.25);
+       const len=Math.min(edge,loose*(7+(j*5%8)+recoil*10));
+       const y=root+loose*(wave*(3+3*recoil)+sign*(j%2?4:-3));
+       ctx.beginPath();ctx.moveTo(edge+1,root);
+       ctx.bezierCurveTo(edge-len*.4,root+sign*(8+wave*3)*loose,edge-len*.66,y-sign*7*loose,edge-len,y);
+       stroke('#1b113c',j%2?2.8:3.5);stroke(j%2?'#d7c7ff':'#fff1e0',j%2?1.2:1.9);
+       ctx.fillStyle=repair?'#73ffe1':'#ffac74';ctx.beginPath();ctx.arc(edge-len,y,1.35,0,Math.PI*2);ctx.fill()
+     }
+   }
+   ctx.restore()
+ }
+ if(snap&&t<.3){
+   ctx.save();ctx.globalAlpha*=1-t/.3;
+   for(let j=0;j<9;j++){
+     const a=j*2.39,u=Math.cos(a),v=Math.sin(a),r=(6+76*t)*(1+.4*(j%3));
+     const x=tear+u*r,y=v*r*.59;
+     line(x,y,x+u*5,y+v*4,j%3?'#fff8cb':'#ff8769',2.1)
+   }
+   ctx.restore()
+ }
+ ctx.restore()
+}
+
+// Wall-mounted feed and return bays. Positive X points onto the court.
+const PortArt=(()=>{
+ const cache={},ink='#100827',tau=Math.PI*2;
+ function stamp(c,key,fn){
+   let o=cache[key];
+   if(!o){
+     o=cache[key]=document.createElement('canvas');o.width=174;o.height=288;
+     const a=o.getContext('2d');a.scale(3,3);a.translate(22,48);a.lineJoin=a.lineCap='round';fn(a)
+   }
+   c.drawImage(o,-22,-48,58,96)
+ }
+ function paint(c,f,s,w=1){
+   if(f){c.fillStyle=f;c.fill()}
+   if(s){c.strokeStyle=s;c.lineWidth=w;c.stroke()}
+ }
+ function dot(c,x,y,r,...p){c.beginPath();c.arc(x,y,r,0,tau);paint(c,...p)}
+ function box(c,x,y,w,h,r,...p){c.beginPath();c.roundRect(x,y,w,h,r);paint(c,...p)}
+ function shape(c,l,...p){
+   c.beginPath();for(let j=0;j<l.length;j+=2)c.lineTo(l[j],l[j+1]);if(p[0])c.closePath();paint(c,...p)
+ }
+ function tint(g,s){s.forEach((v,j)=>g.addColorStop(j/(s.length-1),v));return g}
+ function alloy(c,x,X){return tint(c.createLinearGradient(x,0,X,0),['#68519e','#eae1ff','#988dd6','#57458a','#b6adf9'])}
+ function shell(c,recv){
+   const accent=recv?'#66fff4':'#e2ff57';
+   const outer=[-20,-31,-9,-42,16,-42,31,-33,31,33,16,42,-9,42,-20,31];
+   c.save();c.translate(2,1);shape(c,outer,'#0d062484',ink,4);c.restore();
+   shape(c,outer,alloy(c,-20,31),ink,2.6);
+   shape(c,[-17,-30,-9,-39,16,-39,28,-33,28,33,16,39,-9,39,-17,30],recv?'#101e3f':'#221445',ink,1.9);
+   box(c,-12,-24,41,48,7,recv?'#0a3446':'#0e0726','#604790',1.4);
+   if(recv){
+     // Deep woven catch pocket, flaring towards the playing surface.
+     c.save();c.beginPath();c.roundRect(-11,-24,40,48,7);c.clip();
+     for(let j=-7;j<=7;j++)for(const v of [-1,1]){
+       shape(c,[-15,9*j,34,9*j+v*42],null,v<0?'#508d9a':'#79b3ca',1.35);
+     }
+     box(c,-13,-25,45,50,5,tint(c.createLinearGradient(-10,0,28,0),['#0b0a27ad','#00486942','#44ffef35']));
+     c.restore();
+   }
+   for(const s of [-1,1]){
+     c.save();c.scale(1,s);
+     if(recv){
+       shape(c,[-17,25,-8,37,24,45,34,40,34,27,27,23,-5,18],alloy(c,-14,32),ink,2.6);
+       shape(c,[-10,26,25,33,28,41,-5,33],'#0c3649',ink,1.8);
+       shape(c,[0,31,23,36],null,accent,3);
+       shape(c,[-8,21,26,26],null,'#c8fff9',2);
+     }else{
+       box(c,-15,19,48,26,10,alloy(c,-16,32),ink,2.6);
+       box(c,-10,22,37,19,7,'#20183e',ink,1.6);
+       box(c,-4,35,28,4,2,accent);
+       box(c,-4,35,24,1,0,'#fff');
+       box(c,-10,20,39,13,4,'#0c0923');
+     }
+     const x=recv?24:25,y=recv?34:31;
+     dot(c,x,y,10,alloy(c,x-10,x+10),ink,1.9);
+     dot(c,x,y,7.2,'#160e36');
+     dot(c,x,y,4.7,accent);dot(c,x,y,2.2,'#2d2554');
+     dot(c,x-2.6,y-2.8,1.2,'white');
+     dot(c,-9,31,3.75,'#231543','#dad6ff',.9);
+     shape(c,[-10.4,32,-7.6,30],null,'#c3c4ef',1.4);
+     c.restore()
+   }
+   box(c,-19,-23,8,46,3,'#171332','#574580',.9);
+   for(let i=-2;i<=2;i++)box(c,-17.2,i*8-3,4.4,6,1.2,recv?'#30eed2':'#473161');
+ }
+ function ball(c){
+   c.save();dot(c,0,0,15.9,'#1c1633','#0c0922',3);
+   const shade=tint(c.createRadialGradient(-6,-7,0,0,0,16),['#ffffbd','#e8ff69','#d5ff15','#b2cf13','#688425']);
+   dot(c,0,0,15.3,shade,'#fcff90',.9);c.clip();c.rotate(-.63);
+   for(const s of [-1,1]){
+     c.beginPath();c.moveTo(s*13,-13);c.bezierCurveTo(s*3,-8,s*3,8,s*13,13);
+     paint(c,null,'#7da020',3.5);paint(c,null,'#fffff7',2.35)
+   }
+   c.restore()
+ }
+ function draw(c,x,y,angle,isCollector,charge=0,flash=0,time=0){
+   c.save();c.translate(x,y);c.rotate(angle);c.lineJoin=c.lineCap='round';
+   const k=Math.min(1,Math.max(0,charge)),q=Math.min(1,Math.max(0,flash));
+   stamp(c,isCollector?'catch':'feed',a=>shell(a,isCollector));
+   if(!isCollector){
+     for(let j=0;j<5;j++)if(k*5>j+.01){
+       box(c,-17.2,13-8*j,4.4,6,1,'#dfff3b')
+     }
+     for(const s of [-1,1]){
+       c.save();c.scale(1,s);c.beginPath();c.rect(-7.1,20.5,22,11);c.clip();
+       const d=(time*45+k*k*19)%8;
+       for(let j=-1;j<=3;j++){
+         const p=-8+j*8+d;
+         box(c,p,20.5,6.7,11,1.5,'#97aa1e');box(c,p,22,6.7,6,1.5,'#e1ff48');box(c,p+.9,24,4.6,1.5,.6,'#ffffd2')
+       }
+       c.restore()
+     }
+     if(k>.015){
+       c.save();const size=Math.min(1,.2+k*1.35);
+       c.translate(-5+10*size,0);c.scale(size,size);c.rotate(k*1.9);stamp(c,'ball',ball);c.restore()
+     }
+   }
+   const a=c.globalAlpha;
+   for(let j=0;j<2;j++){
+     const p=isCollector?4+j*13:18.5+j*7.5;
+     const dir=isCollector?-1:1,h=isCollector?11:8;
+     const pts=[p,-h,p+dir*h*.8,0,p,h];
+     shape(c,pts,null,ink,6.6);
+     c.globalAlpha=a*(.75+.25*Math.sin(time*8-j*dir*1.87));
+     shape(c,pts,null,isCollector?'#5fffee':'#deff43',3.9);c.globalAlpha=a
+   }
+   if(q>.01){
+     c.globalAlpha=a*q;c.globalCompositeOperation='lighter';
+     stamp(c,isCollector?'catchLight':'feedLight',a=>{
+       const l=isCollector?'#16ffee':'#edff46';
+       box(a,-20,-40,56,80,7,tint(a.createRadialGradient(19,0,1,19,0,39),[l+'bf',l+'77',l+'00']))
+     })
+   }
+   c.restore()
+ }
+ return {draw}
+})();
 
 // Painted at double density. The seams roll under a stationary light.
 const TennisArt=(()=>{
@@ -675,11 +1173,6 @@ const TennisArt=(()=>{
     }
     // A dark, translucent string bed keeps the woven pattern legible as it turns.
     c.save();c.clip(inside);draw(inside,'#141035ab');
-    const strings=new Path2D();
-    for(let x=80;x<=152;x+=6){strings.moveTo(x,-32);strings.lineTo(x,32)}
-    for(let y=-24;y<=24;y+=6){strings.moveTo(72,y);strings.lineTo(160,y)}
-    draw(strings,null,'#241343',2.3);
-    draw(strings,null,linear(c,102,-26,133,29,'#fff','#e2deff','#a1abc8'),1.1);
     c.restore();
     // Inner graphite liner, candy shell, inset grommet strip and a nose guard.
     draw(rim,null,'#110d24',9);
@@ -1332,8 +1825,9 @@ function machineArt(d){
    c.beginPath();c.arc(0,0,n,-.94,.94);c.setLineDash([3,8]);fill(null,'#efe3ff63',2);c.restore();
    disk(x,y,18,'#7760aa',ink,4);disk(x,y,13,'#1a103e','#fee6ff',1.5);
    TennisArt.racket(c,x,y,p.a,n,d.variant);
+   springStrings(c,d);
    if(flash)glow(d.parts[1].x,d.parts[1].y,63,'#ffffbf',flash*.71)
- }else if(k==='N')GearArt.net(c,x,y,a,n,d.open,flash);
+ }else if(k==='N')drawRallyNet(c,d,clock,flash);
  else if(k==='K'){
    disk(p.x,p.y+4,n+5,'#1e0c48c2');
    TennisArt.ball(c,p.x,p.y,n,p.a);
@@ -1410,6 +1904,8 @@ function drawBalls(){
    if(b.rescue>0){
     let s=(1.38-b.rescue)*2%1;c.globalAlpha=(1-s)*.43;disk(b.x,b.y,R+12*s,null,'#93feff',2);c.globalAlpha=1
    }
+   if(clock-b.smash<.32)smashMark(b);
+   spinMark(b);
    orb(b.team,b.num,b.x,b.y,R,b.rot);
  }
  for(const f of fx){
@@ -1432,6 +1928,140 @@ function barrier(r,t){
    c.restore()
  }
 }
+// Live tension is drawn into the string nodes. The rim stays rigid.
+function springStrings(ctx,d){
+  const c=ctx,p=d.parts[1],s=d.n/116,F=d.flex;
+  c.save();c.translate(p.x,p.y);c.rotate(p.a);c.scale(s,s);
+  const age=clock-d.perfect;
+  c.beginPath();c.ellipse(0,0,39.5,27.7,0,0,TAU);c.clip();
+  const X=d.touch||0;
+  function node(x,y){
+    const edge=clamp(1-x*x/1590-y*y/789);
+    const envelope=exp(-((x-X)**2/690+y*y/440))*edge;
+    c.lineTo(x-F*.012*(x-X)*envelope,y+F*envelope);
+  }
+  c.beginPath();
+  for(let x=-36;x<=36;x+=6){
+    c.moveTo(x,-29);
+    for(let y=-28;y<=28;y+=4)node(x,y)
+  }
+  for(let y=-24;y<=24;y+=6){
+    c.moveTo(-42,y);
+    for(let x=-40;x<=40;x+=4)node(x,y)
+  }
+  c.strokeStyle='#170f35';c.lineWidth=2.55;c.stroke();
+  c.strokeStyle=age<.22?'#ffffb3':'#ebeaff';c.lineWidth=1.07;c.stroke();
+  // The luminous central patch uses the same longitudinal interval as the sweet spot.
+  const sy=F*exp(-X*X/690);
+  c.beginPath();c.arc(0,sy,12.5,0,TAU);c.fillStyle=age<.26?'#f8ff65a0':'#deff434b';c.fill();
+  c.lineWidth=1.9;c.strokeStyle=age<.5?'#ffffff':'#e8ff66';c.stroke();
+  c.beginPath();c.arc(0,sy,3.7,0,TAU);c.fillStyle='#ecff83';c.fill();
+  c.restore();
+}
+function drawPorts(r){
+  for(const p of r.ports){
+    const a=p.from,b=p.to,t=p.charge;
+    PortArt.draw(c,b.x,b.y,b.a,true,0,clamp(1-(clock-b.flash)/.42),clock);
+    PortArt.draw(c,a.x,a.y,a.a,false,t,clamp(1-(clock-a.flash)/.3),clock);
+    if(phase==='run'&&r===room&&finished<17&&p.fired<6&&t>.78&&
+       balls.some(m=>!m.done&&(m.x-r.id*W-p.rack.x)**2+(m.y-p.rack.y)**2<435**2)){
+      place(a.px,a.py,p.angle);c.globalAlpha=clamp((t-.78)*6)*(.57+.35*sin(24*clock));
+      for(let j=0;j<5;j++)disk(18+15*j,0,3.1-j*.24,'#e8ff66');
+      c.restore()
+    }
+  }
+}
+function drawFelt(r){
+ const off=r.id*W;
+ for(const b of r.shots){
+   const x=b.x-off,y=b.y;
+   if(!b.collect){
+     c.save();
+     const k=clock-b.smash,clr=k<.44?'#ffcf52':'#e3ff50';
+     for(let i=1;i<b.trail.length;i++){
+       const a=b.trail[i-1],v=b.trail[i],s=clamp(1-(clock-a[2])/.17);
+       c.globalAlpha=s*.34;
+       line(a[0]-off,a[1],v[0]-off,v[1],clr,1+22*s);
+     }
+     c.restore();
+     if(b.pull!==null){
+       place(x,y,b.pull);
+       c.globalAlpha=.75;chev(29,0,8,'#71fffc',3.7);chev(38,0,7,'#71fffc',3);c.restore();
+     }
+     if(k<.42)glow(x,y,53,'#f2ff4d',clamp(1-k/.42)*.82);
+   }
+   const scale=b.collect?1-ease(b.collect/.18):1;
+   if(scale>.01)TennisArt.ball(c,x,y,FELT*scale,b.rot);
+ }
+}
+function spinMark(b){
+ if(!b.slice||abs(b.slice)<.45)return;
+ const x=b.x,y=b.y;
+ place(x,y,b.rot*.52);
+ c.globalAlpha=clamp(abs(b.slice)*.73);
+ for(let i=0;i<2;i++){
+   const a=i*PI;
+   c.beginPath();c.arc(0,0,R+4,a,a+PI*.65);fill(null,'#96fafb',2.3);
+   c.rotate(0);
+ }
+ c.restore()
+}
+function impactTags(r){
+ const off=r.id*W;
+ for(const d of r.machines){
+   const f=d.note;
+   if(!f||clock-f.start>=f.duration)continue;
+   const t=(clock-f.start)/f.duration,smash=f.label[0]==='P',net=f.label[0]==='R';
+   const w=smash?225:net?186:128,h=smash?43:37;
+   // Put the score bug against an empty rail. Never cover the hit itself.
+   if(f.tx===undefined){
+     let rank=Infinity;
+     for(const du of [0,64,-64,115,-115,178,-178])for(const dv of [-88,88,-128,128,-165,165]){
+       const x=clamp(f.x+du,w/2+24,W-w/2-24),y=clamp(f.y+dv,35,H-35);
+       if(abs(x-f.x)<w*.49+38&&abs(y-f.y)<64)continue;
+       const occ=balls.reduce((n,b)=>n+(abs(b.y-y)<54&&abs(b.x-off-x)<w/2+33?1:0),0);
+       const cost=abs(x-f.x)*.67+abs(y-f.y)*.31+occ*165+
+         1.4*clamp(sample(r.grid.f,x,y),-22,110)+
+         (r.pads.some(p=>abs(p.x-x)<w/2+38&&abs(p.y-y)<38)?35:0);
+       if(cost<rank){rank=cost;f.tx=x;f.ty=y}
+     }
+   }
+   const sx=f.tx??f.x,sy=(f.ty??f.y)-5*t;
+   c.save();c.globalAlpha=clamp((1-t)*4);
+   const scale=1+.08*sin(t*13)*exp(-4*t);
+   place(sx,sy,-.023);c.scale(scale,scale);
+   c.transform(1,0,-.16,1,0,0);
+   rect(-w/2+2,-h/2+5,w,h,7,'#0c0925ac');
+   rect(-w/2,-h/2,w,h,7,'#100d2aee',f.color,2.4);
+   for(let j=0;j<2;j++)rect(-w/2+6+6*j,-h*.33,3,h*.66,1,f.color);
+   c.transform(1,0,.16,1,0,0);
+   txt(f.label,6,0,smash?30:26,f.color,'center','Italic',w-36);
+   if(smash)star(w/2-2,-h*.46,9,'#fffece',4,.3,.4);
+   c.restore();c.restore();
+ }
+}
+// Pick out the marble that struck the center even in a crowded rally.
+function smashMark(b){
+ const t=(clock-b.smash)/.32,fade=clamp((1-t)*1.45);
+ const dir=atan2(b.vy,b.vx);
+ place(b.x,b.y,dir);
+ c.globalAlpha=fade;
+ c.beginPath();c.arc(0,0,R+3.4,.74,TAU-.74);fill(null,'#e9ff5a',3);
+ c.beginPath();c.arc(0,0,R+3.8,-.43,.43);fill(null,'#ffffd7',2.4);
+ c.restore();
+ // Draw along recorded positions, so the light also follows a quick rebound.
+ const past=b.trail;
+ c.save();
+ for(let i=past.length-1;i>0;i--){
+   const v=past[i],u=past[i-1],age=clock-u[2];
+   if(age>.16||u[2]<b.smash)break;
+   c.globalAlpha=.94*fade*(1-age/.16);
+   line(u[0],u[1],v[0],v[1],'#e7ff6e',5.2*(1-age/.16));
+   line(u[0],u[1],v[0],v[1],'#ffffee',1.8)
+ }
+ c.restore()
+}
+
 function drawBoard(r){
  const off=r.id*W;if(!r.board)bake(r);
  place(off,Y);c.beginPath();c.rect(0,0,W,H);c.clip();c.drawImage(r.board,0,0);
@@ -1443,7 +2073,9 @@ function drawBoard(r){
    if(clock-a.lit<.21)floorArrow(a,clamp(1-(clock-a.lit)/.21)*.93);
  }
  for(const p of r.pads)drawBooster(p);
+ drawPorts(r);
  for(const d of r.machines)machineArt(d);
+ drawFelt(r);
  barrier(r,r===room?opened:0);
  for(const q of r.art)signage(r,q);
  c.restore()
@@ -1589,10 +2221,19 @@ function infoCard(){
  txt('ACE RUSH',-554,-250,73,snow,'left','Italic');
  txt('Tap to close',551,-310,23,'#d4caed','right');
  const left=-550;
- const list=[['Volley Racket','A moving string bed bats marbles across the lane.'],['Split Net','The net retracts from the center to open a gap.'],['Kick Ball','A spring-loaded tennis ball kicks back on contact.'],['Serve Machine','Twin rollers fire marbles down the channel.'],['Topspin Wheel','A spinning rim transfers sideways momentum.'],['Slice Rail','A sliding blade cuts across the flow.'],['Drop Shot','A soft string bed absorbs speed as it tightens.']];
- txt('COURT MACHINES',left,-168,32,acid,'left','Board');
+ const list=[
+ ['Rally Break','Hard hits tear the net faster. It mends from both ends.'],
+ ['Ball Machine','Rackets can return shots. Catch bays reload the launcher.'],
+ ['Sweet Spot','Center hits smash at 3×. Off-center strings add spin.'],
+ ['Racket Frame','The rim kicks hard. The grip gives a softer bounce.'],
+ ['Kick Ball','A giant spring-loaded tennis ball kicks back.'],
+ ['Serve Machine','Rollers fire marbles through a narrow channel.'],
+ ['Topspin Wheel','The spinning rim transfers sideways momentum.'],
+ ['Slice Rail','A sliding blade cuts across the flow.'],
+ ['Drop Shot','A soft string bed absorbs speed as it tightens.']];
+ txt('COURT MACHINES',left,-180,31,acid,'left','Board');
  for(const [i,p] of list.entries()){
-   const y=-105+i*65;txt(p[0],left,y,22,snow);txt(p[1],left,y+26,18,'#c5bcdd','left','Display',515)
+   const y=-134+i*54;txt(p[0],left,y,21,snow);txt(p[1],left,y+23,18,'#c5bcdd','left','Display',515)
  }
  line(14,-171,14,311,'#4d366f',2);
  txt('MATCH RULES',58,-168,32,acid,'left','Board');
@@ -1645,6 +2286,7 @@ function render(){
    const next=getRoom(room.id+1);windUp(next);drawBoard(next)
  }
  c.translate(0,Y);drawBalls();c.restore();
+ if(phase==='run'){place(0,Y);impactTags(room);c.restore()}
  header();footer();
  if(phase==='pan')rallyCard();
  if(phase==='results')podium();
