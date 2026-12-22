@@ -5,7 +5,8 @@ window.JJ_CATALOG = {
     "aquarium": "디지털어항",
     "learning": "학습",
     "chess": "체스",
-    "temp": "임시"
+    "temp": "임시",
+    "legacy": "유산"
   },
   "feature": [
     {
@@ -916,6 +917,27 @@ window.JJ_CATALOG = {
       "href": "temp/Picnic-Rush-Grand-Overdrive.html"
     },
     {
+      "id": "star-sniper-2",
+      "cat": "games",
+      "title": "STAR SNIPER II",
+      "desc": "조준경 네 종류 중 하나를 골라 적 12종을 막으세요. 코어를 정밀하게 맞히고 연쇄 폭발을 노려 보세요.",
+      "tags": [
+        "Astral Overdrive",
+        "스타 스나이퍼 2",
+        "별의 저격수 2",
+        "STAR SNIPER 2",
+        "슈팅",
+        "원터치",
+        "조준",
+        "정밀 명중",
+        "연쇄 폭발",
+        "ACTION"
+      ],
+      "group": "액션",
+      "added": "2026-12-22",
+      "href": "star-sniper-2.html"
+    },
+    {
       "id": "games-01",
       "cat": "games",
       "title": "MIDNIGHT CIRCUIT 01",
@@ -1274,7 +1296,7 @@ window.JJ_CATALOG = {
     },
     {
       "id": "games-22",
-      "cat": "games",
+      "cat": "legacy",
       "title": "STAR SNIPER",
       "desc": "조준경이 적을 지나는 순간 탭해 연속 명중 기록을 늘려 가세요.",
       "tags": [
@@ -1283,7 +1305,9 @@ window.JJ_CATALOG = {
         "ACTION",
         "저격",
         "별",
-        "STAR SNIPER 별의 저격수"
+        "STAR SNIPER 별의 저격수",
+        "스타 스나이퍼",
+        "원작"
       ],
       "group": "액션",
       "added": "2026-07-24",

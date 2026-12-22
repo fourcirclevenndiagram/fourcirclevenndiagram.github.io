@@ -20,7 +20,7 @@
     if (!s) return '';
     try {
       const u = new URL(s, location.origin);
-      if (u.origin === location.origin && /^\/(?:(?:index|all|series|favorites|games|aquarium|learning|chess|temp)\.html)?$/.test(u.pathname)) return u.pathname + u.search;
+      if (u.origin === location.origin && /^\/(?:(?:index|all|series|favorites|games|aquarium|learning|chess|temp|legacy)\.html)?$/.test(u.pathname)) return u.pathname + u.search;
     } catch {}
     return '';
   }
