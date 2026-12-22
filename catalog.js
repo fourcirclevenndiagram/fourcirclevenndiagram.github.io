@@ -63,6 +63,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "consensus-war",
+      "cat": "temp",
+      "title": "Consensus War",
+      "desc": "네 팀의 구슬 960개가 센서를 두드리면 노드 7곳이 투표해요. 4곳이 동의하면 통로와 부스터가 바뀝니다. 결승 공을 따라가며 승부를 바꾼 충돌과 합의를 찾아보세요.",
+      "tags": [
+        "BEYOND THE MARBLES #01",
+        "Consensus War",
+        "컨센서스 워",
+        "합의 전쟁",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "분산 시스템",
+        "합의 알고리즘",
+        "네트워크",
+        "리더 선출",
+        "투표",
+        "부스터",
+        "인과 로그",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-22",
+      "href": "temp/Consensus-War.html"
+    },
+    {
       "id": "banana-bomb",
       "cat": "temp",
       "title": "Banana Bomb",
