@@ -655,7 +655,7 @@ function step(){
   emit(3,b.x,b.y,inks[b.team],1.5);latest=b
  }
  recordRace();
- if(crossed.length||ticks%6===0){rank();checkPasses()}
+ if(crossed.length||ticks%6===0){rank();checkPasses();updateDuel()}
 
 }
 
@@ -1721,6 +1721,268 @@ function fx(e,at=time+finishAge){
  g.restore()
 }
 
+// Compact broadcast emblems, drawn in a 100-unit square.
+function tvCup(x,y,size){
+ g.save();g.translate(x,y);g.scale(size/100,size/100);g.lineJoin=g.lineCap='round';
+ const ink='#200d37',shine='#fffde4';
+ const gold=(r)=>grad(-r,0,r,0,'#b45123','#ffbb2d','#fff59a','#ffda37','#f28a12','#bc4523','#ffe846');
+ const paint=(d,f,c,w)=>pathfill(new Path2D(d),f,c,w);
+ for(let s of [-1,1]){
+  g.save();g.scale(s,1);
+  const loop='M23 -29 H39 Q45 -29 42 -19 Q38 0 17 3';
+  paint(loop,null,ink,12);
+  paint(loop,null,grad(0,-31,0,4,'#fffba0','#ffcb2b','#ee7a16','#ad4712'),7);
+  paint('M31 -30 H39 Q44 -30 42 -24',null,shine,2.5);g.restore()
+ }
+ paint('M-10 11 Q-4 22 -15 29 L-18 32 H18 L15 29 Q4 22 10 11Z',gold(13),ink,3);
+ plate(-22,28,44,11,4,gold(21),ink,3);
+ plate(-29,35,58,12,4,grad(0,35,0,47,'#ae85de','#5b356e','#361544'),ink,3);
+ line(-15,41,15,41,'#ffd642',4);
+ paint('M-28 -34 C-27 -2 -20 12 0 17 C20 12 27 -2 28 -34Z',gold(28),ink,3.8);
+ paint('M-26 -29 H26 L25 -21 Q2 -26 -25 -21Z','#ba4d1f98');
+ paint('M-23 -20 Q-21 -4 -14 2',null,'#fffddc',3);
+ paint('M19 -9 Q15 6 0 12',null,'#ffa024',3);
+ rect(-32,-41,64,11,grad(0,-41,0,-30,shine,'#ffe149','#f48712'),ink,3.6,4);
+ line(-26,-38,24,-38,shine,2.3);
+ circ(0,-9,16.5,'#612b55','#fff28b',2.4);
+ circ(0,-9,14.2,'#231037');drawBanana(g,0,-9,27);
+ for(const [a,b,r] of [[-20,-39,9],[29,9,6]]){
+  poly([a-r,b,a-2,b-2,a,b-r*1.15,a+2,b-2,a+r,b,a+2,b+2,a,b+r*1.15,a-2,b+2],shine)
+ }
+ g.restore()
+}
+function tvDuel(x,y,size){
+ g.save();g.translate(x,y);g.scale(size/100,size/100);g.lineCap=g.lineJoin='round';
+ const ink='#1d0b32',gold='#ffcf37';
+ for(const side of [-1,1]){
+  g.save();g.scale(side,1);
+  // Map the checks to the same curved fabric as the hem.
+  const point=(i,j)=>{
+   const u=i/4,v=j/4;
+   return [19+26*u-v*(14-4*u),-34+10*u+32*v-4*sin(TAU*u+v*.95)*(1-.22*v)]
+  };
+  const edge=[];
+  for(let i=0;i<=24;i++)edge.push(...point(i/6,0));
+  for(let i=24;i>=0;i--)edge.push(...point(i/6,4));
+  poly(edge,ink,ink,8);
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+   if((i+j)%2)continue;
+   const cell=[];
+   for(let k=0;k<=4;k++)cell.push(...point(i+k/4,j));
+   for(let k=4;k>=0;k--)cell.push(...point(i+k/4,j+1));
+   poly(cell,i===1?'#d1b9ea':i===2?'#fffce7':'#faf7ff')
+  }
+  poly(edge,null,grad(0,-34,0,17,'#fff89e',gold,'#ed9127'),2.8);
+  line(21,-39,-16,42,ink,10);
+  line(21,-39,-16,42,grad(0,-38,0,42,'#fffde0',gold,'#f08324',gold),5.3);
+  line(-11,31,-16,42,ink,9);line(-11,31,-16,42,'#ad7ce8',4.2);
+  circ(21,-39,6,gold,ink,2.7);circ(20,-41,2.5,'#ffffd1');
+  g.restore()
+ }
+ circ(0,7,8,ink,'#fea42c',2.3);circ(0,7,4.6,'#fff58c');
+ g.restore()
+}
+
+// Broadcast graphics are read-only. The two rank badges share the finish
+// order with the actual four fuse sockets and with the recorded photo gaps.
+const safeTone='#64ffcd',fuseTone='#ffb342',duelTone='#e3bfff';
+function playerName(id){return teams[floor(id/5)]+' '+pad2(id%5+1)}
+function tvShield(x,y,r){
+ g.save();g.translate(x,y);g.scale(r/12,r/12);
+ poly([0,-12,10,-8,9,3,5,9,0,12,-5,9,-9,3,-10,-8],'#146356',safeTone,1.9);
+ poly([-5,-1,-1,4,6,-4],null,white,2.6,false);g.restore()
+}
+function tvGap(seconds){
+ return seconds<.0005?'<0.001 s':seconds.toFixed(3)+' s'
+}
+function tailRibbon(){
+ const d=broadcastRun.duel;
+ if(!d||stage!=='race'||activeCut())return false;
+ const cut=d.mode==='cut',solo=d.mode==='solo',switching=time-d.flip<1.04;
+ const color=cut?fuseTone:yellow;
+ g.save();
+ plate(404,996,1113,76,12,grad(404,996,404,1072,'#3b2253','#211236','#160c25'),switching?color:'#8861ad',2);
+ if(cut)drawBomb(g,451,1033,65,time,.46);
+ else tvDuel(450,1034,57);
+ const title=cut?'BOMB CUT':solo?'LAST MARBLE':'TAIL BATTLE';
+ type(title,494,1020,30,color,'left',.7);
+ const status=cut?'P17–20 GET BOMBS':finished.length+' / 20 FINISHED';
+ label(status,495,1051,18,'#e3d1fa','left','Deck',null,.85);
+ function racer(b,k,x,tag,c){
+  plate(x,1003,340,62,9,grad(x,0,x+340,0,inks[b.team]+'34','#11091e','#221339'),inks[b.team]+'99',1.55);
+  rect(x+10,1015,4,36,inks[b.team],null,0,2);
+  type('P'+k,x+51,1033,31,white,'center',.75);
+  glass(b.id,x+105,1034,21);
+  label(playerName(b.id),x+140,1033,24,inks[b.team],'left','Bold');
+  const w=cut?77:83;
+  rect(x+331-w,1015,w,37,c+'16',c+'80',1.5,7);
+  fitText(tag,x+331-w*.5,1033,20,w-9,c,'center','Bold')
+ }
+ if(solo){
+  racer(finished[18],19,703,'HOME',safeTone);
+  racer(d.left,20,1163,'1 PT',white);
+  label('GAP',1103,1019,16,lavender);
+  fitText('+'+(time-finished[18].finish).toFixed(2)+'s',1103,1046,23,104,yellow,'center','Bold')
+ }else{
+  racer(d.left,d.leftRank,703,cut?'SAFE':'2 PTS',cut?safeTone:white);
+  racer(d.right,d.rightRank,1163,cut?'BOMB':'1 PT',cut?fuseTone:duelTone);
+  if(switching){
+   const p=clip((time-d.flip)/1.04);
+   glow(1103,1033,68,yellow+'65');
+   type('SWAP',1103,1032,28,yellow);
+   line(1071,1054,1071+64*(1-p),1054,yellow,2.5)
+  }else{
+   line(1103,1006,1103,1060,'#84639b',1.6);
+   plate(1073,1015,60,38,7,'#241534','#8e6bb3',1.5);
+   type('VS',1103,1033,26,'#f0dcff')
+  }
+ }
+ g.restore();return true
+}
+function trackPoint(b){return {x:(b.x-cam)*zoom,y:H*.5+(b.y-cy)*zoom}}
+function tailMarks(){
+ const d=broadcastRun.duel;
+ if(!d||stage!=='race')return;
+ const cut=d.mode==='cut',solo=d.mode==='solo',replay=activeCut();
+ const marks=[],bodies=order.map(b=>({b,...trackPoint(b)}));
+ const focus=[d.left,d.right].filter(Boolean);
+ g.save();g.translate(0,TOP);g.beginPath();g.rect(0,0,W,H);g.clip();
+ // Discreet rings on the four projected carriers. Only the two contenders
+ // straddling the cutoff need full captions, even in a close pack.
+ if(cut)for(const b of ranking.slice(17)){
+  const p=trackPoint(b),r=19*zoom;
+  arc(p.x,p.y,r,0,TAU,'#201022',4.5);
+  for(let i=0;i<6;i++)arc(p.x,p.y,r,i*PI/3+.04,i*PI/3+.74,fuseTone,2.6)
+ }
+ for(let j=0;j<focus.length;j++){
+  const b=focus[j],{x,y}=trackPoint(b);
+  if(x<0||x>W||y<0||y>H)continue;
+  const c=cut?(j?fuseTone:safeTone):j||solo?duelTone:yellow;
+  const num=j?d.rightRank:d.leftRank,r=16*zoom+5;
+  const accent=clip(1-(time-d.flip)/.55);
+  if(accent>0)glow(x,y,r+37,c+'9e');
+  circ(x,y,r,null,'#100623',6);
+  circ(x,y,r,null,c,3.3);
+  if(replay&&replay.b===b)continue;
+  const width=cut?96:74,hh=17;
+  const base=r+31;
+  let best=null;
+  // Stable preferred sides and a constrained layout avoid covering an
+  // adjacent marble. A rank label may move, the marble never does.
+  const preferred=j?1:-1;
+  for(const [dx,dy] of [[0,preferred],[0,-preferred],[-.95,preferred],[.95,preferred],[1.53,0],[-1.53,0],[-.96,-preferred],[.96,-preferred]]){
+   const u=clip(x+dx*base,width/2+7,W-7-width/2),v=clip(y+dy*base,hh+7,H-7-hh);
+   let cost=(dy===preferred?0:dy?16:32)+abs(dx)*9;
+   const dist=(X,Y)=>hypot(max(0,abs(X-u)-width/2),max(0,abs(Y-v)-hh));
+   for(const p of bodies){
+    const z=dist(p.x,p.y);
+    if(z<r+4)cost+=(p.b===b?300:4)*(r+4-z)
+   }
+   for(const p of marks)if(abs(p.x-u)<width+6&&abs(p.y-v)<hh*2+6)cost+=1500;
+   const last=b.tvSide;
+   if(last&&last.dx===dx&&last.dy===dy)cost-=21;
+   if(!best||cost<best.cost)best={u,v,dx,dy,cost}
+  }
+  const {u,v}=best;
+  b.tvSide={dx:best.dx,dy:best.dy};marks.push({x:u,y:v});
+  const a=atan2(v-y,u-x);
+  const X=x+cos(a)*r,Y=y+sin(a)*r;
+  line(X,Y,u,v,'#0e0620',5.5);line(X,Y,u,v,c,2.5);
+  plate(u-width/2-2,v-hh-2,width+4,hh*2+4,8,'#0c0521','#0e0821',2);
+  plate(u-width/2,v-hh,width,hh*2,7,grad(u,v-hh,u,v+hh,'#3f294e','#1b0d2c'),c,2);
+  type('P'+num,u-(cut?14:0),v-1,24,white,'center',.5);
+  if(cut){
+   if(j)drawBomb(g,u+27,v,32,time,.18);
+   else tvShield(u+27,v,12)
+  }
+ }
+ g.restore()
+}
+// End-of-race scanner follows the real, sub-step crossing times. Each pair
+// appears before the station, then their assigned equipment remains visible.
+function finishMargins(){
+ const r=cup.results[leg],pairs=r.pairs;
+ if(!pairs)return;
+ for(let k=0;k<pairs.length;k++){
+  const p=pairs[k],a=p.place===16,w=pairs.length===1?912:466;
+  const x=584+k*486;
+  plate(x,996,w,71,10,'#241438',a?'#a16d40':'#76509c',1.6);
+  if(a)drawBomb(g,x+32,1032,48,time,.2);else tvDuel(x+32,1032,43);
+  label(a?'BOMB CUT':'LAST TWO',x+64,1017,17,a?fuseTone:lavender,'left','Deck',null,1);
+  const s=pairs.length===1;
+  type(tvGap(p.delta),x+64,1044,27,white,'left',.5);
+  for(let j=0;j<2;j++){
+   const id=j?p.b:p.a,xx=x+(s?277+j*331:218+j*127),col=inks[floor(id/5)];
+   glass(id,xx,1032,s?21:17);
+   label('P'+(p.place+j),xx+27,1018,18,white,'left','Bold');
+   label(playerName(id),xx+27,1044,s?23:18,col,'left','Bold');
+   if(s)label((j?'1 PT':'2 PTS'),xx+216,1034,24,lavender,'right','Bold')
+  }
+ }
+}
+function tailLens(){
+ const d=broadcastRun.duel;
+ if(!d||stage!=='race'||focusMode||finished.length<12||!order.length)return null;
+ // Only zoom when the entire remaining field fits inside the frame.
+ let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+ for(const p of order){
+  l=min(l,p.x);r=max(r,p.x);t=min(t,p.y);b=max(b,p.y)
+ }
+ const target=d.right?{x:(d.left.x+d.right.x)*.5,y:(d.left.y+d.right.y)*.5}:d.left;
+ const x=mix((r+l)/2,target.x,.38),y=mix((t+b)/2,target.y,.38);
+ const ceiling=finished.length<16?1.28:finished.length<18?1.52:1.76;
+ const z=max(1,min(ceiling,W/(2*max(r-x,x-l)+390),H/(2*max(b-y,y-t)+270)));
+ return {x,y,z}
+}
+function tvStandings(){
+ const official=stage==='award'||stage==='podium',p=m.projection,f=m.forecast;
+ const winner=p.order[0],front=inks[winner],now=m.t;
+ const isNew=!official&&now-f.change<1.4;
+ const headline=official?'CUP RESULT':f.lock?'CUP CLINCHED':'IF IT ENDS NOW';
+ const note=official||f.lock?teams[winner]+' WINS':p.gap?teams[winner]+' BY '+p.gap+' PT'+(p.gap===1?'':'S'):teams[winner]+' ON TIEBREAK';
+ g.save();
+ tvCup(57,1034,67);
+ label(headline,104,1014,18,lavender,'left','Deck',null,1.75);
+ fitText(note,103,1046,33,281,yellow,'left','Speed');
+ for(const t of ids()){
+  // Stay aligned with the four team lanes in the top row, even if two
+  // places change several times during the same volley.
+  const x=400+t*291,y=995,c=inks[t],n=p.order.indexOf(t)+1,leader=n===1;
+  const glowAmt=official?0:clip(1-(now-f.moved[t])/.68);
+  const border=leader?yellow:glowAmt>.5?c:'#644482';
+  plate(x,y,280,75,11,grad(x,y,x+279,y+65,leader?'#573e26':'#2a193e','#180e2b',c+'28'),border,leader?3:1.7);
+  if(leader&&isNew)line(x+13,y+3,x+267,y+3,'#fff6c2',3);
+  plate(x+10,y+12,53,51,8,leader?yellow:'#35214c',leader?'#fff4ae':'#785698',1.3);
+  type('P'+n,x+36,y+36,27,leader?'#291433':'#e3d5fc','center',.5);
+  label(teams[t],x+77,y+22,23,c,'left','Bold');
+  label(String(f.pre[t]),x+77,y+53,21,'#e5d9f7','left','Bold');
+  label('+'+p.bonus[t],x+122,y+53,21,leader?yellow:'#b9fada','left','Bold');
+  line(x+182,y+15,x+182,y+59,'#725a8e',1.5);
+  type(String(p.totals[t]),x+228,y+36,39,leader?yellow:white,'center',.85)
+ }
+ g.restore()
+}
+function drawArenaBonus(i,x,y){
+ const p=m.projection,rankN=p.arena.indexOf(i)+1;
+ const c=rankN===1?yellow:lavender;
+ label('P'+rankN,x+176,y,22,c,'right','Bold');
+ label('+'+p.bonus[i],x+176,y+29,21,rankN===1?yellow:'#b9fada','right','Bold')
+}
+function tvScores(){
+ const p=m.projection,f=m.forecast;
+ const t=p.order[0];
+ const x0=882;
+ const why=f.lock?'TITLE SECURED':p.gap?'LEADS BY '+p.gap+(p.gap===1?' POINT':' POINTS'):p.tie+' TIEBREAK';
+ label('PROJECTED CUP',305,872,25,yellow,'left');
+ label(teams[t]+'   /   '+why,305,904,18,lavender,'left');
+ for(const i of ids()){
+  const x=x0+211*i;
+  type(String(p.totals[i]),x,870,40,inks[i]);
+  label('P'+(1+p.order.indexOf(i)),x,908,20,t===i?yellow:white)
+ }
+}
+
+
 // Race broadcast overlay
 const yellow='#ffe040',white='#fcf8ff',lavender='#af94dc';
 let paused=false,help=false,focusMode=false,speed=1,zoom=1,cy=H/2,finishAge=0,activeSector=0;
@@ -1758,7 +2020,7 @@ function broadcast(){
  for(let x=430;x<454;x+=13)poly([x,0,x+6,0,x-34,92,x-40,92],x===430?'#b369fa':'#613398');
  for(let i=0;i<4;i++)line(28,31+10*i,84,31+10*i,'#aa69ef',3);
  drawBomb(g,65,47,94,cup.time,0);
- label('JJMARBLOCITY',125,21,17,'#dfc6fc','left','Deck',null,3.1);
+ label(leg===8&&stage==='game'?'GRAND FINAL   /   ARENA':'JJMARBLOCITY',125,21,17,'#dfc6fc','left','Deck',null,3.1);
  type('BANANA',119,57,52,yellow,'left',1.9);type('BOMB',278,57,52,white,'left',2.2);
  line(0,94,1920,94,'#8141c8',3);line(0,90,1920,90,'#391d60',2);
  for(let i=0;i<4;i++){
@@ -1769,11 +2031,12 @@ function broadcast(){
   line(x-32,84,x+179,84,col,3.4);
   glass(i*5+2,x+16,46,25);
   label(teams[i],x+54,32,23,col,'left','Deck');
-  if(!behind){
+  if(leg===8&&stage==='game')drawArenaBonus(i,x,32);
+  else if(!behind){
    label('P'+rankN,x+176,32,22,rankN===1?yellow:'#cbbae9','right','Bold')
   }
   if(stage==='game'||stage==='award'||stage==='podium'){
-   fitText(m.scores[i]+' '+unitLabel(m.scores[i],games[leg][2]),x+54,61,23,124,white,'left','Bold');
+   fitText(m.scores[i]+' '+unitLabel(m.scores[i],games[leg][2]),x+54,61,23,leg===8&&stage==='game'?83:124,white,'left','Bold');
   }else if(completed){
    label(cup.total[i]+' PTS',x+54,61,23,white,'left','Bold');
   }else if(finished.length===0){
@@ -1801,7 +2064,7 @@ function ribbon(){
  type(pad2(h+1),59,1030,42,yellow);
  label('SECTOR',117,1017,17,lavender,'left','Deck',null,2.4);
  type(names[h],115,1045,34,white,'left',.55);
- if(!blastRibbon()){
+ if(!tailRibbon()&&!blastRibbon()){
  const start=401,len=1120,dx=len/9;
  for(let i=0;i<9;i++){
   const x=start+dx*i;
@@ -1825,7 +2088,7 @@ function ribbon(){
  icon('flag',1546,1038,1.13);
  for(const [x,w] of [[1590,171],[1773,121]])rect(x,1008,w,51,'#29183f','#573976',1.7,12);
  icon('focus',1622,1033,.9,lavender);
- label(focusMode?'FOLLOW':'WIDE',1654,1033,23,focusMode?yellow:white,'left','Deck');
+ label(focusMode?'FOLLOW':zoom>1.012?'AUTO':'WIDE',1654,1033,23,focusMode?yellow:white,'left','Deck');
  icon('fast',1805,1033,.89,lavender);label(speed+'×',1851,1033,26,white,'center','Deck')
 }
 function countdown(){
@@ -1881,6 +2144,10 @@ function infoPanel(){
   label(txt,x+100,y+18,21,white,'left')
  }
  line(360,860,1560,860,'#644481',1.5);
+ label('RACES 01 & 08',384,884,17,yellow,'left');
+ label('P17–20 start with bombs.',384,909,19,white,'left','Bold');
+ label('LIVE CUP PROJECTION',1536,884,17,yellow,'right');
+ label('Banked points + final bonus',1536,909,19,white,'right','Bold');
  rect(704,870,512,47,'#44236b','#a570ed',1.5,10);label('VIEW CUP SCORECARD',960,894,22,'#f5eaff','center','Deck',null,1.8)
 }
 function drawHUD(){
@@ -3860,7 +4127,7 @@ function miniFort(m,finale){
    label(phase===2?'WAVE '+min(4,stamp+1)+'/4':ceil(20*(phase+1)-m.t)+'s',1166,62,21,'#ffffff','right','Deck');
    if(alarm>0){g.globalAlpha=alarm;plate(722,34,476,56,12,null,col,4);g.globalAlpha=1}
   }
-  const legend=finale?'ARMOR   +   DAMAGE   +   2× BREACHES   +   2× CARGO   +   CHAINS':'ARMOR LEFT   +   DAMAGE DEALT   +   2× WALLS BROKEN';
+  const legend=finale&&stage==='game'&&m.t%20<5.2?m.hint:finale?'ARMOR   +   DAMAGE   +   2× BREACHES   +   2× CARGO   +   CHAINS':'ARMOR LEFT   +   DAMAGE DEALT   +   2× WALLS BROKEN';
   const w=finale?692:606;
   plate(960-w/2,815,w,39,10,'#160d2bdd','#7651a0',1.6);
   label(legend,960,834,19,'#dfcbff','center','Bold',null,1.2);
@@ -3972,6 +4239,76 @@ const zeros=()=>[0,0,0,0],ids=()=>[0,1,2,3],sum4=(a,b)=>a.map((v,i)=>v+b[i]);
 let cup,stage,leg,m,sceneT,changing=false;
 const FERRY_IN=1.75,FERRY_STOP=1.65,FERRY_OUT=1.95,FERRY_LOCK=.85;
 const podium=[24,16,10,4],IN_HOP=2.65,LOAD=4.6,LAUNCH=FERRY_IN+FERRY_STOP+FERRY_OUT+FERRY_LOCK,RETURN=2.75,COUNT=3.6,GRID=2.65,CONVERT=IN_HOP+LOAD+LAUNCH,AWARDS=RETURN+COUNT;
+// Rear camera subjects come from the same live order used by the score strip.
+// The two fuse games alone put P17 through P20 on the opening bomb list.
+const fuseRace=h=>h===0||h===7;
+function tailDuel(){
+ if(stage!=='race'||time<=0||finished.length===20)return null;
+ const n=finished.length;
+ if(fuseRace(leg)&&n<16&&(n>0||ranking[15].p-leg>.52)){
+  return {mode:'cut',leftRank:16,rightRank:17,left:ranking[15],right:ranking[16]}
+ }
+ if(n===19)return {mode:'solo',leftRank:20,rightRank:null,left:ranking[19],right:null};
+ if(n>=11||ranking[18].p-leg>.79){
+  return {mode:'last',leftRank:19,rightRank:20,left:ranking[18],right:ranking[19]}
+ }
+ return null
+}
+function updateDuel(){
+ const d=tailDuel(),live=broadcastRun,previous=live.duel;
+ if(d){
+  const same=previous&&d.mode===previous.mode;
+  d.since=same?previous.since:time;
+  d.flip=same?previous.flip:-10;
+  if(same&&d.right&&previous.right===d.left&&previous.left===d.right)d.flip=time
+ }
+ live.duel=d
+}
+function finishPairs(list,h){
+ const reports=[];
+ for(const place of fuseRace(h)?[16,19]:[19]){
+  const a=list[place-1],b=list[place];
+  reports.push({place,a:a.id,b:b.id,delta:b.finish-a.finish})
+ }
+ return reports
+}
+
+// One tiebreak path is shared by the live standings and the official settlement.
+function orderCup(totals,base,wins,arena){
+ return ids().sort((u,v)=>totals[v]-totals[u]||base[v]-base[u]||wins[v]-wins[u]||arena.indexOf(u)-arena.indexOf(v))
+}
+function projectCup(pre,base,wins,arena){
+ const bonus=ids().map(id=>podium[arena.indexOf(id)]*3);
+ const totals=sum4(pre,bonus),order=orderCup(totals,base,wins,arena);
+ const [a,b]=order,gap=totals[a]-totals[b];
+ const tie=gap?'':base[a]!==base[b]?'RACE POINTS':wins[a]!==wins[b]?'RACE WINS':'FINAL PLACE';
+ return {order,totals,bonus,arena:arena.slice(),gap,tie}
+}
+function openForecast(){
+ const pre=cup.total.slice(),base=cup.base.slice(),wins=cup.firsts.slice();
+ // Only 4! outcomes. A lock means every possible finishing order gives the
+ // same champion, including any ties on points. There is no win probability.
+ const possibles=new Set();
+ function check(prefix,left){
+  if(!left.length){possibles.add(projectCup(pre,base,wins,prefix).order[0]);return}
+  for(const k of left)check([...prefix,k],left.filter(t=>t!==k))
+ }
+ check([],ids());
+ m.forecast={pre,base,wins,lock:possibles.size===1,change:-10,moved:[-10,-10,-10,-10],swaps:0};
+ updateForecast()
+}
+function updateForecast(){
+ const f=m.forecast,old=m.projection,arena=gameOrder();
+ if(old&&old.arena.every((id,i)=>arena[i]===id))return;
+ const next=projectCup(f.pre,f.base,f.wins,arena);
+ if(old){
+  if(old.order[0]!==next.order[0]){f.change=m.t;f.swaps++}
+  next.order.forEach((id,i)=>{if(old.order[i]!==id)f.moved[id]=m.t})
+ }
+ m.projection=next
+}
+
+
 function setStage(name){stage=name;sceneT=0;changing=true}
 function startCup(n=randSeed()){
  cup={n,results:[],base:zeros(),bonuses:zeros(),total:zeros(),time:0,order:ids(),firsts:zeros(),lastSeed:n};
@@ -4022,7 +4359,9 @@ function enterIntermission(){
  cup.base=sum4(cup.base,record.race);cup.total=sum4(cup.base,cup.bonuses);
  cup.firsts[ranks[0].team]++;cup.results.push(record);
  record.blastReport={count:stats.blast,chain:broadcastRun.maxChain,best:broadcastRun.best};
+ record.pairs=finishPairs(ranks,leg);
  m=miniInit(leg,record);record.input=m.input.slice();record.resources=m.resources?.slice();
+ if(leg===8)openForecast();
  setStage('convert')
 }
 function gameOrder(){
@@ -4036,7 +4375,7 @@ function finishGame(){
  for(let i=0;i<4;i++)a.bonus[o[i]]=podium[i]*(leg===8?3:1);
  cup.bonuses=sum4(cup.bonuses,a.bonus);
  cup.total=sum4(cup.base,cup.bonuses);
- cup.order=ids().sort((u,v)=>cup.total[v]-cup.total[u]||cup.base[v]-cup.base[u]||cup.firsts[v]-cup.firsts[u]||o.indexOf(u)-o.indexOf(v));
+ cup.order=orderCup(cup.total,cup.base,cup.firsts,o);
  a.total=cup.total.slice();a.cupOrder=cup.order.slice();
  setStage('award')
 }
@@ -4050,6 +4389,7 @@ function cupStep(){
   case 'game':
    m.frames++;m.t=m.frames/120;m.left=max(0,m.length-m.t);
    m.step(STEP);miniRecord(m);
+   if(leg===8)updateForecast();
    if(m.frames>=m.length*120)finishGame();
    break;
   case 'award':
@@ -4128,14 +4468,22 @@ function miniRibbon(){
  const message=stage==='podium'?'Arriving at the cup podium.':end?'Final scores include 9 races, 8 bonus games and the grand final.':phase?m.hint:stage==='convert'?(sceneT<IN_HOP?'Follow the marbles to the loading station.':loadingNote()):
  'Cup points by place     '+podium.map(x=>'+'+x*(leg===8?3:1)).join('    ');
  const pct=phase?m.left/m.length:stage==='convert'?1-clip(sceneT/CONVERT):stage==='award'?1-clip(sceneT/AWARDS):stage==='podium'?clip(sceneT/GRID):1;
+ const standingsNow=leg===8&&(phase||stage==='award'||stage==='podium');
+ if(standingsNow){
+  tvStandings();
+  if(phase&&m.left>0)rect(0,984,W*clip(m.left/m.length),4,m.left<=5?'#ff9267':yellow)
+ }else{
  plate(24,1003,71,58,9,'#3a1f61','#7748a7',1.5);
  type(pad2(leg+1),59,1030,42,yellow);
  label(end?'CUP COMPLETE':(leg===8?'GRAND FINAL':'BONUS GAME')+'   /   '+m.length+' SEC',117,1017,17,lavender,'left','Deck',null,1.9);
  fitText(end?'BANANA BOMB':title,115,1045,33,403,white,'left','Speed');
  line(550,1008,550,1059,'#563874',2);
+ if(stage==='convert'&&sceneT<IN_HOP){finishMargins()}else{
  fitText(message,584,1024,25,952,white,'left','Deck');
  rect(584,1051,956,6,'#4e3168',null,0,3);
  if(pct>.005)rect(584,1051,956*pct,6,phase&&m.left<5?'#ff8257':yellow,null,0,3);
+ }
+ }
  for(const [x,w] of [[1590,171],[1773,121]])rect(x,1008,w,51,'#29183f','#573976',1.7,12);
  icon('flag',1622,1033,.85,lavender);label('SCORES',1651,1034,22,white,'left');
  icon('fast',1805,1033,.89,lavender);label(speed+'×',1851,1033,26,white,'center','Deck')
@@ -4144,7 +4492,8 @@ function showTable(){
  rect(0,96,W,H,'#070319df');
  plate(212,126,1496,819,34,grad(200,150,1700,940,'#371763','#100921','#241235'),'#9b60ec',3);
  type('CUP SCORECARD',300,201,57,yellow,'left',1.3);
- label('RACE POINTS   +   BONUS',1483,202,23,lavender,'right','Deck',null,2);
+ const preview=leg===8&&stage==='game';
+ label(preview?'RACE POINTS   +   LIVE BONUS':'RACE POINTS   +   BONUS',1483,202,23,lavender,'right','Deck',null,2);
  icon('close',1557,211,1.3);
  const x0=882;
  for(let t=0;t<4;t++)label(teams[t],x0+t*211,275,26,inks[t]);
@@ -4158,11 +4507,13 @@ function showTable(){
    const x=x0+t*211;
    if(r){
     label(String(r.race[t]),x-5,y,23,white,'right');
-    label(r.game?'+'+r.bonus[t]:'··',x+9,y,23,r.gameOrder?.[0]===t?yellow:inks[t],'left')
+    const live=preview&&i===8;
+    label(live?'+'+m.projection.bonus[t]:r.game?'+'+r.bonus[t]:'··',x+9,y,23,live||r.gameOrder?.[0]===t?yellow:inks[t],'left')
    }else label('–',x,y,21,'#9071be')
   }
  }
  line(285,833,1634,833,'#63498b',2);
+ if(preview){tvScores();return}
  label('TOTAL',306,878,27,white,'left');
  for(let t=0;t<4;t++)type(String(cup.total[t]),x0+t*211,876,41,inks[t])
 }
@@ -4209,7 +4560,15 @@ function raceBreakdown(){
   type(r.race[t]+' PTS',x+163,425,59,white);
   let k=0;
   for(let b of r.ranks)if(b.team===t){
-   const y=492+k*43;label('#'+b.place,x+43,y,24,col,'left','Bold');
+   const y=492+k*43;
+   const edge=fuseRace(r.h)&&b.place>=16;
+   if(edge||b.place>=19)rect(x+18,y-18,291,36,(edge?(b.place===16?safeTone:fuseTone):duelTone)+'13',null,0,6);
+   label('#'+b.place,x+32,y,24,col,'left','Bold');
+   glass(b.id,x+104,y,13);
+   if(edge){
+    if(b.place===16)tvShield(x+145,y,11);
+    else drawBomb(g,x+145,y,32,0,.25)
+   }else if(b.place>=19)tvDuel(x+145,y,26);
    label(clock(b.finish,true),x+282,y,24,white,'right');k++
   }
   line(x+24,702,x+302,702,'#6b498e',1.3);
@@ -5512,10 +5871,10 @@ function drawStation(outbound,t,span,h=leg){
   type('P'+(row+1),112,y,30,row===0?'#190d28':'#dec7f7');
   fitText(teams[team],160,y,27,111,col);
   for(let j=0;j<5;j++){
-   const x=566-60*j,p=rs[j].place,hot=!outbound&&(bomb?p>=17:p<5);
-   arc(x,y,24,PI*.88,PI*2.12,hot?yellow:col+'b9',2);
-   rect(x-21,y+24,42,21,hot?'#54381a':'#2e1c47',null,0,5);
-   label('#'+p,x,y+34.5,19,hot?yellow:'#e1d3fb','center','Bold')
+   const x=566-60*j,p=rs[j].place,hot=!outbound&&(bomb?p>=17:p<5),safe=!outbound&&bomb&&p===16;
+   arc(x,y,24,PI*.88,PI*2.12,safe?safeTone:hot?yellow:col+'b9',2);
+   rect(x-21,y+24,42,21,safe?'#0c524d':hot?'#54381a':'#2e1c47',null,0,5);
+   label('#'+p,x,y+34.5,19,safe?safeTone:hot?yellow:'#e1d3fb','center','Bold')
   }
   if(outbound)stationReward(team,y,a,t,span);
   else stationSupply(team,y,a,t,span)
@@ -6036,7 +6395,7 @@ function render(){
  else if(stage==='final'){championship();podiumGlass()}
  else railScene();
  g.restore();
- if(stage==='race')replayWindow();
+ if(stage==='race'){replayWindow();tailMarks()}
  drawHUD()
 }
 const main=document.querySelector('main'),nav=document.getElementById('buttons');
@@ -6047,12 +6406,13 @@ function placeCamera(dt){
  const head=order[0]||latest||balls[19],start=leg*W;
  const anchor=start-(leg?211*(1-smooth(clip((head.x-start-190)/970)))*clip((leg+.3-head.p)*20):0);
  const follow=focusMode&&time>=.2;
- const goal=follow?1.72:1, rate=1-exp(-dt*4.5);
+ const lens=tailLens();
+ const goal=follow?1.72:lens?lens.z:1, rate=1-exp(-dt*(lens?2.75:4.5));
  zoom=mix(zoom,goal,rate);if(abs(zoom-goal)<.002)zoom=goal;
  const w=W/zoom,h=H/zoom;
- let tx=follow?head.x+clip(head.vx*.21,-140,140):anchor+W*.5;
- let ty=follow?head.y+clip(head.vy*.17,-70,70):H*.5;
- const s=1-exp(-dt*(follow?4.3:4.9));
+ let tx=follow?head.x+clip(head.vx*.21,-140,140):lens?lens.x:anchor+W*.5;
+ let ty=follow?head.y+clip(head.vy*.17,-70,70):lens?lens.y:H*.5;
+ const s=1-exp(-dt*(follow?4.3:lens?4.1:4.9));
  camX=clip(mix(camX,tx,s),start-(leg?211:0)+w/2,start+W-w/2);
  cy=clip(mix(cy,ty,s),h/2,H-h/2);
  cam=camX-w/2;
