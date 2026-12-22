@@ -59,6 +59,16 @@ function layout(id){
  }
  function cut(x,from,to,side,spread=110){
    let mid=(from+to)*.5;
+   if(side===1&&x>1260&&[0,1,6,9,13,15,20,25].includes(id)){
+     // The two lanes at this junction each have a motorized shutter.
+     for(const lane of [-1,1]){
+       const u=x+lane*58;
+       road([[u-spread,from,70],[u-24,from+55,71],[u,mid,63],[u-26,to-55,67],[u-spread,to,62]],1.45,'cut')
+     }
+     const d=machine('Q',x,mid);
+     d.y-=sign*deuceDepth;d.dir=sign;d.a=sign>0?0:PI;
+     rng();return
+   }
    road([[x-side*spread,from,63],[x-side*30,from+57,57],[x,mid,56],[x-side*30,to-57,57],[x-side*spread,to,63]],1.24,'cut');
    machine('gate',x,mid,0,112,3.2+rng()*1.9);
  }
@@ -204,6 +214,7 @@ function* arrange(r){
  const seats=[];
  function reserve(d){
   let radius=({S:92,T:47,L:81,D:76,N:d.n*.5+11,K:61,gate:70,bar:d.n+14,pin:d.n})[d.k];
+  if(d.k==='Q'){seats.push([d.x,d.y,91],[d.x,d.y+d.dir*deuceDepth,122]);return}
   if(d.k==='R'){
    const cx=d.x+cos(d.a)*d.n*.65,cy=d.y+sin(d.a)*d.n*.65;
    seats.push([cx,cy,118]);
@@ -233,7 +244,7 @@ function* arrange(r){
  }
  if(id===0){
    for(const [k,x,y,n,v] of [
-    ['pin',759,158,25],['pin',797,81,16],['bar',1254,131,59,2.96],['pin',1586,198,27],
+    ['pin',759,158,25],['pin',797,81,16],['bar',1254,131,59,2.96],['pin',1644,208,27],
     ['pin',1699,111,17],['pin',1801,252,28],['pin',1683,413,20],['pin',1357,497,19],
     ['bar',1192,444,68,-2.27],['pin',706,379,24],['pin',756,504,26],
     ['pin',497,399,18],['pin',261,476,28],['bar',128,607,60,-2.92],
@@ -241,7 +252,7 @@ function* arrange(r){
     ['pin',1604,697,24],['pin',1583,784,22]
    ])put(k,x,y,0,n,v||0);
    for(const [x,y,ang,level,sw] of [
-    [362,146,-9,2],[653,112,0,1.5],[873,153,-17,3],[1114,124,4,2,43],[1406,170,31,1.5],
+    [362,146,-9,2],[653,112,0,1.5],[873,153,-17,3],[1114,124,4,2,43],[1383,134,31,1.5],
     [1576,91,-10,3],[1780,150,57,2],[1772,363,134,3],[1572,452,175,1.5],
     [1294,389,157,2,40],[1067,501,184,3],[847,407,165,1.5],[591,465,188,2],[345,422,141,3],
     [150,494,70,1.5],[256,726,19,2,42],[575,773,0,1.5],[859,732,0,3],
@@ -372,6 +383,7 @@ function burst(x,y,color,power,heavy=false){
  }
 }
 function ping(b,nx,ny,power,soft=false,color='#f2dfff'){
+ evoHit(b,nx,ny,power);
  if(clock-b.hit<.062||power<88)return;
  burst(b.x-nx*(b.r||R),b.y-ny*(b.r||R),color,clamp(power/310,.36,1.35),soft);b.hit=clock;
 }
@@ -641,21 +653,348 @@ function speedLimit(b){
   return min(m,cap*cap)
 }
 
+// HAWK-EYE. A short rolling buffer at the physics rate, separate from the
+// cosmetic trails. Local coordinates retain precision on the last court.
+const sampleCount=ceil(1.09/STEP)+3, photoLimit=.05;
+let review=null,recorded=null;
+function resetReview(){
+ review=null;
+ recorded={head:-1,count:0,rows:new Float64Array(sampleCount*60),previous:null,queue:[],events:[],lastTick:0};
+}
+function recordFinishFrame(){
+ const r=recorded;
+ r.head=(r.head+1)%sampleCount;r.count=min(sampleCount,r.count+1);
+ let k=60*r.head;
+ for(const b of balls){
+   r.rows[k++]=b.x-room.id*W;r.rows[k++]=b.y;r.rows[k++]=b.rot;
+ }
+ r.lastTick=clock;
+}
+function recordArrival(b,fraction){
+ const r=recorded,first=r.previous;
+ const last=r.previous={id:b.id,team:b.team,num:b.num,rank:finished,at:clock-STEP*(1-fraction)};
+ if(!first||last.at-first.at>=photoLimit-1e-10||r.count<147)return;
+ const e={first,last,delta:last.at-first.at,t:0,span:2.94,
+    samples:new Float64Array(147*6),end:145+fraction};
+ // Keep only the two tracks. Sample 146 is the step containing the second crossing.
+ for(let j=0;j<147;j++){
+   const base=((r.head+sampleCount-146+j)%sampleCount)*60;
+   for(let k=0;k<3;k++){
+     e.samples[j*6+k]=r.rows[base+first.id*3+k];
+     e.samples[j*6+k+3]=r.rows[base+last.id*3+k]
+   }
+ }
+ r.queue.push(e);
+ r.events.push({ranks:[first.rank,last.rank],gap:e.delta});
+}
+function reviewSample(e,who,offset){
+ // offset is measured from the second finisher, in simulated seconds.
+ const f=clamp(e.end+offset/STEP,0,146),i=min(floor(f),145),k=i*6+who*3;
+ const a=n=>mix(e.samples[k+n],e.samples[k+n+6],f-i);
+ return {x:a(0),y:a(1),rot:a(2)}
+}
+function endRun(){
+ for(const t of score)t.history.push(t.pts);
+ results.push({ranking:ranking.slice(),time:phaseT,reviews:recorded.events.slice()});
+ phase=room.id===COUNT-1?'results':'pan';phaseT=0;
+}
+function finishReview(){
+ review=recorded.queue.shift()||null;
+ if(!review&&phase==='run'&&finished===20)endRun();
+}
+
+// A transverse rocker upstream of the paired cut. Local +Y is always the
+// direction of the shortcut. Opposed blades share a single spring linkage.
+function resetDeuce(d){
+ d.arm=51;d.theta=0;d.omega=0;d.travel=0;d.shift=0;
+ d.stats={hits:0,pos:0,neg:0,through:[0,0],max:0,min:0,reversals:0};
+ d.side=0;d.impulseTime=-100;
+}
+const deuceDepth=91,deuceReach=119;
+function deuceMotion(r,d,initial){
+ const m=d.dir,off=r.id*W;
+ if(!initial){
+   const h=STEP;
+   // Angular velocity from all contacts is summed before the next spring step.
+   d.omega+=(-11.8*d.theta-5.45*d.omega)*h;
+   d.theta+=d.omega*h;
+   if(abs(d.theta)>.56){
+     d.theta=clamp(d.theta,-.56,.56);
+     if(d.omega*d.theta>0)d.omega*=-.1
+   }
+   d.shift=d.theta*11;
+   // Both shutters stop if either advancing end could pinch a marble.
+   let next=clamp(d.theta/.56,d.travel-4.6*h,d.travel+4.6*h);
+   const side=next>d.travel?-1:1;
+   const edge=77+side*next*38,gy=d.y+m*deuceDepth;
+   const blocks=b=>{
+     if(b.collect||b.done)return false;
+     const u=side*m*(b.x-off-d.x),v=b.y-gy,radius=(b.r||R)+10;
+     if(u<0||u>edge+radius+3||abs(v)>radius)return false;
+     return v*v+max(0,edge-u)**2<radius*radius
+   };
+   if(!balls.some(blocks)&&!r.shots.some(blocks))d.travel=next;
+   d.stats.min=min(d.stats.min,d.travel);d.stats.max=max(d.stats.max,d.travel);
+   if(abs(d.travel)>.30&&Math.sign(d.travel)!==d.side){
+     if(d.side)d.stats.reversals++;d.side=Math.sign(d.travel)
+   }
+ }
+ const gy=d.y+m*deuceDepth;
+ part(d,0,d.x+m*d.shift,d.y,d.a+d.theta,d.arm,10.5);
+ part(d,1,d.x+m*d.shift,d.y,d.a,0,17);
+ part(d,2,d.x,gy,d.a+PI/2,12,12);
+ for(let j=0;j<2;j++){
+   const side=j?1:-1,edge=77+side*d.travel*38;
+   part(d,j+3,d.x+m*side*(deuceReach+edge)*.5,gy,d.a,(deuceReach-edge)*.5,9)
+ }
+}
+function pushDeuce(d,b,i,p,nx,ny,ux,uy,j){
+ if(i===0){
+   // Effective mass of the beam at this contact. The cross product determines
+   // which spring is compressed, so two marbles can counter each other.
+   const incoming=-((b.vx-ux)*nx+(b.vy-uy)*ny);
+   if(incoming<=0)return;
+   const mass=b.mass||1,arm=j*(p.c*ny-p.s*nx),inertia=3300;
+   const impulse=1.68*incoming/(1/mass+arm*arm/inertia);
+   b.vx+=nx*impulse/mass;b.vy+=ny*impulse/mass;
+   d.omega=clamp(d.omega-arm*impulse/inertia,-10.5,10.5);
+   if(incoming>34){
+     d.hit=clock;d.stats.hits++;
+     if(arm<0)d.stats.pos++;else if(arm>0)d.stats.neg++;
+     ping(b,nx,ny,incoming,false,arm<0?'#ffbd45':'#57ffe4')
+   }
+ }else{
+   if(i>2){const z=1-(i===3?-1:1)*j/(p.l||1);ux*=z;uy*=z}
+   cushion(b,nx,ny,ux,uy,.61,0)
+ }
+}
+function deucePass(b){
+ const d=room.deuce;if(!d||b.done)return;
+ const y=d.dir*(b.y-d.y)-deuceDepth,dx=(b.x-room.id*W-d.x)*d.dir;
+ if(y>=0&&b.prevY*d.dir<d.y*d.dir+deuceDepth&&abs(dx)<deuceReach){
+   d.stats.through[dx>0?1:0]++;
+   d.lastPass=clock;d.lastSide=dx>0?1:-1
+ }
+}
+
+// COURT EVOLUTION • All persistent state is local to one court.
+// A charge is spent once. Terrain is sampled by the integrator and the renderer
+// from the same field, so changing the frame rate cannot alter a race.
+const evoCell=8,evoN=ceil(W/evoCell)+1,evoM=ceil(H/evoCell)+1;
+function evoInit(r){
+  const mode=floor(r.id/9);
+  const e=r.evo={mode,stats:{charges:0,boosts:0,skids:0,ridges:0,peak:0},
+    sparks:[],last:new WeakMap(),updates:0,painted:-1,stamp:-1};
+  for(const p of r.pads){p.joules=0;p.discharge=-1;p.spent=0}
+  if(!mode)return;
+  const size=evoN*evoM;
+  e.z=new Float32Array(size);e.mask=new Uint8Array(size);
+  e.run=new Float32Array(20);e.weight=new Float32Array(75);e.cells=new Int32Array(75);
+  // The soil cannot move through a rail, into the next room or onto the finish tape.
+  for(let j=1;j<evoM-1;j++)for(let i=1;i<evoN-1;i++){
+    const x=i*evoCell,y=j*evoCell;
+    if(x<startX&&abs(y-r.entry)<125||x>finishX-32&&abs(y-r.exit)<124)continue;
+    if(sample(r.grid.f,x,y)>11)e.mask[j*evoN+i]=1
+  }
+}
+function evoHit(b,nx,ny,power){
+  if(room.id>=9||phase!=='run'||b.done||power<245)return;
+  const e=room.evo;
+  if(clock-(e.last.get(b)??-1)<.068)return;
+  const x=b.x-room.id*W,y=b.y;
+  let near=245*245,pad;
+  for(const p of room.pads){
+    const dx=p.x-x,dy=p.y-y,dist=dx*dx+dy*dy;
+    if(p.joules>=.999||dist>=near)continue;
+    // Follow the same hard surface. Do not arc across a wall.
+    if(sample(room.grid.f,x+dx*.5,y+dy*.5)<5||
+       sample(room.grid.f,x+dx*.21,y+dy*.21)<5||
+       sample(room.grid.f,x+dx*.79,y+dy*.79)<5)continue;
+    near=dist;pad=p
+  }
+  if(!pad)return;
+  e.last.set(b,clock);
+  pad.joules=clamp(pad.joules+clamp(power*power/390000,.19,.91));
+  e.stats.charges++;e.stats.peak=max(e.stats.peak,pad.joules);
+  if(enableFx)e.sparks.push({x:x-nx*(b.r||R),y:y-ny*(b.r||R),t:clock,pad});
+}
+function evoTick(r){
+  if(r.id>=9)return;
+  const s=r.evo.sparks;while(s.length&&(s.length>12||clock-s[0].t>.24))s.shift()
+}
+function evoBoost(b,p){
+  if(room.id>=9||!p.joules)return;
+  const energy=p.joules;
+  p.discharge=clock;p.spent=energy;p.joules=0;
+  const dv=energy*(p.reverse?148:226);
+  b.vx+=cos(p.angle)*dv;b.vy+=sin(p.angle)*dv;
+  room.evo.stats.boosts++;
+  burst(b.x,b.y,'#dcff47',.85+energy*.54)
+}
+// Sample a small radial brush. On clay, remove only loose material and
+// redistribute it to the two shoulders of the rolling marble.
+function evoBrush(e,x,y,lo,deposit){
+  const i=round(x/evoCell),j=round(y/evoCell);
+  let count=lo,sum=0;
+  for(let v=j-2;v<=j+2;v++){
+    const dy=v*evoCell-y;
+    for(let u=i-2;u<=i+2;u++){
+      const k=v*evoN+u,dx=u*evoCell-x;
+      if(u<1||u>=evoN-1||!e.mask[k])continue;
+      let w=1-(dx*dx+dy*dy)/324;
+      if(w<=0)continue;
+      w*=w;
+      if(deposit)w/=1+max(0,e.z[k])*2.5;
+      e.cells[count]=k;e.weight[count]=w;sum+=w;count++
+    }
+  }
+  e.len=count;return sum
+}
+function evoDrive(b,x,y){
+  if(room.id<9||phase!=='run'||x<8||x>W-8||y<8||y>H-8)return;
+  const e=room.evo,z=e.z,n=evoN;
+  const X=x/evoCell,Y=y/evoCell,i=floor(X),j=floor(Y),a=X-i,h=Y-j,k=i+n*j;
+  const v=hypot(b.vx,b.vy);
+  if(v<4)return;
+  if(e.mode===1){
+    const wear=clamp(mix(mix(z[k],z[k+1],a),mix(z[k+n],z[k+n+1],a),h));
+    // Remove part of the ordinary rolling drag; retain lateral inertia too.
+    const slide=STEP*1.11*ease((wear-.09)/.81);
+    b.vx+=b.vx*slide;b.vy+=b.vy*slide;
+    if(wear>.32)e.stats.skids++
+  }else{
+    // Restoring force points down the measured slope. A small limit keeps
+    // every ridge traversable, even at the inside of a narrow turn.
+    const gx=mix(z[k+1]-z[k],z[k+n+1]-z[k+n],h);
+    const gy=mix(z[k+n]-z[k],z[k+n+1]-z[k+1],a);
+    const scale=STEP*min(1450,455/max(.01,sqrt(gx*gx+gy*gy)));
+    b.vx-=gx*scale;b.vy-=gy*scale;
+    if(abs(gx)+abs(gy)>.09)e.stats.ridges++
+  }
+  // Distance sampling keeps a stalled marble from excavating a pit.
+  e.run[b.id]+=min(v*STEP,12);
+  if(e.run[b.id]<6)return;
+  const ds=e.run[b.id];e.run[b.id]=0;
+  const idx=e.cells,wt=e.weight;
+  evoBrush(e,x,y,0,false);
+  const end=e.len;
+  if(!end)return;
+  if(e.mode===1){
+    for(let p=0;p<end;p++){
+      const u=idx[p];z[u]=min(1,z[u]+wt[p]*ds*.0092);
+      e.stats.peak=max(e.stats.peak,z[u])
+    }
+  }else{
+    const dx=-b.vy/v*23,dy=b.vx/v*23;
+    const share=evoBrush(e,x+dx,y+dy,end,true)+evoBrush(e,x-dx,y-dy,e.len,true);
+    if(share<1)return;
+    let moved=0;
+    for(let p=0;p<end;p++){
+      const u=idx[p],dz=min(z[u]+.9,wt[p]*ds*.013*(1+max(0,z[u])));
+      z[u]-=dz;moved+=dz
+    }
+    for(let p=end;p<e.len;p++){
+      const u=idx[p];z[u]+=wt[p]*moved/share;
+      e.stats.peak=max(e.stats.peak,z[u])
+    }
+  }
+  e.updates++
+}
+// A soft relief map for the entire surface. Fixed grain avoids flickering
+// and the low-resolution texture is only rebuilt after a real change.
+function evoPaint(e){
+  const w=2*evoN,h=2*evoM,n=evoN,z=e.z,grass=e.mode===1;
+  if(!e.tex){
+    e.tex=surface(w,h);e.ctx=e.tex.getContext('2d');e.im=e.ctx.createImageData(w,h);
+    const noise=prng(71323);e.grain=new Float32Array(w*h);
+    for(let p=0;p<w*h;p++)e.grain[p]=(noise()-.5)*23
+  }
+  const data=e.im.data;
+  for(let j=0;j<h-2;j++)for(let i=0;i<w-2;i++){
+    const u=i+j*w,k=(i>>1)+(j>>1)*n,a=(i&1)*.5,b=(j&1)*.5;
+    const g=mix(mix(z[k],z[k+1],a),mix(z[k+n],z[k+n+1],a),b);
+    const p=u*4;
+    if(abs(g)<.014){data[p+3]=0;continue}
+    const dx=mix(z[k+1]-z[k],z[k+n+1]-z[k+n],b);
+    const dy=mix(z[k+n]-z[k],z[k+n+1]-z[k+1],a);
+    const shade=clamp((dy+dx*.5)*115,-56,60)+e.grain[u];
+    if(grass){
+      const track=ease((g-.18)/.79),glint=shade*.44+((i+2*j)%15<2?12:0);
+      data[p]=35+track*135+glint;data[p+1]=160+track*73+glint;data[p+2]=130+glint-track*18;
+      data[p+3]=min(113,21*g+145*g)
+    }else{
+      const hill=clamp(.25+g*.99),brush=shade*1.14;
+      data[p]=142+hill*112+brush;data[p+1]=48+hill*115+brush;
+      data[p+2]=64+hill*32+brush*.69;
+      data[p+3]=g<0?min(124,-g*220):min(212,365*g)
+    }
+  }
+  e.ctx.putImageData(e.im,0,0);e.stamp=clock;e.painted=e.updates
+}
+function evoFloor(r){
+  const e=r.evo;if(!e)return;
+  if(e.mode){
+    if(!e.updates)return;
+    if(e.painted!==e.updates&&clock-e.stamp>1/17)evoPaint(e);
+    if(e.tex)c.drawImage(e.tex,-2,-2,8*evoN,8*evoM);
+    return
+  }
+  for(const s of e.sparks){
+    const t=(clock-s.t)/.24;if(t>=1)continue;
+    const x=s.pad.x,y=s.pad.y,dx=x-s.x,dy=y-s.y;
+    const d=sqrt(dx*dx+dy*dy)||1;
+    c.save();c.globalAlpha=(1-t)*.94;
+    c.beginPath();c.moveTo(s.x,s.y);
+    for(let j=1;j<8;j++){
+      const q=j/8,l=sin(j*31.34+s.t*40)*6;
+      c.lineTo(s.x+dx*q-dy/d*l,s.y+dy*q+dx/d*l)
+    }
+    c.lineTo(x,y);c.strokeStyle='#b0ff4380';c.lineWidth=7;c.stroke();
+    c.strokeStyle='#efffb0';c.lineWidth=2.1;c.stroke();
+    const q=ease(t*1.6);star(s.x+dx*q,s.y+dy*q,9,'#fffdd6',4,.27,t*4);
+    c.restore()
+  }
+}
+function evoPad(p){
+  const age=clock-p.discharge,q=p.joules;
+  if(!q&&!(age<.31))return;
+  place(p.x,p.y);
+  if(q>0){
+    const a=q*clamp(1.2+.25*sin(clock*7));
+    c.save();c.globalAlpha=.4+.58*a;
+    rect(-49,-27,98,54,11,null,'#e2ff70',2.5);c.restore();
+    // Battery mounted on the lower lip leaves the direction/multiplier intact.
+    rect(-33,23,66,14,5,'#100934','#947ec0',1.45);
+    poly([-26,21,-19,21,-23,29,-18,29,-29,40,-25,32,-30,32],'#e7ff4e','#120b2a',1);
+    for(let j=0;j<5;j++){
+      rect(-14+j*9,26,7.4,7.8,1,'#423560');
+      const w=clamp(q*5-j)*7.4;if(w>.1)rect(-14+j*9,26,w,7.8,1,'#d9ff64')
+    }
+  }
+  if(age<.31){
+    const t=age/.31;c.globalAlpha=clamp((1-t)*2);
+    rect(-49-t*16,-27-t*13,98+t*32,54+t*26,12,null,'#e2ff64',4*(1-t)+.5);
+    star(43,-18-19*t,12,'#fbffab',4,.3,t*1.4);
+  }
+  c.restore()
+}
+
 function windUp(r){
  if(r.race===roundNo)return;
  r.race=roundNo;
  for(const d of r.machines){d.phase=rand()*TAU;
    d.note=null;d.perfect=-10;
    if(d.k==='N')resetNet(d);
+   if(d.k==='Q'){resetDeuce(d);r.deuce=d}
    if(d.k==='R')clearRacket(d);
    d.count=0;d.hit=-100;d.force=d.jolt=0;d.parts=[]}
  for(const p of r.pads){p.hit=-100;p.ph=rand()*TAU;p.count=0}
  for(const a of r.arrows)a.lit=-1;
- initPorts(r);
+ initPorts(r);evoInit(r);
  tickMachines(r,true);
 }
 function setRoom(id){
- room=getRoom(id);windUp(room);
+ room=getRoom(id);windUp(room);resetReview();
  for(const b of balls){b.racket=null;b.lastBat=b.hot=b.smash=-10;b.slice=0;b.done=false;b.origin=b.x;b.lane=b.y;b.dwell=0;b.stall=0;b.rescue=0;b.kick=0;b.hit=-100;b.cool=-1;b.inPad=null;b.device=null;b.reverseLock=-1;b.lastX=b.x;b.lastY=b.y;}
  for(const s of score)s.here=0;finished=0;opened=0;ranking=[];cam=id*W;phase='ready';phaseT=0;
 }
@@ -680,7 +1019,8 @@ function tickMachines(r,initial=false){
  }
  for(const d of r.machines){
   const {x,y,a,k,v,n}=d,t=clock*v+d.phase;
-  if(k==='R'){
+  if(k==='Q')deuceMotion(r,d,initial);
+  else if(k==='R'){
    const ang=a+.94*sin(t)+.08*sin(t*2),u=cos(ang),w=sin(ang),z=n/116;
    tickRacket(d,ang,z,initial);
   }else if(k==='L'){
@@ -731,6 +1071,7 @@ function devices(b){
    const len=sqrt(D)||.001,nx=rx/len,ny=ry/len;
    const depth=min(7,w-len+.005);b.x+=nx*depth;b.y+=ny*depth;
    let ux=p.vx-p.om*(dy-ny*radius),uy=p.vy+p.om*(dx-nx*radius);
+   if(d.k==='Q'){pushDeuce(d,b,i,p,nx,ny,ux,uy,j);continue}
    if(d.k==='R'){
      const before=d.count;
      racketHit(d,i,b,p,j,nx,ny,ux,uy);
@@ -805,6 +1146,7 @@ function drive(b){
    if(b.inPad!==p&&clock-b.cool>.15&&(!p.reverse||clock>b.reverseLock)){
      const m=hypot(b.vx,b.vy),kick=(p.power-1)*clamp(m,forward*.75,420);
      b.vx+=cos(p.angle)*kick;b.vy+=sin(p.angle)*kick;b.kick=.23;
+     evoBoost(b,p);
      b.cool=p.hit=clock;p.count++;if(p.reverse)b.reverseLock=clock+1.3;
      burst(b.x,b.y,padColors[p.power],.92)
    }
@@ -826,6 +1168,7 @@ function drive(b){
    ax=2150*(ux*co-uy*si);ay=2150*(uy*co+ux*si);
  }
  b.vx+=(ax-b.vx*pull)*STEP;b.vy+=(ay-b.vy*pull)*STEP;
+ evoDrive(b,x,y);
 }
 function mark(b){
  b.done=true;finished++;ranking.push(b.id);
@@ -836,6 +1179,11 @@ function mark(b){
 const waitTime=()=>room.id===0?5:1;
 function step(){
  if(paused||guide)return;
+ if(review){
+   review.t+=STEP;
+   if(review.t>=review.span)finishReview();
+   return
+ }
  const off=room.id*W;
  clock+=STEP;phaseT+=STEP;
  if(phase==='results'){
@@ -852,10 +1200,11 @@ function step(){
  }
  const freeze=phase==='ready'&&room.id===0;
  if(!freeze){
+  if(phase==='run')evoTick(room);
   serviceFeed(room);
   let peak=0;
   for(const b of balls){
-   b.prev=b.x;b.kick=max(0,b.kick-STEP);
+   b.prev=b.x;b.prevY=b.y;b.kick=max(0,b.kick-STEP);
    drive(b);b.spin*=.991;spinFlight(b,STEP);
    peak=max(peak,speedLimit(b));
    b.rot+=(b.spin+.017*(b.vx+b.vy))*STEP;
@@ -892,8 +1241,10 @@ function step(){
   }
   }
   for(let i=room.shots.length-1;i>=0;i--)if(room.shots[i].collect>.18)room.shots.splice(i,1);
+  if(phase==='run')recordFinishFrame();
   let crossed=null;
   for(const b of balls){
+   if(room.deuce)deucePass(b);
    if(!b.done&&b.x>=off+finishX&&abs(b.y-room.exit)<118&&phase==='run'){
      (crossed||(crossed=[])).push({b,t:clamp((off+finishX-b.prev)/max(.001,b.x-b.prev))});
    }
@@ -906,14 +1257,12 @@ function step(){
     while(b.trail.length&&clock-b.trail[0][2]>.2)b.trail.shift();
    }
   }
-  if(crossed)for(const c of crossed.sort((a,b)=>a.t-b.t))mark(c.b);
+  if(crossed)for(const c of crossed.sort((a,b)=>a.t-b.t)){
+    mark(c.b);recordArrival(c.b,c.t)
+  }
  }
  if(enableFx&&fx.length)fx=fx.filter(f=>clock-f.born<f.life);
- if(phase==='run'&&finished===20){
-   for(const t of score)t.history.push(t.pts);
-   results.push({ranking:ranking.slice(),time:phaseT});
-   phase=room.id===COUNT-1?'results':'pan';phaseT=0;
- }
+ if(phase==='run'&&(recorded.queue.length||finished===20))finishReview();
 }
 
 // The illuminated bottom tape shows tension. Torn yarns retract with the physical mesh.
@@ -1820,7 +2169,8 @@ function drawGate(d){
 }
 function machineArt(d){
  const {k,x,y,a,n}=d,p=d.parts[0],flash=clamp(1-(clock-d.hit)*5.1);
- if(k==='R'){
+ if(k==='Q')drawFork(d);
+ else if(k==='R'){
    place(x,y,a);
    c.beginPath();c.arc(0,0,n,-.94,.94);c.setLineDash([3,8]);fill(null,'#efe3ff63',2);c.restore();
    disk(x,y,18,'#7760aa',ink,4);disk(x,y,13,'#1a103e','#fee6ff',1.5);
@@ -2062,9 +2412,282 @@ function smashMark(b){
  c.restore()
 }
 
+// The silver springs shorten as the bar pivots toward their fixed lugs.
+function drawDeuceLever(c,d,t){
+  const tau=2*Math.PI,L=d.arm,A=d.theta,ink='#10092b',mint='#57ffe4',gold='#ffbd45';
+  const clamp01=x=>Math.min(1,Math.max(0,x));
+  const pulse=clamp01(1-(t-d.hit)*4.8),strength=clamp01(Math.abs(A)/.56);
+  const cap=(fill,stroke,w)=>{
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
+  };
+  const disk=(x,y,r,...q)=>{c.beginPath();c.arc(x,y,r,0,tau);cap(...q)};
+  const line=(x,y,u,v,s,w)=>{c.beginPath();c.moveTo(x,y);c.lineTo(u,v);cap(null,s,w)};
+  const box=(x,y,w,h,k,...q)=>{c.beginPath();c.roundRect(x,y,w,h,k);cap(...q)};
+  const metal=h=>{
+    const g=c.createLinearGradient(0,-h,0,h);
+    ['#b2a2ef','#fffaff','#7967ac','#473673','#ac8bdf','#423164'].forEach((v,i)=>g.addColorStop(i/5,v));
+    return g
+  };
+  c.save();c.translate(d.x,d.y);c.rotate(d.a);c.lineJoin=c.lineCap='round';
+  for(const side of [-1,1]){
+    c.save();c.scale(side,1);
+    const col=side>0?gold:mint,s=A*side;
+    // Indexed dial is fixed to the court, showing the neutral axis and travel limits.
+    c.beginPath();c.arc(0,0,L,-.56,.56);cap(null,'#10072c9a',4);
+    for(let j=-4;j<=4;j++){
+      c.save();c.rotate(j*.14);
+      const major=j===0||Math.abs(j)===4;
+      line(L-(major?5:2),0,L+(major?5:2),0,ink,major?4:2.7);
+      line(L-(major?4:1.5),0,L+(major?4:1.5),0,major?col:'#e3d7ff',major?2:1.2);
+      c.restore()
+    }
+    if(strength>.05){
+      c.beginPath();c.arc(0,0,L,Math.min(0,s),Math.max(0,s));cap(null,col,2.2)
+    }
+    const radius=Math.min(.57*L,35),x=radius*Math.cos(s),y=radius*Math.sin(s);
+    const u=radius*.64,v=-radius*.78,dist=Math.hypot(x-u,y-v);
+    c.save();c.translate(u,v);c.rotate(Math.atan2(y-v,x-u));
+    line(0,0,dist,0,'#130a32bd',7);line(0,0,dist,0,'#7869ac',3.2);
+    c.beginPath();c.moveTo(0,0);
+    for(let i=1;i<11;i++)c.lineTo(dist*i/11,(i%2?1:-1)*3.45);
+    c.lineTo(dist,0);cap(null,ink,3.7);cap(null,'#d6caff',1.65);
+    disk(0,0,4.2,'#5b4786',ink,1.8);disk(0,0,2,col);
+    c.restore();c.restore()
+  }
+  c.save();c.rotate(A);
+  box(-L-11,-6,L*2+22,21,11,'#0b062586');
+  box(-L-10,-10,L*2+20,20,10,metal(10),ink,3.4);
+  box(-L-7,-6,L*2+14,12,6,'#342557',ink,1.6);
+  for(const side of [-1,1]){
+    const col=side>0?gold:mint,active=clamp01(A*side/.56);
+    c.save();c.scale(side,1);
+    const pad=Math.min(26,L-18),end=L+9.5,start=end-pad;
+    if(start>20){
+      const step=(start-17)/3;
+      for(let i=0;i<3;i++){
+        const x=17+i*step;
+        c.beginPath();c.moveTo(x,-3.3);c.lineTo(x+3,0);c.lineTo(x,3.3);
+        cap(null,active*3+pulse>i+.25?col:'#a09abd',2.6)
+      }
+    }
+    box(start-2,-10,pad+2,20,8,side>0?'#b64b0c':'#107e89',ink,2.4);
+    box(start,-8,pad-1,13.5,6.5,col);
+    box(start+3,-6,pad-8,2.7,1.4,'#ffffffd0');
+    for(let j=0;j<2;j++)line(start+4+4*j,-1,start+2+4*j,3,'#160f3266',1.7);
+    disk(L+1,.2,3.6,ink);disk(L+1,-.45,2.35,'#f9faff');
+    if(active+pulse>.015){
+      c.save();c.globalAlpha*=clamp01(active+.78*pulse);
+      const h=c.createRadialGradient(L,0,1,L,0,25);
+      h.addColorStop(0,col+'b8');h.addColorStop(1,col+'00');disk(L,0,25,h);
+      c.restore()
+    }
+    c.restore()
+  }
+  disk(0,1.8,18.4,ink);disk(0,0,17.6,metal(17),ink,2.6);
+  disk(0,0,13.9,'#20133c',ink,1.6);
+  for(const side of [-1,1]){
+    const ang=side>0?0:Math.PI;
+    c.beginPath();c.arc(0,0,12.6,ang-1.13,ang+1.13);cap(null,side>0?gold:mint,2.3)
+  }
+  // Tennis insignia turns with the axle.
+  c.rotate(.54);
+  disk(0,0,9.5,pulse>.55?'#ffffff':strength<.12?'#e0ff58':A>0?gold:mint,ink,1.2);
+  for(const s of [-1,1]){
+    c.beginPath();c.moveTo(s*6,-6.7);c.bezierCurveTo(s*.9,-3,s*.9,3,s*6,6.7);cap(null,ink,1.8)
+  }
+  disk(-2.1,-5.1,1.8,'#ffffffd7');c.restore();c.restore()
+}
+
+// Linked amber and mint jaws travel opposite each other. Their markings are
+// in lever coordinates even on upside-down courts.
+function drawFork(d){
+ const m=d.dir;
+ place(d.x,d.y,d.a);
+ const gy=deuceDepth;
+ for(const side of [-1,1]){
+    const col=side>0?'#ffbd45':'#57ffe4';
+    const q=side*d.travel,edge=77+38*q,l=deuceReach-edge;
+    c.save();c.scale(side,1);
+    c.globalAlpha=.37+.37*max(q,0);
+    // Matching end lights and gate lights make the linkage visible.
+    const x=side*d.shift+d.arm*cos(d.theta),y=side*d.arm*sin(d.theta);
+    c.beginPath();c.moveTo(x,y);c.lineTo(90,42);c.lineTo(110,42);c.lineTo(110,gy-11);
+    fill(null,ink,6);fill(null,col,2.6);
+    c.globalAlpha=1;
+    for(let i=0;i<2;i++){
+      const z=gy+6-i*14+(clock*31%14);
+      if(q<-.6)break;
+      c.save();c.globalAlpha=.32+clamp(q)*.61;
+      place((edge+3)*.5,z,PI*.5);chev(0,0,9,col,4.3);c.restore();c.restore()
+    }
+    place(edge-8,gy);
+    rect(-1,-11,l+17,22,6,shade(0,-10,0,10,'#f6efff','#5c4981','#24173d','#8473b6'),ink,3);
+    rect(2,-7,l+10,14,3,'#140c32');
+    for(let j=3;j<l+2;j+=11){
+      poly([j+4,-6,j+10,-6,j+6,6,j,6],col)
+    }
+    rect(-1,-9,6,18,2,col);
+    c.restore();
+    rect(108,gy-16,23,32,7,shade(108,0,131,0,'#faf7ff','#82649a','#291c46'),ink,3);
+    rect(112,gy-12,14,24,5,'#1b132a');
+    disk(119,gy,5.4,col);
+    if(q>.18)glow(119,gy,32,col,q*.83);
+    if(clock-d.lastPass<.34&&d.lastSide===side)glow(48,gy,56,col,.7*(1-(clock-d.lastPass)/.34));
+    c.restore()
+ }
+ place(0,gy);
+ rect(-13,-24,26,48,10,shade(-12,0,12,0,'#baaff5','#382758','#624582','#ad92cd'),ink,3);
+ rect(-9,-20,18,40,7,'#1b102e');
+ for(const side of [-1,1]){
+   const col=side>0?'#ffbd45':'#57ffe4';
+   line(side*4,13,side*4,-13,'#4c395e',5);
+   line(side*4,13,side*4,-13*side*d.travel,col,4.5)
+ }
+ c.restore();c.restore();
+ c.save();c.translate(m*d.shift,0);drawDeuceLever(c,d,clock);c.restore()
+}
+// Finish review uses live positions sampled in the integrator. All dimensions
+// are measured in the unscaled 1920-wide court, including the center readouts.
+function drawReview(e){
+ const t=e.t,revealed=t>=2.14,vis=ease(t/.19)*ease((e.span-t)/.18);
+ const delay=t<.14?-1:min(0,(t-.14)*.5-1);
+ const z0=reviewSample(e,0,delay),z1=reviewSample(e,1,delay);
+ const mid=room.exit;
+ const cards=[e.first,e.last],marks=[z0,z1];
+ // Approach the line smoothly, zooming only as far as the recorded frame permits.
+ // Look a few physics frames ahead to keep both tags inside the camera.
+ if(!e.framing){
+   const z=e.framing=new Float32Array(147);
+   for(let j=0;j<147;j++){
+     let zoom=3.08;
+     for(let n=0;n<2;n++){
+       const k=j*6+3*n,x=e.samples[k],y=e.samples[k+1];
+       zoom=min(zoom,654/(max(0,finishX-x)+32),256/(abs(y-mid)+23),301/(max(0,x-finishX)+34))
+     }
+     z[j]=zoom
+   }
+   for(let i=1;i<147;i++)z[i]=min(z[i],z[i-1]*1.024);
+   for(let i=145;i>=0;i--)z[i]=min(z[i],z[i+1]*1.024);
+ }
+ const j0=e.end+delay/STEP,k=floor(j0);
+ const scale=mix(e.framing[k],e.framing[min(146,k+1)],j0-k)*(.86+.14*ease(t/.25));
+ const lineX=1470,cy=509;
+ const u=x=>lineX+(x-finishX)*scale,v=y=>cy+(y-mid)*scale;
+ const color='#d9ff45',lilac='#cabce3',aqua='#77ffed';
+ c.save();c.globalAlpha=vis;
+ rect(0,Y,W,H,0,'#080417c7');
+ // The frame originates at the finish stripe.
+ const q=1-vis;
+ c.translate((finishX-960)*q*.67,(mid+Y-540)*q*.6);
+ c.translate(960,540);c.scale(1-.51*q,1-.51*q);c.translate(-960,-540);
+ rect(63,153,1796,797,32,'#080418c4');
+ rect(62,144,1796,794,32,shade(64,144,620,910,'#302049','#19112e','#130e26'),'#a389da',3);
+ // Left: calling graphics, live rank and distance from the center of each ball.
+ place(149,220);
+ for(let j=0;j<3;j++){
+   c.beginPath();c.arc(0,0,26,-.67+j*TAU/3,.67+j*TAU/3);fill(null,color,4)
+ }
+ ballIcon(0,0,14,color,ink);c.restore();
+ txt('HAWK-EYE',201,219,62,snow,'left','Italic',388);
+ letters('FINISH REVIEW',114,286,21,lilac,3);
+ line(113,322,592,322,'#51406c',2);
+ for(let n=0;n<2;n++){
+   const q=cards[n],spot=marks[n],team=q.team,col=COL[team],y=405+n*161;
+   const dx=finishX-spot.x,over=max(0,abs(spot.y-mid)-111);
+   const distance=hypot(dx,over);
+   const unit=distance<.005?'ON LINE':dx>0||over>0?'TO LINE':'PAST LINE';
+   rect(111,y-63,478,130,17,'#140d299c','#483563',1.8);
+   rect(111,y-43,5,86,2,col);
+   orb(team,q.num,172,y,36,spot.rot);
+   txt(TEAM[team]+'  '+tiny(q.num+1),232,y-23,34,col,'left','Italic');
+   txt(revealed?'P'+tiny(q.rank):'',556,y-23,36,n===0?color:snow,'right','Board');
+   txt(distance.toFixed(2)+' px',232,y+24,29,snow,'left','Display',177);
+   txt(unit,557,y+23,23,lilac,'right','Board');
+ }
+ if(revealed){
+   txt(e.delta<.0005?'<0.001s':e.delta>=.0495?'<0.050s':e.delta.toFixed(3)+'s',110,726,95,color,'left','Italic',358);
+   txt('DIFFERENCE',114,797,37,snow,'left','Board',290);
+   for(let j=0;j<3;j++)chev(514+j*20,733,17,color,8)
+ }else{
+   letters('CENTER TO LINE',114,721,21,lilac,2);
+   txt('TRACKING',112,787,57,snow,'left','Italic');
+   for(let i=0;i<5;i++)rect(464+i*23,767,12,34,3,i<1+floor(t*10)%5?color:'#544465')
+ }
+ // Right: precision finish camera. The actual silhouette of the finish lane
+ // and its center stripe stay aligned with the recorded centers at every zoom.
+ c.save();c.beginPath();c.roundRect(639,175,1188,660,20);c.clip();
+ const tint=['#193d68','#134449','#543243'][floor(room.id/9)];
+ rect(639,175,1188,660,0,shade(0,185,0,835,'#100d27','#231a41','#100d27'));
+ rect(lineX,v(mid-114),500,scale*228,0,tint);
+ c.save();c.globalAlpha*=.73;
+ c.drawImage(room.board,u(0),v(0),W*scale,H*scale);
+ c.restore();
+ rect(639,175,1188,660,0,shade(0,175,0,835,'#100b2c81','#13184366','#100b2c79'));
+ for(let j=-44;j<=20;j++){
+   const x=u(finishX+j*25);
+   if(x>639&&x<1827)line(x,175,x,835,j%4?'#b3a6ff17':'#acc2ff32',1.4)
+ }
+ for(let j=-15;j<=15;j++)line(639,v(mid+25*j),1827,v(mid+25*j),'#afbeff18',1.2);
+ for(const side of [-1,1]){
+   const y=v(mid+114*side);
+   line(u(1750),y,1827,y,'#7e65ce',7);line(u(1750),y,1827,y,'#d5bfff',2.5)
+ }
+ const tape=18*scale;
+ c.save();c.beginPath();c.rect(lineX-tape-9,v(mid-111),tape*2+18,222*scale);c.clip();
+ rect(lineX-tape,175,tape*2,660,0,'#09071c66');
+ for(let j=-28;j<28;j++)rect(lineX-(j%2===0?tape:0),cy+j*tape,tape,tape,0,'#d1d7ff28');
+ line(lineX,175,lineX,835,'#d9ff4642',16);line(lineX,175,lineX,835,color,3);c.restore();
+ for(let j=-84;j<=34;j++){
+   const x=lineX+j*scale*10;
+   if(x<650||x>1817)continue;
+   line(x,834,x,834-(j%5?10:22),j?'#a69cb6':color,2)
+ }
+ const onTop=z0.y<=z1.y?0:1;
+ for(let n=0;n<2;n++){
+   const p=marks[n],id=cards[n],col=COL[id.team],x=u(p.x),y=v(p.y);
+   for(let j=19;j>0;j--){
+     const a=reviewSample(e,n,max(-1,delay-j*.011)),b=reviewSample(e,n,max(-1,delay-(j-1)*.011));
+     c.save();c.globalAlpha*=.49*(1-j/20);
+     line(u(a.x),v(a.y),u(b.x),v(b.y),col,scale*(.7+9*(1-j/20)));c.restore()
+   }
+   const s=n===onTop?-1:1,hy=clamp(y+s*(scale*R+38),236,788);
+   line(x,y,x,hy,col+'cb',2);
+   const endY=abs(p.y-mid)>111?v(mid+111*Math.sign(p.y-mid)):hy;
+   line(x,hy,lineX,endY,'#f9f8ff',2.2);
+   line(lineX,endY-7,lineX,endY+7,color,3);disk(x,hy,4,snow);
+   const tagX=clamp(x-91,696,1750);
+   rect(tagX-51,hy-18,102,36,9,'#0d0928eb',col,1.8);
+   txt(TEAM[id.team][0]+' '+tiny(id.num+1),tagX,hy+1,23,col,'center','Display');
+ }
+ for(let n=0;n<2;n++){
+   const id=cards[n],p=marks[n],x=u(p.x),y=v(p.y);
+   orb(id.team,id.num,x,y,R*scale,p.rot);
+   if(revealed&&n===0)disk(x,y,R*scale+4,null,color,2.8);
+   line(x-11,y,x+11,y,'#10072f',3);line(x,y-11,x,y+11,'#10072f',3);
+   disk(x,y,4,'#fff','#0f0724',2);
+ }
+
+ rect(lineX-54,180,108,33,6,color);txt('FINISH',lineX,197,23,ink,'center','Board');
+ c.restore();
+ rect(639,175,1188,660,20,null,'#7659ac',2.4);
+ line(113,861,1806,861,'#504169',2);
+ letters('COURT  '+tiny(room.id+1),114,899,21,snow,1.4);
+ rect(276,876,200,44,9,'#0f0a24e8','#705a98',1.3);
+ disk(298,898,6.5,revealed?color:aqua);
+ letters(revealed?'DECISION':'0.5×  REPLAY',316,898,19,snow,1.25);
+ txt('144 Hz',586,898,22,lilac,'right');
+ rect(641,892,903,10,5,'#4a3865');
+ const f=clamp(1+delay);
+ if(f)rect(641,892,903*f,10,5,color);
+ disk(641+903*f,897,8,snow);
+ txt((delay<0?'−':'')+abs(delay).toFixed(3)+' s',1814,899,27,snow,'right');
+ c.restore()
+}
+
 function drawBoard(r){
  const off=r.id*W;if(!r.board)bake(r);
- place(off,Y);c.beginPath();c.rect(0,0,W,H);c.clip();c.drawImage(r.board,0,0);
+ place(off,Y);c.beginPath();c.rect(0,0,W,H);c.clip();c.drawImage(r.board,0,0);evoFloor(r);
  for(const a of r.arrows){
    for(const b of balls){
     const dx=b.x-off-a.x;if(abs(dx)>43)continue;
@@ -2072,7 +2695,7 @@ function drawBoard(r){
    }
    if(clock-a.lit<.21)floorArrow(a,clamp(1-(clock-a.lit)/.21)*.93);
  }
- for(const p of r.pads)drawBooster(p);
+ for(const p of r.pads){drawBooster(p);evoPad(p)}
  drawPorts(r);
  for(const d of r.machines)machineArt(d);
  drawFelt(r);
@@ -2226,6 +2849,7 @@ function infoCard(){
  ['Ball Machine','Rackets can return shots. Catch bays reload the launcher.'],
  ['Sweet Spot','Center hits smash at 3×. Off-center strings add spin.'],
  ['Racket Frame','The rim kicks hard. The grip gives a softer bounce.'],
+ ['Deuce Gate','Hit one end to open its lane and narrow the other.'],
  ['Kick Ball','A giant spring-loaded tennis ball kicks back.'],
  ['Serve Machine','Rollers fire marbles through a narrow channel.'],
  ['Topspin Wheel','The spinning rim transfers sideways momentum.'],
@@ -2233,15 +2857,26 @@ function infoCard(){
  ['Drop Shot','A soft string bed absorbs speed as it tightens.']];
  txt('COURT MACHINES',left,-180,31,acid,'left','Board');
  for(const [i,p] of list.entries()){
-   const y=-134+i*54;txt(p[0],left,y,21,snow);txt(p[1],left,y+23,18,'#c5bcdd','left','Display',515)
+   const y=-139+i*49;txt(p[0],left,y,20,snow);txt(p[1],left,y+22,18,'#c5bcdd','left','Display',515)
  }
  line(14,-171,14,311,'#4d366f',2);
- txt('MATCH RULES',58,-168,32,acid,'left','Board');
- const lines=['Four teams. Five marbles each.','Three sets of nine courts. Each finish earns','20 points for first place down to 1 for last.','The highest total wins. Ties go to more','firsts, then lower combined finish time.'];
- lines.forEach((s,i)=>txt(s,58,-112+33*i,21,i?'#d0c6e8':snow,'left','Display',490));
- txt('FLOOR BOOSTS',58,88,32,acid,'left','Board');
- for(let i=0;i<3;i++)drawBooster({x:113+147*i,y:154,angle:0,power:[1.5,2,3][i],hit:-15,reverse:i===2});
- ['Red edges mark reverse boosts.','Small arrows light up under each marble.','Striped gates open shortcuts.'].forEach((s,i)=>txt(s,58,218+33*i,21,'#d0c6e8','left','Display',485));
+ txt('MATCH RULES',58,-180,31,acid,'left','Board');
+ const info=(s,y)=>txt(s,58,y,19,'#e7dcff','left','Display',500);
+ info('Four teams of five. Each court awards 20 points',-140);
+ info('for first down to 1 for last. Most points wins.',-114);
+ info('Ties go to more wins, then lower total time.',-88);
+ txt('HAWK-EYE',58,-40,29,acid,'left','Board');
+ info('Under 0.050 s apart? The last second replays',-4);
+ info('at half speed. Each center decides the finish.',22);
+ txt('COURT EVOLUTION',58,67,29,acid,'left','Board');
+ for(let i=0;i<3;i++){
+   const y=106+i*31;
+   txt(['HARD','GRASS','CLAY'][i],58,y,21,['#8cf7ff','#84ffb9','#ffab9a'][i],'left','Board');
+   txt(['Hard hits charge nearby boost pads.','Traffic wears fast lanes into the turf.','Ridges of displaced clay steer marbles.'][i],143,y,19,'#e7dcff','left','Display',410)
+ }
+ for(let i=0;i<3;i++)drawBooster({x:111+167*i,y:231,angle:0,power:[1.5,2,3][i],hit:-15,reverse:i===2});
+ info('Red edges mark reverse boosts. Arrows light up',288);
+ info('under marbles. Striped gates open shortcuts.',314);
  c.restore()
 }
 function rallyCard(){
@@ -2290,6 +2925,7 @@ function render(){
  header();footer();
  if(phase==='pan')rallyCard();
  if(phase==='results')podium();
+ if(review)drawReview(review);
  if(guide)infoCard();
  else if(paused){
   rect(0,Y,W,H,0,'#09022132');rect(796,488,328,104,21,'#160e30f5','#c1a1f7',2);
