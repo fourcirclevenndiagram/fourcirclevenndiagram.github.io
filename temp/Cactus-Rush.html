@@ -265,8 +265,8 @@ strong{color:#acecff}
 <button id="play" aria-label="Pause" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="glyph" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>
 <button id="backward" aria-label="Back ten seconds" title="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.6 8"/><text x="7" y="16" font-size="9" fill="currentColor" stroke="none">10</text></svg></button>
 <div id="timer"><span id="now">00:00</span><span id="duration"></span></div>
-<div id="timeline"><div class="track"><div id="fill"></div></div><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><output id="bubble"></output><input id="seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Race timeline"></div>
-<button id="list" title="Jump to a chapter (1–7)" aria-label="Chapters" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 5h2v2H3zm6 1h12M3 11h2v2H3zm6 1h12M3 17h2v2H3zm6 1h12"/></svg></button>
+<div id="timeline"><div class="track"><div id="fill"></div></div><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><output id="bubble"></output><input id="seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Race timeline"></div>
+<button id="list" title="Jump to a chapter (1–8)" aria-label="Chapters" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 5h2v2H3zm6 1h12M3 11h2v2H3zm6 1h12M3 17h2v2H3zm6 1h12"/></svg></button>
 <button id="speed" title="Playback speed (S)" aria-label="Playback speed">1×</button>
 <button id="view" title="Camera (C)" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg><span id="mode">Auto</span></button>
 <button id="fresh" title="New race (N)" aria-label="New race"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1.3 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></svg><span>New race</span></button>
@@ -287,6 +287,9 @@ strong{color:#acecff}
 <p>The first four finishers start with five drops each. Every four places cost one starting drop. Earlier marbles also launch faster. Hit the rails for three drops or the tank for five. Deliver the third drop to win the flower and knock nearby marbles away. Each bloom scores 1 point, or 5 for gold. Buds reopen after three seconds.</p>
 <h2>FLOOD ESCAPE  /  45 SECONDS</h2>
 <p>The higher your finish, the farther ahead of the wave you start. The surge can carry a marble back into contention. Get through the shrinking gate to score 20 points for first down to 1 for last. Marbles still inside at the buzzer score zero.</p>
+<h2>TITLE CLINCH</h2>
+<p>The moment no rival can catch the leader, the camera follows the decisive marble for five seconds at 0.2× speed. Even a rival crossing can use up the last place worth enough points to win. If the clock decides the title, the camera follows the closing gate. If the lead was already safe before Flood Escape, the decisive Bloom Basin finish is replayed after the final event.</p>
+<p>The standings stay up for 20 seconds. Racing continues behind them. Every remaining escape still counts until the 45-second limit. Beyond the line, the current carries the marbles around the cactus in the Bloom Pool.</p>
 <h2>TRACK GUIDE</h2>
 <ul>
 <li>Floor arrows light up as marbles pass. Cyan, amber and pink boosters launch along the arrow at 1.5×, 2× and 3×. Some pivot or face upstream.</li>
@@ -294,13 +297,13 @@ strong{color:#acecff}
 <li><strong>Prickle pads</strong> kick marbles away. <strong>Whirlpools</strong> pull them into a turning current. <strong>Rain cannons</strong> fire angled water jets.</li>
 </ul>
 <h2>REPLAY</h2>
-<p>Drag the timeline to revisit any moment. Open Chapters or press 1–7 to jump to a race, event or the final standings. During races you can follow the field, chase the leader, watch a whole sector or see the map and all 20 positions. Each bonus event has its own broadcast camera.</p>
+<p>Drag the timeline to revisit any moment. Open Chapters or press 1–8 to jump to a chapter. Press 7 for the title clinch or 8 for the standings. During races you can follow the field, chase the leader, watch a whole sector or see the map and all 20 positions. Each bonus event has its own broadcast camera.</p>
 <p>Space pauses. Arrow keys skip five seconds. C changes the camera, S changes speed and F toggles fullscreen. New race shuffles the grid and machine timing.</p>
 </dialog>
 </main>
 <script id="engine">
 'use strict';
-const W=1728,H=972,BH=840,MAP=BH*3,LR=66,R=11.6,TAU=Math.PI*2,DT=1/90,FPS=30,START=4,END=15;
+const W=1728,H=972,BH=840,MAP=BH*3,LR=66,R=11.6,TAU=Math.PI*2,DT=1/90,FPS=30,START=4,END=20;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), mix=(a,b,t)=>a+(b-a)*t, sq=x=>x*x;
 const smooth=x=>(x=clamp(x),x*x*(3-2*x)), hyp=(a,b)=>Math.sqrt(a*a+b*b);
 function randomizer(s){return ()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
@@ -1018,7 +1021,7 @@ function simFlood(seed,order){
   crossed.sort((a,b)=>(b.x-floodGoal)/Math.max(1,b.vx)-(a.x-floodGoal)/Math.max(1,a.vx));
   for(let b of crossed){
    b.done=true;let time=t-clamp((b.x-floodGoal)/Math.max(1,b.vx),0,DT),points=20-m.finish.length;
-   m.escaped[b.id]=time;m.finish.push({id:b.id,t:time,points,x:floodGoal,y:b.y});score[b.id/5|0]+=points
+   m.escaped[b.id]=time;m.finish.push({id:b.id,t:time,points,x:floodGoal,y:b.y,vx:b.vx,vy:b.vy});score[b.id/5|0]+=points
   }
   if(k%3===0)capture()
  }
@@ -1036,6 +1039,123 @@ function gamePoints(i,raw){
  return raw.map(v=>Math.floor(v/(i===0?2:1)+.0001))
 }
 const sumTeams=(a,b)=>a.map((v,i)=>v+b[i]);
+// A win is locked as soon as the best legal finish of every rival falls short.
+// A marble can still time out, so unearned Flood Escape points have a zero floor.
+const CLIP=5, SLOW=.2, POOL_W=600, POOL_H=660, REEF=69;
+function titleOrder(sum,escape,bloom){
+ return [0,1,2,3].sort((a,b)=>sum[b]-sum[a]||escape[b]-escape[a]||bloom[a]-bloom[b])
+}
+function maxPlaces(next,n){return n*(2*next-n+1)/2}
+function decidedBy(prior,m,bloom,lap){
+ const earned=[0,0,0,0],left=[5,5,5,5];
+ let leader;
+ function check(index){
+  leader=titleOrder(sumTeams(prior,earned),earned,bloom)[0];
+  const points=prior[leader]+earned[leader];
+  let rival=-1,cap=-Infinity,tie='';
+  for(let j=0;j<4;j++)if(j!==leader){
+   const possible=earned[j]+maxPlaces(20-index,left[j]),total=prior[j]+possible;
+   if(total>points||total===points&&(possible>earned[leader]||
+      possible===earned[leader]&&bloom[j]<bloom[leader]))return null;
+   if(total>cap){
+    cap=total;rival=j;
+    tie=total===points?(possible===earned[leader]?'BLOOM BASIN':'FLOOD ESCAPE'):''
+   }
+  }
+  return {points,rival,cap,tie}
+ }
+ // If even a perfect final cannot change first place, finish showing the event.
+ // Track the actual marble that put the previous sector beyond reach.
+ const early=check(0);
+ if(early){
+  const pts=roadPoints(lap.order),tally=prior.map((v,i)=>v-pts[i]),rem=[5,5,5,5];
+  let subject=lap.order.find(id=>Math.floor(id/5)===leader);
+  for(let k=0;k<20;k++){
+   const id=lap.order[k],j=id/5|0;
+   tally[j]+=20-k;rem[j]--;
+   const floor=tally[leader]+rem[leader]*(rem[leader]+1)/2;
+   if(tally.every((v,i)=>i===leader||v+maxPlaces(19-k,rem[i])+90<floor)){subject=id;break}
+  }
+  return {...early,kind:'secured',id:subject,rank:1+lap.order.indexOf(subject),award:20-lap.order.indexOf(subject),t:m.finish.length===20?m.finish[19].t:m.duration}
+ }
+ for(let i=0;i<m.finish.length;i++){
+  const e=m.finish[i],j=e.id/5|0;
+  earned[j]+=e.points;left[j]--;
+  const proof=check(i+1);
+  if(proof)return {...proof,kind:'crossing',id:e.id,rank:i+1,award:e.points,t:e.t}
+ }
+ // The gate, not an arbitrary marble, decides a win sealed by the 45 s buzzer.
+ const scores=sumTeams(prior,earned),runner=titleOrder(scores,earned,bloom)[1];
+ return {kind:'timeout',id:-1,t:m.duration,rival:runner,cap:scores[runner],points:scores[leader],
+  tie:scores[leader]===scores[runner]?(earned[runner]===earned[leader]?'BLOOM BASIN':'FLOOD ESCAPE'):''}
+}
+function floodPoints(m,t){
+ const p=[0,0,0,0];
+ for(const e of m.finish){if(e.t>t)break;p[e.id/5|0]+=e.points}
+ return p
+}
+// The exit is one way. From the crossing onwards a separate downstream solver
+// carries escaped marbles into the garden without affecting the finish order.
+function poolCurrent(x,y,t){
+ const d=hyp(x,y)||1,twist=152+34*Math.sin(t*1.6+y*.019)+28*Math.cos(x*.029-t*1.23),
+       bend=1.12*(190+46*Math.sin(t*1.36+Math.atan2(y,x)*3)-d),inlet=clamp((-x-165)/110);
+ return [(x*bend-y*twist)/d+inlet*155,(x*twist+y*bend)/d+35*Math.cos(t*1.4-x*.016)]
+}
+function flowAfterFinish(m,end){
+ const live=[],r=14,cx=POOL_W/2,cy=BH/2;
+ let cursor=0;
+ for(let k=1;k<=Math.ceil(end*FPS)*3;k++){
+  const t=k*DT;
+  while(cursor<m.finish.length&&m.finish[cursor].t<=t){
+   const e=m.finish[cursor++];
+   live.push({id:e.id,at:e.t,x:-cx,y:e.y-cy,vx:e.vx??220,vy:e.vy??0})
+  }
+  if(!live.length&&k<=m.duration*90)continue;
+  for(const b of live){
+   const dt=Math.min(t-b.at,DT),[u,v]=poolCurrent(b.x,b.y,t);
+   b.vx+=(u-b.vx)*3.6*dt;b.vy+=(v-b.vy)*3.6*dt;
+   b.x+=dt*b.vx;b.y+=dt*b.vy
+  }
+  for(let sweep=0;sweep<3;sweep++){
+   for(let i=0;i<live.length;i++){
+    const a=live[i];
+    for(let j=0;j<i;j++){
+     const b=live[j],dx=b.x-a.x,dy=b.y-a.y,ds=dx*dx+dy*dy;
+     if(ds>=4*r*r)continue;
+     const d=Math.sqrt(ds)||.0001,nx=dx/d,ny=dy/d,pen=r-d*.5;
+     a.x-=pen*nx;a.y-=pen*ny;b.x+=pen*nx;b.y+=pen*ny;
+     const impulse=-.91*Math.min(0,(b.vx-a.vx)*nx+(b.vy-a.vy)*ny);
+     a.vx-=impulse*nx;a.vy-=impulse*ny;b.vx+=impulse*nx;b.vy+=impulse*ny
+    }
+   }
+   for(const a of live){
+    const d=hyp(a.x,a.y)||.001;
+    if(d<REEF+r){
+     const nx=a.x/d,ny=a.y/d,w=Math.min(0,a.vx*nx+a.vy*ny);
+     a.x=nx*(REEF+r);a.y=ny*(REEF+r);a.vx-=1.8*w*nx;a.vy-=1.8*w*ny
+    }
+    // A round-cornered tank with a one-way inlet, exactly matching its rails.
+    const corner=92,ax=cx-corner,ay=POOL_H/2-corner;
+    const dx=a.x-clamp(a.x,-ax,ax),dy=a.y-clamp(a.y,-ay,ay),len=hyp(dx,dy);
+    const enter=dx<0&&Math.abs(a.y)<178?1-smooth((t-a.at)/.16):0;
+    const pen=len-(corner-r+r*enter);
+    if(pen>0){
+     const nx=dx/len,ny=dy/len,w=Math.max(0,a.vx*nx+a.vy*ny);
+     a.x-=nx*pen;a.y-=ny*pen;a.vx-=1.76*w*nx;a.vy-=1.76*w*ny
+    }
+   }
+  }
+  if(k%3)continue;
+  const i=k/3;
+  if(i>=m.frames.length)m.frames.push(new Float32Array(m.frames.at(-1)));
+  const f=m.frames[i];
+  for(const a of live){
+   f[2*a.id]=floodGoal+cx+a.x-f[44];f[2*a.id+1]=cy+a.y
+  }
+ }
+ m.hasGarden=true
+}
+
 function tournament(seed){
  const r=simulate(seed),chapters=[],sheet=[],modes=[simHeist,simPin,simFlood];
  let now=0,total=[0,0,0,0];
@@ -1053,10 +1173,19 @@ function tournament(seed){
   chapters.push({kind:'game',i,start:now,play:now+BRIEF,stop:now+BRIEF+m.duration,end:now+BRIEF+m.duration+(i===2?0:REPORT),prior:total});
   total=sumTeams(total,bonus);sheet.push(bonus);now=chapters.at(-1).end
  }
- chapters.push({kind:'results',start:now,end:now+END,prior:total,i:2});
  const first=[0,1,2,3].map(team=>r.laps[2].order.findIndex(id=>(id/5|0)===team));
- r.finalOrder=[0,1,2,3].sort((a,b)=>total[b]-total[a]||sheet[5][b]-sheet[5][a]||first[a]-first[b]);
- r.duration=now+END;r.sheet=sheet;r.scores=total;r.chapters=chapters;
+ r.bloomRank=first;
+ r.finalOrder=titleOrder(total,sheet[5],first);
+ const last=chapters[5],m=r.minis[2];
+ const clinch=decidedBy(last.prior,m,first,r.laps[2]);
+ r.clinch=clinch;
+ const lock=last.play+clinch.t;
+ last.end=lock;
+ const show=lock+CLIP;
+ chapters.push({kind:'clinch',start:lock,end:show,prior:last.prior,i:2});
+ chapters.push({kind:'results',start:show,end:show+END,prior:total,i:2});
+ r.duration=show+END;r.sheet=sheet;r.scores=total;r.chapters=chapters;
+ flowAfterFinish(m,clinch.t+CLIP*SLOW+END+.1);
  return r
 }
 
@@ -1494,10 +1623,10 @@ function makeAssets(){
  }));
  balls=[];
  for(let i=0;i<20;i++){
-  let img=canvas(112,112),team=Math.floor(i/5),k=i%5,h=[354,208,49,144][team]+[-4,2,0,-2,4][k];
+  let img=canvas(336,336),team=Math.floor(i/5),k=i%5,h=[354,208,49,144][team]+[-4,2,0,-2,4][k];
   let HSL=l=>'hsl('+h+' '+(100-[0,6,3,1,7][k])+'% '+clamp(l+[1,4,-3,0,6][k],4,98)+'%)';
   drawing(img,()=>{
-   c.translate(56,56);
+   c.scale(3,3);c.translate(56,56);
    circle(0,5,46,'#070217b0');circle(0,0,40.5,HSL(23),'#080321',4);
    circle(0,0,38,rad(-12,-15,53,HSL(85),HSL(60),HSL(50),HSL(29),HSL(57)),HSL(78),2.4);
    arc(0,0,34,.55,2.08,HSL(67),3.2);
@@ -1770,8 +1899,8 @@ function currentEvents(t){
  while(lo<hi){let k=(lo+hi)>>1;if(a[k].t<t-1.22)lo=k+1;else hi=k}
  let j=lo;while(j<a.length&&a[j].t<=t)j++;return a.slice(lo,j)
 }
-function world(f,t,lap){
- const V=getCamera(t),events=currentEvents(t).filter(e=>e.t>lap.start);
+function world(f,t,lap,V=getCamera(t)){
+ const events=currentEvents(t).filter(e=>e.t>lap.start);
  const visible=(o,r=113)=>o.x>V.x-r&&o.x<V.x+V.w+r&&o.y>V.y-r&&o.y<V.y+V.h+r;
  rect(0,H0,W,BH,'#0d0820');
  local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();c.scale(V.z,V.z);c.translate(-V.x,-V.y);
@@ -2263,6 +2392,69 @@ function drawPin(m,t,f){
 }
 
 // Flood Escape • three pressure zones lead to the retracting spillway.
+// Downstream of the checkered line, the exact same marbles keep their momentum.
+// The checkered lane opens directly into the circulation tank.
+function garden(m,t,count,slot){
+ const live=count<20&&t<m.duration,col=live?ic:mint;
+ local(floodGoal,420);
+ const cx=POOL_W*.5,hh=POOL_H*.5;
+ const shell=grad(0,-hh,0,hh,'#9b64f9','#382263','#b58eff','#39236a','#7649c1');
+ box(-10,-hh-10,POOL_W+20,2*hh+20,102,'#160d30','#10091f',10);
+ box(-5,-hh-5,POOL_W+10,2*hh+10,97,shell,'#e2caff',2.5);
+ box(0,-hh,POOL_W,2*hh,92,grad(0,-hh,0,hh,'#1f2461','#154570','#232155'),'#090e2a',4);
+ c.save();c.clip();
+ glow(cx,0,316,'#2ae7e3',.26);
+ for(let j=0;j<4;j++){
+  const r=128+j*46;
+  circle(cx,0,r,null,'#88faf92f',1.6);
+  for(let n=0;n<9;n++){
+   const a=TAU*(n+.2*(j%2))/9,ripple=r+5*cos(2*a+t*1.3);
+   const x=ripple*cos(a),y=ripple*sin(a),u=poolCurrent(x,y,t);
+   chevron(cx+x,y,Math.atan2(u[1],u[0]),11,'#9bf7ff57',3.3)
+  }
+ }
+ for(let i=0;i<106;i++){
+  const r=92+(i*53.7)%303,a=2.4*i+(110+i%6*16)*t/r;
+  const x=cx+r*cos(a),y=r*sin(a);
+  if(i%4)arc(cx,0,r,a,a+.029+.013*(i%5),i%2?'#83f5ff48':'#dfffff60',1.65);
+  else circle(x,y,1.8+i%4,'#e6ffff83')
+ }
+ back();
+ // Glass inlet, bounded by the current aperture.
+ rect(-16,-slot+3,76,2*slot-6,grad(-16,0,60,0,'#1a5e8f','#244978','#24497800'));
+ for(let sign of [-1,1]){
+  line([-13,sign*slot,0,sign*slot],'#90faff',4);
+  mechanical(4,sign*slot,10,ic);
+  for(let j=0;j<4;j++)dot(119+j*118,sign*(hh+4),3);
+  for(let j=0;j<4;j++)line([115+j*110,sign*(hh+4),174+j*110,sign*(hh+4)],j%2?lilac:ic,3);
+ }
+ local(cx,0);
+ circle(1,5,REEF+5,'#08132ee0');
+ circle(0,0,REEF,grad(0,-75,0,75,'#fdf8bd','#ea9562','#693564','#ec9a62'),'#312044',3);
+ circle(0,0,REEF-9,'#1e1533','#ffecaf',2.3);
+ for(let j=0;j<12;j++){
+  const a=TAU*j/12;
+  circle(64*cos(a),64*sin(a),2,j<count*.6?mint:'#834983')
+ }
+ for(let j=0;j<5;j++)arc(0,0,REEF+6,t*.84+j*TAU/5,t*.84+j*TAU/5+.74,'#a3ffffba',3);
+ c.drawImage(botany[2][+(count>0)],-64,-64,128,128);back();
+ for(const e of m.finish){
+  const age=t-e.t;
+  if(age<0||age>.63)continue;
+  c.globalAlpha=.64*(1-age/.63);circle(cx,0,REEF+5+age*197,null,colors[e.id/5|0],4.5);c.globalAlpha=1
+ }
+ poly(cornerPanel(72,-404,456,47,14),'#130f2eed','#9664d4',1.8);
+ circle(104,-380,5.8,col);label('BLOOM POOL',124,-379,22,white,'Title','left');
+ label(count+' / 20 OUT',491,-379,22,col,'Score','right');
+ // Each lamp stores the color of the team that scored that place.
+ for(let n=0;n<20;n++){
+  const x=44+27*n,e=m.finish[n],lit=e&&t>=e.t;
+  circle(x,383,11.6,lit?colors[e.id/5|0]:'#1c1039',lit?white:'#896eac',1.3);
+  if(lit)label(e.points,x,383.5,14,ink)
+ }
+ back()
+}
+
 function drawFlood(m,t,f){
  const camera=f[44],left=camera-30,right=camera+W+30;
  const turquoise='#79fffe',bronze='#ffa94f';
@@ -2432,28 +2624,18 @@ function drawFlood(m,t,f){
   }
  }
  if(right>floodGateX-400){
-  const slot=floodRoute(floodGateX,t).aperture;
+  const slot=floodRoute(floodGateX,t).aperture*(1-smooth((t-m.duration)/.35));
   for(let s of [-1,1]){
    local(floodGateX,420+s*slot);c.scale(1,s);
    box(-22,0,44,390,9,grad(-22,0,22,0,'#170e30','#7041bf','#773bb0','#1e1140'),lilac,2);
    for(let n=16;n<405-slot;n+=31)poly([-16,n+10,-16,n+24,16,n+6,16,n-8],bronze);
    box(-30,-5,60,16,3,'#ff8047','#ffe295',3);mechanical(0,19,19,sun);back()
   }
-  for(let i=0;i<12;i++)for(let j=0;j<2;j++){
+  garden(m,t,count,slot);
+  if(slot>1)for(let i=0;i<12;i++)for(let j=0;j<2;j++){
    let gap=slot*2/12;rect(floodGoal+j*gap,420-slot+i*gap,gap,gap,(i+j)%2?white:ink)
   }
-  local(floodGoal+125,420);poly(cornerPanel(-78,-39,156,78,14),'#0e1132',mint,2);
-  label('ESCAPED',0,-18,20,mint);label(count+' / 20',0,12,29,white,'Score');back();
-  if(camera>floodGoal-1740){
-   poly(cornerPanel(floodGoal+30,610,186,198,18),'#140e31','#894ea3',2);
-   label('RESCUE POINTS',floodGoal+122,638,21,sun)
-  }
-  for(let row=0;row<4;row++)for(let col=0;col<5;col++){
-   let j=row*5+col,x=floodGoal+53+col*35,y=671+row*34;
-   let o=m.finish[j],lit=o&&o.t<=t;
-   circle(x,y,13.5,lit?colors[o.id/5|0]:'#130b2d',lit?white:'#8c77a9',1.25);
-   if(lit)label(o.points,x,y,16,'#110c24')
-  }
+
   for(let q of m.finish){
    let u=t-q.t;
    if(u<0||u>.94)continue;
@@ -2473,19 +2655,6 @@ function drawFlood(m,t,f){
   c.globalAlpha=1
  }
  back();
- if(count===20){
-  const dt=t-m.finish[19].t,fade=smooth(dt/.34);
-  local(746,417);c.globalAlpha=fade;c.scale(.92+fade*.08,.92+fade*.08);
-  poly(cornerPanel(-267,-72,534,144,25),grad(0,-70,0,70,'#312560','#100e33'),mint,3);
-  label('ALL 20 ESCAPED',0,-20,49,mint,'Title','center',true);
-  label('GREENHOUSE EVACUATED',0,33,22,white);
-  for(let j=0;j<2;j++)c.drawImage(botany[j][1],j?151:-273,-67,122,122);
-  for(let j=0;j<40;j++){
-    const a=2.41*j,d=1+dt*.52,q=1-dt*.34;
-    if(q>0)spark(268*d*cos(a),72*d*sin(a),q*(4+5*sin(j+6*dt)),j%2?mint:sun)
-  }
-  back()
- }
  back()
 }
 
@@ -2496,8 +2665,8 @@ const briefText=[
  ['The third drop claims the flower for your team.','Earlier finishers launch faster with more water.','BLOOM +1     •     GOLD +5     •     HIT THE RAILS TO REFILL'],
  ['Ride the wave through the narrowing exit.','Earlier finishers start farther from the flood.','FIRST OUT +20     •     LAST OUT +1     •     STRANDED +0']
 ];
-const actNames=['DEW VALLEY','WATER HEIST','PRICKLE PASS','CACTUS PINBALL','BLOOM BASIN','FLOOD ESCAPE','FINAL STANDINGS'];
-const actAt=t=>race.chapters.findIndex((q,k)=>t<q.end||k===6);
+const actNames=['DEW VALLEY','WATER HEIST','PRICKLE PASS','CACTUS PINBALL','BLOOM BASIN','FLOOD ESCAPE','TITLE CLINCH','FINAL STANDINGS'];
+const actAt=t=>race.chapters.findIndex((q,k)=>t<q.end||k===7);
 function playFrame(m,t){
  const x=clamp(t*FPS,0,m.frames.length-1),k=Math.floor(x+1e-7),a=m.frames[k],b=m.frames[k+1]||a;
  let z=new Float32Array(a);
@@ -2630,9 +2799,8 @@ function brief(m,q,t,base){
  }
 }
 function miniBalls(m,t,f){
- const trails=Array.from({length:7},(_,i)=>i?playFrame(m,t-.2*i/6):f);
+ const trails=Array.from({length:7},(_,i)=>!i?f:m.hasGarden?frameAtCamera(m,t-.2*i/6,f[44]):playFrame(m,t-.2*i/6));
  for(let k=0;k<20;k++){
-  if(m.escaped&&m.escaped[k]<=t)continue;
   const j=k*2;
   for(let a=6;a>0;a--){
    c.globalAlpha=(7-a)*.087;
@@ -2640,14 +2808,7 @@ function miniBalls(m,t,f){
   }
  }
  c.globalAlpha=1;
- for(let k=0;k<20;k++){
-  const j=k*2;
-  if(m.escaped&&m.escaped[k]<=t){
-   let u=(t-m.escaped[k])/.34;
-   if(u<1)ball(k,f[j]+u*68,f[j+1],14*(1-u));continue
-  }
-  ball(k,f[j],f[j+1],14)
- }
+ for(let k=0;k<20;k++)ball(k,f[k*2],f[k*2+1],14)
 }
 function eventAwards(q,m,t){
  const j=q.i,col=gameColors[j];
@@ -2669,7 +2830,7 @@ function eventAwards(q,m,t){
 }
 function miniScene(q,t){
  const m=race.minis[q.i],tt=clamp(t,0,m.duration),f=playFrame(m,tt);
- const bonus=gamePoints(q.i,Array.from(f.slice(40,44)));
+ const bonus=q.i===2?floodPoints(m,tt):gamePoints(q.i,Array.from(f.slice(40,44)));
  local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
  c.save();[drawHeist,drawPin,drawFlood][q.i](m,tt,f);c.restore();
  if(t<0)brief(m,q,t,f);
@@ -2677,41 +2838,178 @@ function miniScene(q,t){
  if(t>m.duration)eventAwards(q,m,t-m.duration);
  back();topLine(q,sumTeams(q.prior,bonus),tt);gameStrip(q,bonus,t,m)
 }
-function championship(q,t){
- const win=race.finalOrder[0],col=colors[win];
- rect(0,H0,W,BH,grad(0,H0,W,H,'#180b2c','#321850','#100923'));
- const rnd=randomizer(race.seed);
- for(let i=0;i<124;i++){
-  let x=rnd()*W,y=(rnd()*(BH+80)+(35+rnd()*58)*t)%(BH+80)-30;
-  local(x+18*sin(i+t),H0+y,t*1.5+i);
-  rect(-3,-6,6,12,colors[i%4]+'b8');back()
- }
- topLine(q,race.scores,t);
- local(W/2,H0+420);
- poly(cornerPanel(-736,-366,1472,732,42),grad(0,-366,0,366,'#342358','#1e123b','#100a22'),'#b888ff',3);
- glow(0,-254,244,col,.14);
- label('F I N A L    S T A N D I N G S',0,-298,25,lilac);
- label(teamName[win]+' WINS!',0,-221,96,col,'Title','center',true);
- for(let s of [-1,1])c.drawImage(botany[s===-1?0:1][1],s*455-87,-351,180,180);
- const head=['DEW VALLEY','HEIST','PRICKLE PASS','PINBALL','BLOOM BASIN','ESCAPE'];
- label('RANK',-651,-115,22,lilac);
- label('TEAM',-506,-115,22,lilac);
- for(let i=0;i<6;i++)label(head[i],-304+148*i,-115,21,i%2?gameColors[i/2|0]:lilac);
- label('TOTAL',605,-115,23,white);
- for(let j=0;j<4;j++){
-  let i=race.finalOrder[j],y=-53+86*j,hue=colors[i];
-  box(-699,y-37,1398,74,10,j===0?hue+'29':'#372354a8',j===0?hue:'#503679',2);
-  label('0'+(j+1),-651,y,32,white,'Score');ball(i*5,-560,y,20);label(teamName[i],-520,y,34,hue,'Title','left');
-  for(let k=0;k<6;k++){
-   const high=race.sheet[k][i]===Math.max(...race.sheet[k]);
-   label(race.sheet[k][i],-304+148*k,y,30,high?sun:white,'Score')
-  }
-  line([516,y-24,516,y+24],'#765a96',1.5);
-  label(race.scores[i],605,y,41,white,'Score')
- }
- label('GOLD NUMBERS MARK EACH EVENT LEADER     •     TIES GO TO FLOOD ESCAPE, THEN THE BEST BLOOM BASIN FINISH',0,301,22,'#c5b2e7');back();
- rect(0,H0+BH,W,48,'#130c23');label('3 SECTORS     •     3 EVENTS     •     20 MARBLES',864,H0+BH+24,23,lilac)
+// Camera and physics share a continuous time coordinate, including while seeking.
+function finishTime(h,elapsed){
+ return h.t+Math.min(CLIP,elapsed)*SLOW+Math.max(0,elapsed-CLIP)
 }
+function frameAtCamera(m,t,cam){
+ const f=playFrame(m,t),dx=f[44]-cam;
+ for(let k=0;k<40;k+=2)f[k]+=dx;
+ f[44]=cam;return f
+}
+// If no team could have caught the points leader even with 90 in Flood Escape,
+// show the exact archived Bloom Basin crossing after the last rescue.
+function bloomFinishReplay(h,elapsed,win){
+ const lap=race.laps[2],e=lap.records[h.rank-1];
+ const t=e.t-(CLIP-elapsed)*SLOW,f=frame(t),x=f[e.id*3],y=f[e.id*3+1];
+ const z=2.4+3.95*smooth(elapsed/1.24)+.88*smooth((elapsed-1.24)/3.76);
+ const w=W/z,height=BH/z;
+ const V={z,w,h:height,x:clamp(x-545/z,0,W-w),y:clamp(y-height/2,0,MAP-height)};
+ world(f,t,lap,V);
+ local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
+ spotlight(h,elapsed,(x-V.x)*z,(y-V.y)*z,z,win);
+ const curtain=1-smooth(Math.min(elapsed,CLIP-elapsed)/.21);
+ if(curtain>0){
+  rect(0,0,W,BH*curtain*.5,'#130b24');rect(0,BH-BH*curtain*.5,W,BH*curtain*.5,'#130b24');
+  rect(0,BH*curtain*.5,W,3,sun);rect(0,BH-BH*curtain*.5,W,3,sun)
+ }
+ back();
+ topLine({kind:'results',i:2},race.scores,t);
+ rect(0,H0+BH,W,48,'#130c23');
+ label('REPLAY     /     BLOOM BASIN',26,H0+BH+25,23,sun,'Title','left');
+ label('THE LEAD WAS ALREADY SAFE BEFORE FLOOD ESCAPE',W/2,H0+BH+25,22,white);
+ label('0.2×   SPEED',W-26,H0+BH+25,22,lilac,'Title','right')
+}
+
+function finaleScene(elapsed){
+ const h=race.clinch,m=race.minis[2],stage=race.chapters[5],win=race.finalOrder[0];
+ const secured=h.kind==='secured';
+ const t=finishTime(h,elapsed),age=elapsed-CLIP,board=age>=0;
+ if(secured&&!board){bloomFinishReplay(h,elapsed,win);return}
+ const ease=secured?1:smooth(age/1.15),intro=smooth(elapsed/1.08);
+ const action=intro*(1-ease),speedUp=smooth((elapsed-1)/4);
+ const f0=playFrame(m,t),gx=h.id<0?floodGateX:f0[h.id*2]+f0[44],gy=h.id<0?420:f0[h.id*2+1];
+ const zoom=1+action*((h.id<0?2.4:3.65)+speedUp*.8);
+ const base=mix(f0[44],floodGoal-1083,ease);
+ const center=gx-mix(gx-base-W/2,157,action)/zoom;
+ const cy=clamp(gy-(gy-BH/2)*(1-action)/zoom,BH/(2*zoom),BH-BH/(2*zoom));
+ const cam=center-W/2,f=frameAtCamera(m,t,cam);
+ const escaped=m.finish.filter(e=>e.t<=t).length,done=escaped===20||t>=m.duration;
+ const bonus=floodPoints(m,t),scores=sumTeams(stage.prior,bonus);
+ local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
+ local(W/2,BH/2);c.scale(zoom,zoom);c.translate(-W/2,-cy);
+ drawFlood(m,t,f);
+ miniBalls(m,t,f);back();
+ const px=W/2+(gx-center)*zoom,py=BH/2+(gy-cy)*zoom;
+ if(!secured&&!board)spotlight(h,elapsed,px,py,zoom,win);
+ if(board)standings(age,scores,bonus,done,escaped);
+ back();
+ topLine({kind:done?'results':'game',i:2,stop:clock+Math.max(0,m.duration-t),play:clock-t},scores,t);
+ if(!board)gameStrip(stage,bonus,t,m);
+ else{
+  const y=H0+BH;
+  rect(0,y,W,48,'#130c23');line([0,y,W,y],'#7447a1',2);
+  label('GOLD NUMBERS MARK EVENT LEADERS',28,y+25,21,sun,'Title','left');
+  label('3 SECTORS     /     3 EVENTS     /     20 MARBLES',W/2,y+25,22,lilac);
+  label(done?'FINAL STANDINGS':'SCORING LIVE',W-26,y+25,22,done?white:mint,'Title','right')
+ }
+}
+function spotlight(h,t,x,y,z,win){
+ const u=smooth(t/.73)*(1-smooth((t-CLIP+.34)/.34));
+ if(u<=0)return;
+ const col=colors[win],obj=h.id<0?ic:colors[h.id/5|0];
+ const r=(h.id<0?56:h.kind==='secured'?R:14)*z+18;
+ c.save();c.globalAlpha=u;
+ const vignette=c.createRadialGradient(x,y,r*.72,x,y,Math.max(420,r+172));
+ vignette.addColorStop(0,'#0b061400');vignette.addColorStop(.26,'#1007214a');vignette.addColorStop(1,'#0c041bbc');
+ rect(0,0,W,BH,vignette);
+ if(h.id>=0){ball(h.id,x,y,(h.kind==='secured'?R:14)*z);c.globalAlpha=u}
+ for(let i=0;i<4;i++){
+  const a=.31*t+TAU*i/4;
+  arc(x,y,r,a,a+1.13,'#0c0a24',9);
+  arc(x,y,r,a,a+1.13,sun,4.5);
+  arc(x,y,r+10,a+.28,a+.7,white,2)
+ }
+ for(let j=0;j<18;j++){
+  const a=j*2.4-.11*t,w=(t*.57+j*.25)%1,d=r+5+107*w;
+  spark(x+d*cos(a),y+d*sin(a),Math.sin(w*Math.PI)*(3+(j%6)),j%3?sun:white)
+ }
+ // Identifier is the real object that changed the rivals' score ceiling.
+ const who=h.id<0?'EXIT GATE':teamName[h.id/5|0]+'  #'+(h.id%5+1);
+ const action=h.award?who+'     +'+h.award+(h.award===1?' PT':' PTS'):who;
+ const by=h.kind==='secured'?-1:1,tagY=clamp(y+by*(r+89),37,BH-37);
+ line([x,y+by*(r+9),x,tagY-29*by],sun,2);
+ poly(cornerPanel(x-162,tagY-30,324,60,16),'#110c27f5',sun,2);
+ circle(x-130,tagY,9,obj,white,1.6);
+ label(action,x+11,tagY+1,27,white,'Title');
+ local(h.kind==='secured'?1110+58*(1-u):69-58*(1-u),180);
+ poly(cornerPanel(0,0,545,481,30),grad(0,0,410,464,'#281444f5','#0c0b22fb'),col,2);
+ line([33,1,179,1],col,6);line([34,480,280,480],col,4);
+ glow(257,136,223,col,.14);
+ for(let j=0;j<3;j++)chevron(44+j*18,51,0,12,sun,5);
+ wideText('TITLE CLINCHED',109,52,24,3,sun);
+ label(teamName[win]+' WINS!', 36,132,78,col,'Title','left',true);
+ line([35,198,509,198],'#9a7abc72',2);
+ label(teamName[win]+(h.kind==='secured'?' BEFORE FLOOD':' AT CLINCH'),36,242,25,lilac,'Title','left');
+ label(h.points,505,242,37,white,'Score','right');
+ label('MAX RIVAL SCORE',36,297,25,lilac,'Title','left');
+ label(h.cap,505,297,36,white,'Score','right');
+ const proof=h.kind==='timeout'?'TIME EXPIRED':h.kind==='secured'?'DECISIVE FINISH IN BLOOM BASIN':
+   h.tie?'TIEBREAK   /   '+h.tie:(h.id/5|0)===win?'WINNING CROSSING':'NO RIVAL CAN CATCH '+teamName[win];
+ label(proof,36,355,25,col,'Title','left');
+ box(34,403,477,44,9,'#ffffff0d');
+ for(let i=0;i<3;i++)chevron(56+12*i,425,Math.PI,7,white,3);
+ label('0.2×   SLOW MOTION',99,426,21,white,'Title','left');
+ rect(292,423,196,5,'#654d84');rect(292,423,196*clamp(t/CLIP),5,sun);
+ back();c.restore()
+}
+// Results are computed only from arrivals visible at the current playhead.
+// The leading team is fixed. Lower places and points remain live until closure.
+function standings(age,scores,bonus,done,count){
+ const win=race.finalOrder[0],col=colors[win],reveal=smooth(age/.62);
+ const order=titleOrder(scores,bonus,race.bloomRank),sheet=[...race.sheet.slice(0,5),bonus];
+ const m=race.minis[2],t=finishTime(race.clinch,age+CLIP);
+ const rnd=randomizer(race.seed^0x239f8e);
+ for(let i=0;i<88;i++){
+  const x=rnd()*W,y=(rnd()*(BH+80)+(42+rnd()*53)*age)%(BH+80)-30;
+  local(x+22*sin(i+age),y,age*1.7+i);
+  c.globalAlpha=reveal*(i%4===0?.8:.53);
+  rect(-3,-6,6,12,i%5?colors[i%4]:sun);back()
+ }
+ c.save();c.globalAlpha=reveal;
+ local(36-74*(1-reveal),57+12*(1-reveal));
+ const edge=1004,height=724;
+ poly(cornerPanel(1,10,edge+5,height+4,37),'#0a061a95');
+ poly(cornerPanel(0,0,edge,height,36),grad(0,0,0,height,'#261345ef','#180f34db','#100a24e2'),'#cba9ff',2.5);
+ poly(cornerPanel(9,9,edge-18,height-18,31),null,'#b18aee5a',1.4);
+ glow(238,124,269,col,.108);
+ line([40,1,344,1],col,5);line([668,height,958,height],col,4);
+ for(let x of [28,edge-28])for(let y of [30,height-30])dot(x,y,4.4);
+ for(let j=0;j<3;j++)chevron(56+j*18,58,0,12,sun,5);
+ wideText('CHAMPIONS',119,60,25,4,sun);
+ label(teamName[win]+' WINS!',44,143,91,col,'Title','left',true);
+ const hdr=done?'FINAL STANDINGS':'LIVE STANDINGS';
+ box(526,61,273,56,11,'#100a22cb',done?'#9470c1':mint,1.7);
+ circle(552,89,6.5,done?sun:mint);label(hdr,574,90,24,white,'Title','left');
+ label(count+' / 20 ESCAPED',663,149,24,done?lilac:mint,'Score');
+ c.drawImage(botany[win%3][1],803,12,184,184);
+ line([34,215,969,215],'#a777dc9a',1.6);
+ const titles=['DEW','HEIST','PASS','PINBALL','BLOOM','ESCAPE'];
+ label('RANK',74,252,20,lilac);label('TEAM',178,252,20,lilac);
+ for(let k=0;k<6;k++)label(titles[k],303+k*96,252,20,k%2?gameColors[k/2|0]:lilac);
+ label('TOTAL',903,252,22,white);
+ for(let n=0;n<4;n++){
+  const id=order[n],y=317+87*n,hue=colors[id];
+  const pulse=1-clamp((t-(m.finish.findLast(e=>(e.id/5|0)===id&&e.t<=t)?.t??-1))/.6);
+  box(31,y-38,942,76,11,n===0?hue+'35':'#3c2a54ab',n===0?hue:'#6e538d',1.8);
+  if(pulse>0){
+   c.globalAlpha=pulse*reveal*.35;box(738,y-37,232,74,10,hue);c.globalAlpha=reveal
+  }
+  label('0'+(n+1),75,y,28,white,'Score');
+  c.drawImage(balls[id*5],110,y-23,46,46);
+  label(teamName[id],162,y,28,hue,'Title','left');
+  for(let k=0;k<6;k++){
+   const high=sheet[k][id]===Math.max(...sheet[k]);
+   label(sheet[k][id],303+96*k,y,29,high?sun:white,'Score')
+  }
+  line([837,y-23,837,y+23],'#9772bd',1.5);
+  label(scores[id],903,y,37,white,'Score')
+ }
+ const foot=done?'TIEBREAKS    /    FLOOD ESCAPE POINTS, THEN BEST BLOOM BASIN FINISH':'THE TITLE IS SECURE    /    REMAINING MARBLES CAN STILL SCORE';
+ label(foot,502,673,21,lilac);
+ back();c.restore()
+}
+
 function render(){
  c.save();c.resetTransform();c.fillStyle='#0d0820';c.fillRect(0,0,c.canvas.width,c.canvas.height);c.restore();
  const j=actAt(clock),q=race.chapters[j];
@@ -2721,8 +3019,8 @@ function render(){
   topLine(q,sumTeams(q.prior,r.pts),t);raceStrip(q,r,t,f);
   if(q.i===0)countdown(t)
  }else if(q.kind==='game')miniScene(q,clock-q.play);
- else championship(q,clock-q.start);
- const near=Math.min(j===0?1:clock-q.start,j===6?1:q.end-clock);
+ else finaleScene(j===6?clock-q.start:CLIP+clock-q.start);
+ const near=Math.min(j===0||j>=6?1:clock-q.start,j>=5?1:q.end-clock);
  if(near<.19){
   let u=1-smooth(near/.19),hh=BH*.5*u;
   rect(0,H0,W,hh,'#130b24');rect(0,H0+BH-hh,W,hh,'#130b24');
@@ -2776,7 +3074,7 @@ function draw(){
  const chapter=actAt(clock),inRace=race.chapters[chapter].kind==='race';
  if(activeChapter!==chapter){
   activeChapter=chapter;
-  $('view').disabled=!inRace;$('mode').textContent=inRace?types[cam]:'Fixed';$('view').style.opacity=inRace?'1':'.65';
+  $('view').disabled=!inRace;$('mode').textContent=inRace?types[cam]:chapter===6?'Close-up':'Fixed';$('view').style.opacity=inRace?'1':'.65';
   $('view').title=inRace?'Camera (C)':'Fixed event camera';
   $('view').setAttribute('aria-label',inRace?'Camera '+types[cam]:'Fixed event camera')
  }
@@ -2841,20 +3139,20 @@ $('tools').addEventListener('pointerdown',wake);
 document.addEventListener('visibilitychange',()=>{latest=performance.now()});
 document.addEventListener('keydown',e=>{
  if(guide.open||$('chapters').open||loading||e.ctrlKey||e.metaKey||e.altKey)return;
- if(/^[1-7]$/.test(e.key)){e.preventDefault();goChapter(+e.key-1);return}
+ if(/^[1-8]$/.test(e.key)){e.preventDefault();goChapter(+e.key-1);return}
  const actions={' ':toggle,ArrowLeft:()=>jump(clock-5),ArrowRight:()=>jump(clock+5),Home:()=>jump(0),End:()=>jump(race.duration),c:camera,s:changeSpeed,n:fresh,f:fullscreen,Escape:()=>{unit.classList.remove('full');setup()}};
  const action=actions[e.key.length===1?e.key.toLowerCase():e.key];if(action){e.preventDefault();action()}
 });
 let activeChapter=-1;
 function showHint(t){$('bubble').textContent=fmt(t)+'  '+actNames[actAt(t)]}
 function goChapter(i){
- const q=race.chapters[i];jump(q.start+(i===0?0:.28));
+ const q=race.chapters[i];jump(q.start+(i===0||i===6?0:i===7?.66:.28));
 }
 function buildChapters(){
  activeChapter=-1;
  const list=$('chapterList');list.replaceChildren();
  race.chapters.forEach((q,i)=>{
-  const hue=q.kind==='game'?gameColors[q.i]:i===6?mint:lilac;
+  const hue=q.kind==='game'?gameColors[q.i]:i===6?sun:i===7?mint:lilac;
   if(i){const tick=document.querySelectorAll('.tick')[i-1];tick.style.left=(q.start/race.duration*100)+'%';tick.style.background=hue}
   const b=document.createElement('button');
   b.style.setProperty('--shade',hue);b.innerHTML='<span>0'+(i+1)+'</span>'+actNames[i]+'<b>'+fmt(q.start)+'</b>';
