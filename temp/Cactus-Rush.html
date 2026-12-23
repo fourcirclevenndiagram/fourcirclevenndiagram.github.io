@@ -253,6 +253,8 @@ strong{color:#acecff}
 #doneChapters{float:right;min-height:39px;min-width:39px;font-size:24px}
 #bubble{z-index:4;pointer-events:none}
 .tick{z-index:1}
+.cueMark{width:5px;height:5px;position:absolute;top:calc(50% - 10px);transform:translateX(-50%) rotate(45deg);border-radius:1px;background:#ffdc74;box-shadow:0 0 3px #cb741d91;pointer-events:none;z-index:1}
+@media(max-width:650px){.cueMark{width:3px;height:3px;top:calc(50% - 8px)}}
 @media(max-width:510px){#bubble{font-size:10px;padding:5px}#tools button{padding-left:4px;padding-right:4px}}
 @media(max-height:530px){#chapterList{grid-template-columns:1fr 1fr;gap:4px}#chapters{width:min(94vw,630px);padding:12px 16px}#chapterList button{height:40px;font-size:16px;padding:0 6px}}
 </style>
@@ -281,6 +283,9 @@ strong{color:#acecff}
 <p>Four teams of five race through three gardens. Each garden ends with a different event. All six scores count. Each race awards 20 points for first place down to 1 for last. Live points project the current order. At each lock all 20 marbles check in before the event begins. They return to the canal in crossing order. Ties are decided by the Flood Escape score, then the best individual finish in Bloom Basin.</p>
 <h2>WATER THE GARDEN</h2>
 <p>Each marble crossing a <strong>rain harvester</strong> sends a drop to the cactus. Three drops make it flower and power the <strong>bloom lock</strong>. The shortcut then opens and shuts in cycles. All teams share the water supply.</p>
+<h2>WEATHER &amp; WATER</h2>
+<p>Watch the weather dial for jet pressure. <strong>Drought</strong> increases drag and lowers pressure to 0.70×. <strong>Drizzle</strong> wets the track. <strong>Downpour</strong> reduces grip and raises jet pressure to 1.35×. During <strong>Bloom</strong> the rain clears, petals drift across the course and hydrated cactus arms reach farther.</p>
+<p>All four teams face the same weather. Pressure changes the side currents in the three events. Water Heist still pays out exactly 315 L, and its overflow sets the final wave.</p>
 <h2>TEAM CACTI</h2>
 <p>Cross a harvester or touch a glowing dew drop to water your team’s cacti. Each dew drop goes to the first marble that touches it. The small blue drop counter shows team water. Only race positions and events award points.</p>
 <p>Four cacti grow beside each course as the pack approaches. More water makes longer branches. They can deflect every team, then fold back under repeated impacts or when the irrigation cycle ends. The champion’s flower opens in the Bloom Pool.</p>
@@ -302,7 +307,10 @@ strong{color:#acecff}
 <li><strong>Sprinklers</strong> sweep the track with spinning arms. <strong>Piston pots</strong> slide across the lane.</li>
 <li><strong>Prickle pads</strong> kick marbles away. <strong>Whirlpools</strong> pull them into a turning current. <strong>Rain cannons</strong> fire angled water jets.</li>
 </ul>
+<h2>AUTO CAMERA</h2>
+<p>Auto follows lead changes, bursts, rapid passes and hard impacts. The side arenas also feature tank leads, gold flowers and close finishes. The camera pulls back after each highlight. Chase, Wide and Map keep their own race views.</p>
 <h2>REPLAY</h2>
+<p>Gold diamonds on the timeline mark featured moments. Press <strong>[</strong> or <strong>]</strong> to go to the previous or next one in Auto view.</p>
 <p>Drag the timeline to revisit any moment. Open Chapters or press 1–8 to jump to a chapter. Press 7 for the title clinch or 8 for the standings. During races you can follow the field, chase the leader, watch a whole sector or see the map and all 20 positions. The camera follows all 20 marbles along the glass transfer lanes. Water Heist and Cactus Pinball share the east wall with their next sectors. Flood Escape opens on the west side of Bloom Basin.</p>
 <p>Space pauses. Arrow keys skip five seconds. C changes the camera, S changes speed and F toggles fullscreen. New race shuffles the grid and machine timing.</p>
 </dialog>
@@ -484,7 +492,7 @@ function aperture(race,i,t){
  const v=u%5.8;return smooth(v/.56)*smooth((4.1-v)/.65)
 }
 // A moving capsule transfers its surface velocity along the contact normal.
-function pose(o,t,race){
+function pose(o,t,race,air=outside(race,t)){
  const f=phase(o,t),S=Math.sin,C=Math.cos;
  // Start the hydraulics at the release lock. Integrate the spin ramp so
  // the blade angle and the velocity applied at contact remain consistent.
@@ -510,14 +518,14 @@ function pose(o,t,race){
    w=(is?1.74:2.33)*(o.id%2?-1:1);const frac=clamp(elapsed/.92);
    const integral=Math.max(0,elapsed-.92)+.92*frac**3*(1-frac*.5);
    a+=o.phase+w*(t+shift*integral);w*=power;k=(is?32:31)*(1+.66*(power-1));
-   rx=x+C(a)*k;ry=y+S(a)*k;x-=C(a)*k;y-=S(a)*k;r=is?6.8:8.3;kick=(is?22:18)*power;break}
+   rx=x+C(a)*k;ry=y+S(a)*k;x-=C(a)*k;y-=S(a)*k;r=is?6.8:8.3;kick=(is?22*air.pressure:18)*power;break}
   case 'valve':{
    const side=(o.id%2?1:-1),h=side*(48-18*(power-1)+20*C(f*2.2));a+=Math.PI*.5;
    x+=C(a)*side*64;y+=S(a)*side*64;
    rx+=C(a)*(h-side*38);ry+=S(a)*(h-side*38);r=10;bounce=.45;break}
   case 'thorn':r=18.3;bounce=.98;kick=70;break;
   case 'stud':r=12;kick=13;break;
-  case 'jet':a+=-Math.sign(o.n)*.86;k=power*smooth((S(f*2.9)+.18)*2.6);r=9;break;
+  case 'jet':a+=-Math.sign(o.n)*.86;k=air.pressure*power*smooth((S(f*2.9)+.18)*2.6);r=9;break;
   case 'vortex':a+=t*(o.id%2?2.8:-2.8);break;
  }
  if(o.growth>0){
@@ -576,7 +584,8 @@ function cactusShape(o,tree,t){
  const retract=smooth((t-plant.fold)/1.42);
  const reach=smooth(age/1.86)*(1-retract),charge=clamp(water/30);
  const life=clamp(water/6),size=reach*(.64*life+.36*charge);
- const tip=87-7*life-reach*(37*life+52*charge);
+ const sky=skyAt(tree.sky,t+(tree.offsets[o.sector]||0));
+ const tip=87-7*life-reach*(37*life+52*charge+life*(5*sky.bloom+2*sky.storm-7*sky.dry));
  const arm1=(1-retract)*smooth((age-.32)/1.15)*smooth((water-2)/4);
  const arm2=(1-retract)*smooth((age-.69)/1.27)*smooth((water-5)/6);
  const root=99,stem=tip+(root-tip)*.54,branch=tip+(root-tip)*.70;
@@ -625,7 +634,7 @@ const breakLines=[[2538,2835,1],[6298,6510,-1],[11522,11820,1]].map(([p,q,side])
  for(let d=p-120;d<q+322;d+=9)floor.push(mark(d));
  return {p,q,side,cap,port,duct,floor}
 });
-function strikeCoupling(b,t,index,burst,contact){
+function strikeCoupling(b,t,index,burst,contact,pressure){
  const o=breakLines[index].cap;
  if(Math.abs(b.x-o.x)>28||Math.abs(b.y-o.y)>28)return;
  // The cap drops below the floor when the shear pins let go.
@@ -635,11 +644,11 @@ function strikeCoupling(b,t,index,burst,contact){
  const nx=(b.x-o.x)/(d||1),ny=(b.y-o.y)/(d||1),speed=-b.vx*nx-b.vy*ny;
  contact(b,o.x+nx*r,o.y+ny*r,nx,ny,R+r-d,0,0,.68);
  if(t>=burst.t||speed<22)return;
- burst.level=Math.min(1,burst.level+Math.min(1,(speed+16)/230));
+ burst.level=Math.min(1,burst.level+Math.min(1,pressure*(speed+16)/230));
  burst.hits.push({t,id:b.id,speed,level:burst.level});
  if(burst.level<1)return;
- burst.t=t;burst.source=b.id;
- burst.chain=t+(breakLines[index].q-o.p)/235;
+ burst.t=t;burst.source=b.id;burst.pressure=pressure;
+ burst.chain=t+(breakLines[index].q-o.p)/(235*Math.sqrt(pressure));
 }
 // Both the bright front and the wet floor use this expanding envelope.
 function washDepth(p,at,age){
@@ -664,7 +673,7 @@ function washFlow(b,t,index,burst){
   const jet=smooth(age/.13)*smooth((4.8-age)/2.4)*sq(clamp(1-sq(dx/(25+.24*u))));
   along+=780*jet;cross-=side*1650*jet
  }
- return {depth,along,cross}
+ return {depth,along:along*burst.pressure,cross:cross*burst.pressure}
 }
 function applyWash(b,t,index,burst,drag){
  if(t<=burst.t||t>=burst.chain+6.4)return;
@@ -676,11 +685,42 @@ function applyWash(b,t,index,burst,drag){
  burst.pushed++
 }
 
+// The climate has its own random stream. It is sampled in elapsed tournament
+// seconds, including the transfer rails. Pausing and seeking do not advance it.
+const climateNames=['DROUGHT','DRIZZLE','DOWNPOUR','BLOOM'];
+function climatePlan(seed){
+ const random=randomizer(seed^0x4a8857),plan=[];
+ // Cloud bands differ in duration. The ground gradually dries out after bloom.
+ for(let t=0,i=0;t<720;i=(i+1)%4){
+  const start=t;
+  t+=[10,7,7,8][i]+random()*[4.5,4,4.5,5][i];
+  plan.push({i,start,end:t})
+ }
+ return plan
+}
+function skyAt(plan,t){
+ let l=0,r=plan.length-1;
+ while(l<r){let j=(l+r)>>1;if(plan[j].end>t)r=j;else l=j+1}
+ const a=plan[l],i=a.i,j=(i+1)%4;
+ const fade=smooth((t-a.end+1.6)/1.6);
+ const weight=k=>k===i?1-fade:k===j?fade:0;
+ const dry=weight(0),light=weight(1),storm=weight(2),bloom=weight(3);
+ const pressure=.70*dry+light+1.35*storm+1.12*bloom;
+ const drag=1.14*dry+.97*light+.83*storm+.94*bloom;
+ return {dry,light,storm,bloom,pressure,drag,i:fade<.5?i:j,remaining:clamp((a.end-t)/(a.end-a.start))}
+}
+function outside(race,t){
+ const i=t<race.splits[0]?0:t<race.splits[1]?1:2;
+ return skyAt(race.sky,t+race.laps[i].offset)
+}
+function courtAir(m,t){return skyAt(m.sky,m.skyStart+t)}
 function simulate(seed){
  let rnd=randomizer(seed),t=0;
- const race={seed,garden:initGroves(seed),minis:[],supply:null,laps:[],wet:[[],[],[]],events:[],frames:[],finish:[],splits:[],overtakes:0,contacts:0,hits:Array(devices.length).fill(0),boosts:0,maxError:0};
+ const race={seed,sky:climatePlan(seed),garden:initGroves(seed),minis:[],supply:null,laps:[],wet:[[],[],[]],events:[],frames:[],finish:[],splits:[],overtakes:0,contacts:0,hits:Array(devices.length).fill(0),boosts:0,maxError:0};
  for(let o of [...devices,...pads])o.phase=rnd()*TAU;
  race.bursts=breakLines.map(()=>({t:Infinity,chain:Infinity,level:0,hits:[],source:-1,pushed:0}));
+ race.garden.sky=race.sky;race.garden.offsets=[];
+ let air=skyAt(race.sky,START),offset=START;
  race.phases=[...devices,...pads].map(o=>o.phase);
  let order=[],teamIdx=[0,0,0,0];
  for(let i=0;i<5;i++){
@@ -736,13 +776,13 @@ function simulate(seed){
   }
  }
  function machinery(b,impulse){
-  strikeCoupling(b,t,sec.index,race.bursts[sec.index],contact);
+  strikeCoupling(b,t,sec.index,race.bursts[sec.index],contact,air.pressure);
   for(const o of deviceGrid[cell(b.x,b.y)]){
    let x=b.x-o.x,y=b.y-o.y;
    if(o.type==='rain')continue;
    if(o.type==='vortex'){
     const z=x*x+y*y;if(impulse&&z<4900){
-     let f=(1-z/4900)*DT,spin=o.id%2?1:-1;
+     let f=(1-z/4900)*DT*air.pressure,spin=o.id%2?1:-1;
      b.vx+=f*(-10.6*y*spin-4.9*x);b.vy+=f*(10.6*x*spin-4.9*y);race.hits[o.id]++
     }
     continue;
@@ -770,7 +810,7 @@ function simulate(seed){
   // A transverse oscillation in a backed-up channel releases dead-center contacts.
   const purge=clamp((stuck-1.25)/.85);
   const speed=120+20*Math.sin(.004*p+.43)+9*Math.cos(.013*p)+purge*55;
-  const accel=3.6+purge*1.8,thrust=speed*accel;
+  const grip=3.6+purge*1.8,accel=3.6*air.drag+purge*1.8,thrust=speed*grip;
   let drift=-n*5.6+52*Math.sin(b.x*.016+b.y*.023+t*1.58)+purge*730*Math.sin(t*5+b.ang);
   if(Math.abs(n)>41)drift-=Math.sign(n)*18*(Math.abs(n)-41);
   if(t<.8)drift+=170*Math.cos(b.ang);
@@ -816,13 +856,14 @@ function simulate(seed){
     if(u<=0)continue;
     let force=.91*u;
     b.vx-=force*x;b.vy-=force*y;c.vx+=force*x;c.vy+=force*y;
-    if(u>35){race.contacts++;if(t-b.flash>.08){event(b,0,b.x+x*R,b.y+y*R,u);b.flash=t}}
+    if(u>35){race.contacts++;if(t-b.flash>.08){event(b,0,b.x+x*R,b.y+y*R,u,c.id);b.flash=t}}
    }
   }
  }
  const ends=[...sectors,finishP];
  function startLap(i){
-  let section={index:i,start:t,target:ends[i],records:[],launched:new Array(20).fill(i?Infinity:0),landed:new Array(20).fill(Infinity)};
+  race.garden.offsets[i]=offset;
+  let section={index:i,start:t,offset,target:ends[i],records:[],launched:new Array(20).fill(i?Infinity:0),landed:new Array(20).fill(Infinity)};
   race.laps.push(section);return section
  }
  let sec=startLap(0),queue=0,nextRelease=0,prev=-1;
@@ -855,8 +896,9 @@ function simulate(seed){
    // Trigger only as the pack approaches, keeping the same growth clocks on seek.
    for(let k=0;k<beds.length;k++)if(race.supply.sprout[k]===Infinity&&B.some(b=>!b.done&&b.p>=beds[k]-540))race.supply.sprout[k]=t;
   }
+  air=skyAt(race.sky,t+sec.offset);
   growthTick(race.garden,sec,B,t,branches);
-  for(let o of devices)pose(o,t,race);
+  for(let o of devices)pose(o,t,race,air);
   for(const b of B)move(b);
   for(let iter=0;iter<2;iter++){
    pairs();
@@ -882,7 +924,9 @@ function simulate(seed){
     // Run this court before releasing the next sector. Physics only sees
     // past results, and the same snapshots also drive transfers and scores.
     const i=sec.index,grid=sec.order.slice();
-    const m=[simHeist,simPin,simFlood][i]((seed+(i+1)*13871563)>>>0,grid.slice(),race.supply);
+    const skyStart=t+offset+BRIEF;
+    const m=[simHeist,simPin,simFlood][i]((seed+(i+1)*13871563)>>>0,grid.slice(),race.supply,race.sky,skyStart);
+    m.skyStart=skyStart;m.sky=race.sky;offset+=BRIEF+m.duration+REPORT;
     m.grid=grid;m.raw=Array.from(m.frames.at(-1).slice(40,44));
     m.bonus=gamePoints(i,m.raw);race.minis.push(m);
     if(i===0)race.supply=distribution(m.raw);
@@ -903,16 +947,16 @@ function simulate(seed){
 // The four stationary slotted gutters lead to the four tanks by quadrant.
 // One sampler for the solver and for the luminous floor in both courts.
 // Coordinates and accelerations are in world pixels and world pixels per second².
-function heistTide(t,shaft,spin,gear){
+function heistTide(t,shaft,spin,gear,air){
  const a=shaft*gear,u=Math.cos(a),v=Math.sin(a),surge=t>=20;
- const pressure=(surge?1090:720)*(1+.13*Math.sin(t*5));
+ const pressure=air.pressure*(surge?1090:720)*(1+.13*Math.sin(t*5));
  // The spray meets the return flow just inside the kick plates. Alternating
  // left and right shear leaves a short-lived eddy on the edge of the jet.
  const cycle=t/3.4,sign=Math.floor(cycle)%2?-1:1,life=smooth(Math.sin((cycle%1)*Math.PI)*1.6-.41);
  const eddies=[{x:864+u*254-v*sign*64,y:420+v*254+u*sign*64,r:86,sign,life}];
  return {t,u,v,pressure,spin,eddies}
 }
-function pinTide(t,paddles){
+function pinTide(t,paddles,air){
  // The flipper valves steer two pairs of opposed jets. Their meeting
  // point shifts towards the weaker rail as the water pressure alternates.
  const jets=[],eddies=[];
@@ -924,7 +968,7 @@ function pinTide(t,paddles){
   for(let k=0;k<2;k++){
    const side=k? -1:1,p=paddles[k],x=864-760*side;
    const slope=(p.dy*91+bend)*side/760;
-   const force=(225+175*life)*(1+side*(split-864)/225);
+   const force=air.pressure*(225+175*life)*(1+side*(split-864)/225);
    jets.push({x,y:y+(x-split)*slope,slope,side,force,split})
   }
  }
@@ -961,7 +1005,7 @@ function sampleTide(field,x,y,out){
  }
  out.x=ax;out.y=ay;return out
 }
-function simHeist(seed,order){
+function simHeist(seed,order,supply,sky,skyStart){
  const rand=randomizer(seed^0x51e7741), X=W/2,Y=BH/2, rim=334, radius=14, hub=63;
  const frames=[], impacts=[], liters=[0,0,0,0], gear=5, inertia=106000;
  const arcTeams=[3,2,0,1],paddles=4, armTip=160, blade=12, pegDist=220, pegR=21;
@@ -1032,10 +1076,10 @@ function simHeist(seed,order){
  for(let s=1;s<=2250;s++){
   t=s*DT;omega*=Math.exp(-.55*DT);theta+=omega*DT;
   for(let j=0;j<paddles;j++){let a=theta+j*TAU/paddles;arms[j][0]=Math.cos(a);arms[j][1]=Math.sin(a)}
-  const tide=heistTide(t,theta,omega,gear),flow={};
+  const air=skyAt(sky,t+skyStart),tide=heistTide(t,theta,omega,gear,air),flow={};
   for(const b of B){
    sampleTide(tide,b.x+X,b.y+Y,flow);
-   b.vx+=(flow.x-.23*b.vx)*DT;b.vy+=(flow.y-.23*b.vy)*DT;
+   b.vx+=(flow.x-.23*air.drag*b.vx)*DT;b.vy+=(flow.y-.23*air.drag*b.vy)*DT;
    let scale=Math.min(1,720/Math.max(1,hyp(b.vx,b.vy)));
    b.vx*=scale;b.vy*=scale;b.x+=b.vx*DT;b.y+=b.vy*DT;
    boundaries(b)
@@ -1068,7 +1112,7 @@ function pinPaddle(t,side) {
  const a=.73*Math.tanh(v),rate=.73*(1-Math.tanh(v)**2)*1.5*Math.cos(u)*(side===1?4.1:3.69);
  return {x:864-side*165,y:420,dx:side*Math.cos(a),dy:Math.sin(a),spin:side*rate}
 }
-function simPin(seed,order) {
+function simPin(seed,order,supply,sky,skyStart) {
  const rng=randomizer(seed^0x3952b7),frames=[],scores=[0,0,0,0],pins=[],claims=[],refills=[],pulses=[];
  const rim=[[186,30],[1542,30],[1624,112],[1624,728],[1542,810],[186,810],[104,728],[104,112]];
  const walls=rim.map(([x,y],j)=>{const [a,b]=rim[(j+1)%8],d=hyp(a-x,b-y);return {x,y,nx:(y-b)/d,ny:(a-x)/d}});
@@ -1154,11 +1198,11 @@ function simPin(seed,order) {
  }
  save();
  for(let s=1;s<=2700;s++){
-  t=s*DT;const paddles=[pinPaddle(t,1),pinPaddle(t,-1)],tide=pinTide(t,paddles),flow={};
+  t=s*DT;const paddles=[pinPaddle(t,1),pinPaddle(t,-1)],air=skyAt(sky,t+skyStart),tide=pinTide(t,paddles,air),flow={};
   for(let b of marbles){
    if(!b.water&&b.dry>0&&t-b.dry>1.6)refill(b,1,2);
    // Cross-currents break up parallel bounces. No downward acceleration.
-   const v=hyp(b.vx,b.vy),k=clamp((320-v)*.67,-96,170)*DT/(v||1);
+   const v=hyp(b.vx,b.vy),k=clamp((320-v*air.drag)*.67,-96,170)*DT/(v||1);
    sampleTide(tide,b.x,b.y,flow);
    b.vx+=b.vx*k+flow.x*DT;b.vy+=b.vy*k+flow.y*DT;
    const limit=Math.max(1,hyp(b.vx,b.vy)/550);
@@ -1202,7 +1246,7 @@ function floodPose(o,t,pressure){
 }
 // Converging spray and the swell roll up into short-lived vortices.
 // Velocity is sampled in canal coordinates, unaffected by camera drift.
-function floodTide(poses,t,pressure){
+function floodTide(poses,t,pressure,air){
  const jets=[],eddies=[];
  for(const p of poses)if(p.kind==='pipe'){
   jets.push(p);
@@ -1211,7 +1255,7 @@ function floodTide(poses,t,pressure){
   const life=smooth(reach*1.45)*p.jet;
   if(life>.001)eddies.push({x,y,life,sign:p.side,r:106})
  }
- return {jets,eddies,t,pressure}
+ return {jets,eddies,t,pressure,air}
 }
 function sampleFlood(tide,x,y,out){
  const {t,pressure,jets,eddies}=tide;
@@ -1227,18 +1271,18 @@ function sampleFlood(tide,x,y,out){
   const s=(y-p.Y)*p.side;
   if(p.x-x<140&&x-p.X<33&&s<40)vy+=p.side*(62+surge*360);
   if(s>=0&&s<206&&Math.abs(x-p.X-s*.4)<18+s*.17){
-   const force=340*p.jet*(1-s/215)*pressure;vx+=force*.45;vy+=p.side*force
+   const force=340*p.jet*(1-s/215)*pressure*tide.air.pressure;vx+=force*.45;vy+=p.side*force
   }
  }
  for(const e of eddies){
   const dx=x-e.x,dy=y-e.y,d2=dx*dx+dy*dy;
   if(d2>=e.r*e.r)continue;
-  const spin=e.life*pressure*14*sq(1-d2/(e.r*e.r));
+  const spin=e.life*pressure*tide.air.pressure*14*sq(1-d2/(e.r*e.r));
   vx-=spin*(.15*dx+e.sign*dy);vy+=spin*(e.sign*dx-.15*dy)
  }
  out.vx=vx;out.vy=vy;return out
 }
-function simFlood(seed,order,supply){
+function simFlood(seed,order,supply,sky,skyStart){
  const random=randomizer(seed^92811201),bodies=[],m={duration:45,frames:[],escaped:Array(20).fill(Infinity),finish:[],order:order.slice(),obstacles:[],spray:[]};
  m.pressure=supply.pressure;m.overflow=supply.overflow;
  const obstacles=m.obstacles,score=[0,0,0,0],radius=14;
@@ -1310,11 +1354,12 @@ function simFlood(seed,order,supply){
    p.vx=(p.x-prev.x)/DT;p.vy=(p.y-prev.y)/DT;p.vX=(p.X-prev.X)/DT;p.vY=(p.Y-prev.Y)/DT;
    return p
   });prior=poses;
-  const tide=floodTide(poses,t,m.pressure),flow={};
+  const tide=floodTide(poses,t,m.pressure,skyAt(sky,t+skyStart)),flow={};
   for(let b of bodies){
    if(b.done||t<.72)continue;
    const {vx,vy}=sampleFlood(tide,b.x,b.y,flow);
-   b.vx+=(vx-b.vx)*3.7*DT;b.vy+=(vy-b.vy)*3.7*DT;
+   const coupling=3.7*tide.air.drag*DT;
+   b.vx+=(vx-b.vx)*coupling;b.vy+=(vy-b.vy)*coupling;
    let speed=hyp(b.vx,b.vy);if(speed>535){b.vx*=535/speed;b.vy*=535/speed}
    b.x+=b.vx*DT;b.y+=b.vy*DT;
   }
@@ -2338,6 +2383,408 @@ function frame(t,out=new Float32Array(60)){
  let v=clamp(t*FPS,0,race.frames.length-1),j=Math.floor(v),f=race.frames[j],g=race.frames[j+1]||f;
  for(let i=0;i<60;i++)out[i]=mix(f[i],g[i],v-j);return out
 }
+// Local event time and court coordinates. This pass is read-only, so an
+// editorial camera choice cannot feed back into the replay or the scoring.
+function miniCues(race,i){
+ const m=race.minis[i],frames=m.frames,candidates=[];
+ const until=i===2?Math.min(m.duration,race.clinch.t):m.duration;
+ function add(at,kind,team,id,x,y,weight){
+  if(at>=1.45&&at<until-1.48&&x>65&&x<1663&&y>55&&y<785)
+   candidates.push({at,kind,team,id,x,y,weight})
+ }
+ if(i===0){
+  // Keep the last outright leader through a tie. The hose may change
+  // quadrants several times in a frame, so detect the lead from tank volume.
+  let leader=-1,last=-1,since=0;
+  const outlet=(j,kind,k,weight)=>add(j/FPS,kind,k,-1,864+(k&1?1:-1)*251,420+(k<2?-1:1)*251,weight);
+  for(let j=1;j<frames.length;j++){
+   const f=frames[j],v=f.subarray(40,44),high=Math.max(...v),team=v.indexOf(high);
+   if(v.lastIndexOf(high)===team){
+    if(leader>=0&&leader!==team)outlet(j,'TANK LEAD',team,j>=20*FPS?100:87);
+    leader=team
+   }
+   if(j<20*FPS)continue;
+   const now=m.arcTeams[Math.floor(f[44]*m.gear/(Math.PI*.5))&3];
+   if(now!==last||j===frames.length-1){
+    const span=j-since;
+    if(last>=0&&span>=4){
+     const k=since+Math.min(Math.floor(span*.45),9);
+     outlet(k,'TRIPLE SURGE',last,61+Math.min(19,span)+(leader===last?6:0))
+    }
+    last=now;since=j
+   }
+  }
+ }else if(i===1){
+  for(const e of m.claims){
+   if(e.value!==5)continue;
+   const f=frames[Math.floor(e.t*FPS)],k=e.team;
+   const rival=Math.max(...[0,1,2,3].filter(j=>j!==k).map(j=>f[40+j]));
+   const close=Math.abs(f[40+k]-rival)<=5;
+   add(e.t,'GOLD BLOOM',k,e.id,e.x,e.y,78+(close?12:0)+(e.x===864?4:0)+Math.floor(e.t*.18))
+  }
+ }else{
+  // Detect a sustained pass in the front pack, not two marbles passing on
+  // opposite banks. All x comparisons operate within the same camera frame.
+  const end=Math.min(until,m.finish[0]?.t??until);
+  for(let j=FPS*2;j+12<end*FPS;j++){
+   const f=frames[j],previous=frames[j-1],before=frames[j-12],after=frames[j+12];
+   let front=-Infinity;
+   for(let a=0;a<40;a+=2)front=Math.max(front,f[a]);
+   for(let a=0;a<40;a+=2){
+    const gap=front-f[a];if(gap>144)continue;
+    for(let b=0;b<40;b+=2){
+     if((a/10|0)===(b/10|0)||f[a]<f[b]||previous[a]>=previous[b])continue;
+     const dy=Math.abs(f[a+1]-f[b+1]);
+     if(dy>118||before[b]-before[a]<15||after[a]-after[b]<15)continue;
+     add(j/FPS,'OVERTAKE',a/10|0,a/2,f[a],f[a+1],Math.round(94-gap*.12-dy*.083))
+    }
+   }
+  }
+  for(let j=1;j<m.finish.length;j++){
+   const first=m.finish[j-1],next=m.finish[j],dt=next.t-first.t;
+   if(dt>.14||(first.id/5|0)===(next.id/5|0))continue;
+   const f=frames[Math.round(first.t*FPS)];
+   add(first.t,'CLOSE FINISH',first.id/5|0,first.id,first.x-f[44],first.y,Math.round(99-dt*105))
+  }
+ }
+ // Supply varied alternatives to the global shot selector.
+ const selected=[];
+ for(const e of candidates.sort((a,b)=>b.weight-a.weight)){
+  if(!selected.some(q=>Math.abs(q.at-e.at)<2.5))selected.push(e)
+ }
+ return selected.sort((a,b)=>a.at-b.at)
+}
+
+// Pick camera moves from the finished event log only. No simulation step
+// reads any of this data and no camera consumes random numbers.
+function roadCues(r,i){
+ const lap=r.laps[i],best=[],list=r.frames;
+ const lo=Math.ceil((lap.start+(i?6.3:3.6))*FPS);
+ const hi=Math.floor((Math.min(lap.end-4.8,lap.records[0].t-2.5))*FPS);
+ const atRank=(j)=>{
+  const t=j/FPS,f=list[j];
+  return r.ids.slice().sort((a,b)=>{
+   if(lap.landed[a]<=t||lap.landed[b]<=t)return lap.landed[a]-lap.landed[b];
+   if(lap.launched[a]>t||lap.launched[b]>t)return lap.launched[a]-lap.launched[b];
+   return f[b*3+2]-f[a*3+2]
+  })
+ };
+ function add(t,kind,id,x,y,weight,anchor=false){
+  const n=Math.round(t*FPS);
+  if(n<lo||n>hi)return;
+  const [cx,cy,z]=r.cameras[n],dist=hyp((cx-x)*z,(cy-y)*z);
+  if(dist>665)return;
+  best.push({at:t-lap.start,kind,team:id/5|0,id,x,y,weight:weight-dist*.035,anchor})
+ }
+ // Require a stable change across a short window. Side-by-side jitter
+ // and position changes between marbles on separate forks do not count.
+ let prev=lo<hi?atRank(lo-1):[];
+ for(let j=lo;j<=hi;j++){
+  const order=atRank(j),f=list[j],id=order[0],old=prev[0];
+  if(id!==old&&(id/5|0)!==(old/5|0)&&atRank(j-10)[0]===old&&atRank(j+11)[0]===id&&
+     hyp(f[3*id]-f[3*old],f[3*id+1]-f[3*old+1])<112)
+   add(j/FPS,'LEAD CHANGE',id,f[3*id],f[3*id+1],109);
+  if(j%5===0){
+   const before=atRank(j-14),after=atRank(j+14);
+   for(const k of order.slice(0,10)){
+    const a=before.indexOf(k),b=after.indexOf(k),gain=a-b;
+    if(gain<3||lap.launched[k]>(j-14)/FPS||lap.landed[k]<(j+14)/FPS)continue;
+    const peers=before.slice(b,a).filter(q=>after.indexOf(q)>b&&hyp(f[k*3]-f[q*3],f[k*3+1]-f[q*3+1])<152);
+    if(peers.length<3)continue;
+    add(j/FPS,'+'+gain+' PLACES',k,f[k*3],f[k*3+1],71+Math.min(gain*4,26)-b*.55)
+   }
+  }
+  prev=order
+ }
+ const hits=r.events.filter(e=>e.t>lap.start&&e.t<lap.end&&e.k===0&&e.who>=0);
+ for(let k=0;k<hits.length;k++){
+  const a=hits[k];if(a.amp<175)continue;
+  let count=0;
+  for(let j=k+1;j<hits.length&&hits[j].t<a.t+.42;j++){
+   const b=hits[j];if(b.amp>85&&(a.who===b.id||a.who===b.who||a.id===b.id||a.id===b.who)&&
+    !(a.id===b.id&&a.who===b.who))count++
+  }
+  if(count||a.amp>292)add(a.t,count?'CHAIN HIT':'HARD HIT',a.id,a.x,a.y,62+Math.min(31,a.amp*.055)+Math.min(15,count*8),true)
+ }
+ const burst=r.bursts[i];
+ if(Number.isFinite(burst.chain)){
+  const duct=breakLines[i].duct[18];
+  add(burst.t+.44,'PIPE BURST',burst.source,duct.x,duct.y,100,true)
+ }
+ return best
+}
+function makeShots(r){
+ const shots=[],used=new Map();
+ for(let j=0;j<6;j++){
+  const q=r.chapters[j],road=q.kind==='race',bag=road?roadCues(r,q.i):miniCues(r,q.i);
+  const max=road?4:q.i===2?3:2;
+  for(let n=0;n<max;n++){
+   let best=-1,bid=0;
+   for(let e of bag){
+    const time=q.play+e.at;
+    if(time+1.82>q.end||time-q.play<1.52||shots.some(p=>Math.abs(time-p.time)<8.5))continue;
+    const same=shots.filter(p=>p.chapter===j&&p.kind===e.kind);
+    if(same.length>=2)continue;
+    const repeats=same.some(p=>hyp(p.x-e.x,p.y-e.y)<95);
+    const value=e.weight-10*(used.get(e.kind)||0)-18*same.length-17*Number(repeats);
+    if(value>bid){bid=value;best=e}
+   }
+   if(best===-1)break;
+   const e=best;
+   used.set(e.kind,(used.get(e.kind)||0)+1);
+   const center=road?r.cameras[Math.round((r.laps[q.i].start+e.at)*FPS)][0]:W/2;
+   shots.push({...e,onRight:e.x<center,time:q.play+e.at,chapter:j,road,follow:road?!e.anchor:e.kind==='OVERTAKE'})
+  }
+ }
+ r.shots=shots.sort((a,b)=>a.time-b.time)
+}
+let liveShot=null;
+function directorView(base,q){
+ const e=race.shots.find(h=>h.chapter===(2*q.i+(q.kind==='game'?1:0))&&clock>=h.time-1.39&&clock<=h.time+1.79);
+ if(!e)return base;
+ const dt=clock-e.time;
+ // Smooth approach and release with about 1.9 s inside the half-zoom points.
+ const amount=softStep((dt+1.39)/1.2)*softStep((1.79-dt)/1.36);
+ let x=e.x,y=e.y,targetX=x,targetY=y;
+ const k=e.id*(e.road?3:2),m=e.road?race:race.minis[q.i];
+ if(e.follow){
+  const ft=(clock-q.play+(e.road?race.laps[q.i].start:0))*FPS;
+  // A symmetric tracking filter prevents single impacts from shaking the view.
+  const pos=(j,a)=>{
+   const h=clamp(j,0,m.frames.length-1),n=Math.floor(h);
+   return mix(m.frames[n][a],(m.frames[n+1]||m.frames[n])[a],h-n)
+  };
+  targetX=pos(ft,k);targetY=pos(ft,k+1);
+  x=0;y=0;
+  for(let d=-10;d<=10;d++){
+   const w=(11-Math.abs(d))/121;
+   x+=pos(ft+d,k)*w;y+=pos(ft+d,k+1)*w
+  }
+ }
+ const bh=e.road?MAP:BH;
+ const peak=e.road?Math.min(2.46,Math.max(1.93,base.z*1.44)):q.i===0?1.32:q.i===1?1.53:1.44;
+ // The camera never points outside its room. No pixels outside the arena
+ // or neighbouring courts are exposed during zoom-in or on the way back.
+ const aim=camBox(x,y,peak);
+ // Ease the velocity to zero over the last few centimetres at a rail.
+ function margin(u,max){
+  const r=Math.min(76,max*.35);
+  if(u<r)return sq(Math.max(0,u+r))/(4*r);
+  if(u>max-r)return max-sq(Math.max(0,max-u+r))/(4*r);
+  return u
+ }
+ aim.x=margin(aim.x,W-aim.w);aim.y=margin(aim.y,bh-aim.h);
+ const w=mix(base.w,aim.w,amount),z=W/w,h=BH/z;
+ const v={x:mix(base.x,aim.x,amount),y:mix(base.y,aim.y,amount),w,h,z};
+ v.x=clamp(v.x,0,W-w);v.y=clamp(v.y,0,bh-h);
+ liveShot={e,amount,dt,x:(targetX-v.x)*z,y:(targetY-v.y)*z};
+ return v
+}
+function shotGraphics(){
+ if(!liveShot)return;
+ const {e,amount,dt,x,y}=liveShot;
+ const delay=e.kind.endsWith(' PLACES')?.46:0;
+ const col=colors[e.team],reveal=smooth((dt-delay+.025)/.16)*smooth((1.69-dt)/.47);
+ local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
+ // A small tracking reticle follows the runner or the actual contact point.
+ if(e.kind!=='PIPE BURST'){
+  const R=e.kind==='GOLD BLOOM'?65:e.id<0?42:e.follow?39:46;
+  const r=R+(1-amount)*29;
+  c.save();c.globalAlpha=.94*amount*(e.follow?1:smooth((.8-dt)/.61));
+  for(let k=0;k<4;k++){
+   let a=k*TAU/4+.27+.4*dt;
+   arc(x,y,r,a,a+.74,'#0d0633',6.7);
+   arc(x,y,r,a,a+.74,white,3.1);
+   arc(x,y,r+6,a,a+.74,col,3.5)
+  }
+  back()
+ }
+ if(reveal>0){
+  // Corner is fixed per shot, so the label never jumps across the action.
+  const fromRight=e.onRight;
+  const cx=fromRight?W-181:181;
+  local(cx+(1-reveal)*(fromRight?30:-30),61);
+  c.globalAlpha*=reveal;
+  poly(cornerPanel(-154,-36,308,72,15),grad(0,-36,0,36,'#2d1949fa','#100921f8'),col,2.1);
+  for(const s of [-1,1]){
+   line([s*119,-35,s*133,-35,s*153,-15],col,3)
+  }
+  line([-120,-35,52,-35],col,3);
+  circle(-111,0,24,'#110922',col,2.4);
+  if(e.kind==='GOLD BLOOM')blossom(-111,0,16,sun);
+  else if(e.kind==='PIPE BURST'||e.id<0)drop(-111,0,16,ic);
+  else c.drawImage(balls[e.id],-136,-25,50,50);
+  label(e.kind,-72,10,29,white,'Title','left',true);
+  const hero=e.kind==='PIPE BURST'?'PRESSURE LIMIT':e.kind==='GOLD BLOOM'?teamName[e.team]+'    +5 PTS':teamName[e.team]+(e.follow?'   #'+(e.id%5+1):'');
+  label(hero,-72,-17,17,col,'Title','left');
+  back()
+ }
+ back()
+}
+
+// Seedless particles sampled from the replay clock. All coordinates are in
+// viewport space, so rain continues falling during pans and close-ups.
+function paintSky(s,w,h,t){
+ const dry=s.dry,bloom=s.bloom,storm=s.storm,light=s.light,wet=storm+light;
+ const unit=a=>a-Math.floor(a);
+ c.save();
+ const alpha=c.globalAlpha;
+ c.lineJoin='round';c.lineCap='round';
+ // Colour stays strongest near the rim, leaving the playing field clear.
+ function rim(power,hot,cool,base){
+  if(power<.002)return;
+  c.globalAlpha=alpha*power;
+  const g=c.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,hot);g.addColorStop(.23,base);g.addColorStop(.68,base);g.addColorStop(1,cool);
+  c.fillStyle=g;c.fillRect(0,0,w,h)
+ }
+ rim(dry,'#ffb33058','#df631942','#ff8f260c');
+ rim(light,'#7fdcff36','#5979f223','#438df607');
+ rim(storm,'#186cef66','#154ea64d','#178ce916');
+ rim(bloom,'#83ffd151','#fa82bd45','#4eedad09');
+ if(dry>.002||bloom>.002){
+  const radiant=dry+.57*bloom;
+  // Sun shafts run in broad bands and move slowly with the wind.
+  for(let j=0;j<3;j++){
+   const x=(.14+j*.30+.06*cos(.29*t+j))*w;
+   const g=grad(x,0,x-h*.65,h,'#ffe9783d','#ffdc7612','#fff0bc00');
+   c.globalAlpha=alpha*radiant*(.71+.2*cos(.71*t+j));
+   poly([x-137,0,x-25,0,x-255,h,x-588,h],g);
+   poly([x,0,x+25,0,x-130,h,x-192,h],g)
+  }
+  const shafts=dry>.01?'#ffcd6a':'#fff297';
+  for(let i=0;i<126;i++){
+   const q=unit(i*.617205),k=unit(i*.43435+.31);
+   const x=(w+180)*unit(i*.352713+t*(.024+q*.062))-90;
+   const y=(h+84)*unit(i*.791355-.021*t)-42+18*sin(i*.68+t*(1+k));
+   const a=alpha*(.29+.22*cos(2*t+7*i));
+   c.globalAlpha=a*(dry+bloom);
+   circle(x,y,1.1+q*2.2,shafts);
+   if(i%6===0){c.globalAlpha*=.42;circle(x,y,4+q*5,'#fff2a1')}
+   if(i%3===1&&dry>.002){
+    c.globalAlpha=a*dry;
+    line([x,y,x-4-9*k,y+1.2],shafts,1.4)
+   }
+   if(i%5===0&&bloom>.002){c.globalAlpha=a*bloom*1.7;spark(x,y,4+k*3,'#fffec9')}
+  }
+ }
+ if(dry>.002){
+  // Loose grains follow small gusts, then disperse before the next curl.
+  for(let i=0;i<9;i++){
+   const v=unit(i*.463+t*(.13+i*.005));
+   const x=(w+760)*v-400,y=h*unit(i*.6134+.04)+32*cos(i+t*1.03);
+   local(x,y,-.12+.043*sin(t+i));c.globalAlpha=alpha*dry*.39*sin(Math.PI*v);
+   c.beginPath();c.moveTo(-113,13);c.bezierCurveTo(-36,19,53,-24,57,-4);
+   c.bezierCurveTo(61,13,24,10,35,-3);fillStroke(null,'#ffb966',2.1);
+   line([-68,21,-34,18,-11,13],'#ffe2a5',1.6);
+   for(let j=0;j<6;j++)circle(68+10*j,8*cos(2*i+j+t*4),1.3+unit(j*1.7),'#ffc158');
+   back()
+  }
+ }
+ if(wet>.002){
+  // Each streak ends at its own splash, with matching depth and rings.
+  // A lighter shower uses the same drops so weather changes are continuous.
+  const wind=.32+.052*sin(t*.83);
+  for(let i=0;i<322;i++){
+   const weight=i<116?wet:storm;
+   if(weight<.002)continue;
+   const seed=i*73.357,depth=unit(seed*.64787),r=unit(seed*.91507);
+   const phase=t*(1.16+.38*r)+seed*.731;
+   const pass=Math.floor(phase),u=phase-pass;
+   const x=(w+120)*unit(seed*.0841+pass*(.349+.16*depth))-60;
+   const y=(h+144)*unit(seed*.3713+pass*(.117+.27*r))-72;
+   if(u<.67){
+    const extent=285+depth*214,v=(1-u/.67)*extent;
+    const py=y-v,px=x+v*wind;
+    if(py<0||py>h+64||px<-30||px>w)continue;
+    const len=(11+12*depth)+storm*(7+16*r);
+    c.globalAlpha=alpha*weight*(.29+.20*depth+.06*storm)*smooth(u*10);
+    line([px+len*wind,py-len,px,py],i%3?'#86ddff':'#c1faff',1.1+1.05*depth);
+    if(depth>.36){
+     c.globalAlpha*=1.34;
+     line([px+.26*len*wind,py-.26*len,px,py],'#dbffff',1.35+depth)
+    }
+   }else{
+    const z=(u-.67)/.33,b=(1-z),l=(8+depth*11)*(1+.38*storm);
+    c.globalAlpha=alpha*weight*b*b*(.47+.25*depth);
+    const radius=1+z*l;
+    c.beginPath();c.ellipse(x,y,radius,radius*.78,0,0,TAU);
+    fillStroke(null,'#95e8ff',1.45+depth);
+    if(depth>.55||i<116){
+     c.globalAlpha*=.86;
+     arc(x,y,radius*.58,0,4.2,'#ceffff',1.21);
+     for(let j=0;j<3;j++){
+      const a=j*2.09+seed,d=z*l*1.35;
+      circle(x+cos(a)*d,y+.79*sin(a)*d-8*z*b,1.6*b+.6,'#bff9ff')
+     }
+    }
+   }
+  }
+ }
+ if(bloom>.002){
+  for(let j=0;j<39;j++){
+   const q=unit(j*.618),z=unit(.2021*j+t*(.045+q*.061));
+   const x=unit(.387*j+.046*t)*(w+212)-106+42*sin(t*(1+q)+j);
+   const y=(h+112)*z-56+9*cos(x*.011+t);
+   local(x,y,j+t*(1.18+.7*q)+.4*sin(j+t*2));
+   const size=.84+.82*q;
+   c.scale((.57+.39*cos(2.5*t+j))*size,size);
+   c.globalAlpha=alpha*bloom*(.56+q*.34);
+   c.beginPath();c.moveTo(0,8);c.bezierCurveTo(-10,2,-4,-11,0,-6);
+   c.bezierCurveTo(4,-11,10,1,0,8);
+   fillStroke(j%4?'#ffa2cd':'#b2ffab','#ffe6c9',1.1);
+   line([0,6,-.6,-1],j%4?'#d74f9f':'#41bf86',1.65);
+   back()
+  }
+ }
+ c.restore()
+}
+
+function forecastDial(s,now){
+ const col=[sun,'#73dfff','#7bb5ff','#8af5ab'][s.i];
+ local(1444,H0+BH+25);
+ line([-15,-15,-15,14],'#5c437b',2);
+ box(-2,-18,268,36,10,'#271842',col+'88',1.5);
+ const x=21;
+ if(!s.i){
+  glow(x,0,22,sun,.4);
+  circle(x,0,6,sun,white,1.3);
+  for(let j=0;j<8;j++){let a=j*TAU/8+now*.34;line([x+cos(a)*10,sin(a)*10,x+cos(a)*13,sin(a)*13],sun,2.35)}
+ }else if(s.i===3){
+  blossom(x,0,12,'#fa8eb9')
+ }else{
+  const storm=s.i===2;
+  circle(x-8,-3,5.5,col);circle(x,-6,8,col);circle(x+8,-4,6,col);
+  box(x-10,-5,22,7,3,col);
+  if(storm)poly([x-1,2,x+6,2,x+1,8,x+4,8,x-4,16,x-1,10,x-5,10],sun);
+  for(let j of (storm?[-1,1]:[-1,0,1]))line([x+9*j,5,x+9*j-2,10],ic,2.35)
+ }
+ label(climateNames[s.i],43,0,20,col,'Title','left');
+ line([147,-11,147,11],'#856c95',1.5);
+ label('JET',158,0,16,'#cebbf5','Title','left');
+ label(s.pressure.toFixed(2)+'×',256,0,19,white,'Score','right');
+ back()
+}
+function showAtmosphere(j){
+ if(j>6)return;
+ const age=clock-race.chapters[6].start;
+ if(age>=.55)return;
+ const t=clock-Math.max(0,age)*(1-SLOW),air=skyAt(race.sky,t);
+ local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
+ c.globalAlpha=1-smooth(age/.55);
+ paintSky(air,W,BH,t);back();
+ if(j<6)forecastDial(air,t);
+ shotGraphics()
+}
+function jumpMoment(direction){
+ if(!race?.shots?.length)return;
+ const a=race.shots;
+ const s=direction>0?a.find(h=>h.time>clock+1.52)||a[0]:
+  a.slice().reverse().find(h=>h.time<clock-1.35)||a.at(-1);
+ cam=0;$('mode').textContent='Auto';$('view').setAttribute('aria-label','Camera Auto');
+ jump(s.time-1.42)
+}
+
 function readyRace(){
  race.endtimes=new Float64Array(20);
  for(let q of race.finish)race.endtimes[q.id]=q.t;
@@ -2834,7 +3281,7 @@ function drawHeist(m,t,f){
   })
  }
  c.drawImage(heistBase,0,0);
- paintTide(m,t,f,heistTide(t,shaft,f[45],m.gear));
+ paintTide(m,t,f,heistTide(t,shaft,f[45],m.gear,courtAir(m,t)));
  for(let i=0;i<4;i++)vessel(i,true);
  // Live collector pipe and pulse front.
  const [sx,sy]=side[active];
@@ -3019,7 +3466,7 @@ function drawPin(m,t,f){
  if(!pinBed)pinBuild(m);
  c.save();c.beginPath();c.rect(0,0,W,BH);c.clip();
  c.drawImage(pinBed,0,0,W,BH);
- paintTide(m,t,f,pinTide(t,[pinPaddle(t,1),pinPaddle(t,-1)]));
+ paintTide(m,t,f,pinTide(t,[pinPaddle(t,1),pinPaddle(t,-1)],courtAir(m,t)));
  for(let side of [-1,1]){
   const x=864-side*816;
   for(let j=0;j<15;j++){
@@ -3273,7 +3720,7 @@ function drawFlood(m,t,f){
  const turquoise='#79fffe',bronze='#ffa94f';
  const tankTime=t-.72;
  const poses=m.obstacles.map(o=>floodPose(o,t,m.pressure));
- const tide=floodTide(poses,t,m.pressure);
+ const tide=floodTide(poses,t,m.pressure,courtAir(m,t));
  const count=m.finish.filter(o=>o.t<=t).length;
  c.save();c.beginPath();c.rect(0,0,W,BH);c.clip();
  local(-camera,0);
@@ -3388,7 +3835,7 @@ function drawFlood(m,t,f){
    let dir=o.side;
    // A sheared copper water main. Its moving spray applies lateral momentum.
    if(jet>0){
-    local(X,Y);c.scale(1,dir);c.globalAlpha=jet*.88;
+    local(X,Y);c.scale(1,dir);c.globalAlpha=Math.min(1,jet*.88*tide.air.pressure);
     poly([-14,0,14,0,134,211,28,211],grad(0,0,83,197,'#c1ffff','#62e8ffae','#36bafe00'));
     for(let i=0;i<19;i++){
      let k=(t*2.15+i*.547)%1,d=210*k,s=d*.4+(9+31*k)*sin(i*6.87);
@@ -3556,27 +4003,27 @@ function raceStrip(q,r,t,f){
   drop(156,Y+24,10,ic);
   label(title,175,Y+25,19,ic,'Title','left')
  }
- const left=q.i?724:mix(500,282,smooth((t-lap.start-13)/.7)),right=1498,lo=q.i?sectors[q.i-1]:0,hi=lap.target;
+ const left=q.i?724:mix(500,282,smooth((t-lap.start-13)/.7)),right=1218,lo=q.i?sectors[q.i-1]:0,hi=lap.target;
  line([left,Y+25,right,Y+25],'#49335f',5);
  for(let i of r.order.slice().reverse()){
   let x=mix(left,right,clamp((f[i*3+2]-lo)/(hi-lo))),y=Y+13+Math.floor(i/5)*7.5;
   circle(x,y,5.25,colors[Math.floor(i/5)],ink,1.4)
  }
- for(let i=0;i<3;i++)for(let j=0;j<4;j++)rect(1520+j*6,Y+15+i*6,6,6,(i+j)%2?white:'#564173');
- label(r.counts+' / 20 FINISHED',1557,Y+25,20,white,'Title','left')
+ for(let i=0;i<3;i++)for(let j=0;j<4;j++)rect(1242+j*6,Y+15+i*6,6,6,(i+j)%2?white:'#564173');
+ label(r.counts+' / 20 FINISHED',1279,Y+25,20,white,'Title','left')
 }
 function gameStrip(q,bonus,t,m){
  const y=H0+BH,j=q.i;
  rect(0,y,W,H-y,'#130d25');rect(0,y,W,2,'#7447a1');
  const escaped=j===2?m.escaped.filter(v=>v<=t).length:0;
  const msg=['2 LITERS = 1 POINT','THIRD DROP +1    /    GOLD +5',escaped+' OF 20 OUT    /    FIRST +20'][j];
- label(msg,28,y+24,21,gameColors[j],'Title','left');
+ label(msg,20,y+24,19,gameColors[j],'Title','left');
  for(let i=0;i<4;i++){
-  const x=451+i*216;ball(i*5,x,y+24,12);label(teamName[i],x+24,y+25,22,colors[i],'Title','left');label('+'+bonus[i],x+151,y+24,23,white,'Score','right')
+  const x=336+i*184;ball(i*5,x,y+24,12);label(teamName[i],x+19,y+25,20,colors[i],'Title','left');label('+'+bonus[i],x+146,y+24,22,white,'Score','right')
  }
  const tips=[t<8?'STRIKE THE ROTOR':'OVER 80 L FEEDS THE FLOOD',t<11?'HIT THE RAILS TO REFILL':'BLOOMS GROW BUMPERS',
-  j===2?m.overflow.toFixed(1)+' L SURPLUS   /   '+m.pressure.toFixed(2)+'× PRESSURE':''];
- label(escaped===20?'EVENT COMPLETE':t>=m.duration&&j<2?(j?'BLOOMS TO BUMPERS':'WATER TO PUMPS'):tips[j],W-25,y+25,20,j===2?ic:lilac,'Title','right')
+  j===2?m.overflow.toFixed(1)+' L SURPLUS   /   '+m.pressure.toFixed(2)+'× WAVE':''];
+ label(escaped===20?'EVENT COMPLETE':t>=m.duration&&j<2?(j?'BLOOMS TO BUMPERS':'WATER TO PUMPS'):tips[j],clock<race.chapters[6].start?1411:W-25,y+25,19,j===2?ic:lilac,'Title','right')
 }
 // All three side rooms share the garden's coordinates. X grows toward the
 // side court in local rail coordinates, even on the west edge of Bloom Basin.
@@ -3998,7 +4445,10 @@ function canalScene(q,t,lap,f,r){
   weight=entering?1-smooth((t-lap.start-.46)/2.7):smooth((s+2.62)/2.45);
   const V=blendView(getCamera(t),dockView(g),weight);
   junction(V,g,s,entering,lap,t,f,false)
- }else world(f,t,lap);
+ }else{
+  const base=getCamera(t);
+  world(f,t,lap,cam===0?directorView(base,q):base)
+ }
  if(cam===3)mapText(r,t,f,lap,1-smooth(weight*1.6));
  topLine(q,sumTeams(q.prior,r.pts),t);raceStrip(q,r,t,f);
  if(q.i===0)countdown(t)
@@ -4018,6 +4468,8 @@ function miniScene(q,t){
  if(t>m.duration&&q.i<2)return travelScene(q,t-m.duration,true);
  const f=playFrame(m,t),bonus=q.i===2?floodPoints(m,t):gamePoints(q.i,Array.from(f.slice(40,44)));
  local(0,H0);c.beginPath();c.rect(0,0,W,BH);c.clip();
+ const v=directorView(camBox(W/2,BH/2,1),q);
+ c.scale(v.z,v.z);c.translate(-v.x,-v.y);
  c.save();[drawHeist,drawPin,drawFlood][q.i](m,t,f);c.restore();
  miniBalls(m,t,f);
  back();topLine(q,sumTeams(q.prior,bonus),t);gameStrip(q,bonus,t,m)
@@ -4200,6 +4652,7 @@ function standings(age,scores,bonus,done,count){
 }
 
 function render(){
+ liveShot=null;
  c.save();c.resetTransform();c.fillStyle='#0d0820';c.fillRect(0,0,c.canvas.width,c.canvas.height);c.restore();
  const j=actAt(clock),q=race.chapters[j];
  if(q.kind==='race'){
@@ -4207,6 +4660,7 @@ function render(){
   canalScene(q,t,lap,f,r);
  }else if(q.kind==='game')miniScene(q,clock-q.play);
  else finaleScene(j===6?clock-q.start:CLIP+clock-q.start);
+ showAtmosphere(j);
 }
 
 const $=id=>document.getElementById(id),screenEl=$('screen'),unit=$('unit'),seek=$('seek'),guide=$('guide');
@@ -4239,7 +4693,7 @@ async function fresh(){
  }
  race=await result;
  [...devices,...pads].forEach((o,k)=>o.phase=race.phases[k]);
- readyRace();
+ readyRace();makeShots(race);
  seek.max=race.duration;
  $('duration').textContent='/ '+fmt(race.duration);
  buildChapters();
@@ -4321,17 +4775,27 @@ document.addEventListener('visibilitychange',()=>{latest=performance.now()});
 document.addEventListener('keydown',e=>{
  if(guide.open||$('chapters').open||loading||e.ctrlKey||e.metaKey||e.altKey)return;
  if(/^[1-8]$/.test(e.key)){e.preventDefault();goChapter(+e.key-1);return}
- const actions={' ':toggle,ArrowLeft:()=>jump(clock-5),ArrowRight:()=>jump(clock+5),Home:()=>jump(0),End:()=>jump(race.duration),c:camera,s:changeSpeed,n:fresh,f:fullscreen,Escape:()=>{unit.classList.remove('full');setup()}};
+ const actions={'[':()=>jumpMoment(-1),']':()=>jumpMoment(1),' ':toggle,ArrowLeft:()=>jump(clock-5),ArrowRight:()=>jump(clock+5),Home:()=>jump(0),End:()=>jump(race.duration),c:camera,s:changeSpeed,n:fresh,f:fullscreen,Escape:()=>{unit.classList.remove('full');setup()}};
  const action=actions[e.key.length===1?e.key.toLowerCase():e.key];if(action){e.preventDefault();action()}
 });
 let activeChapter=-1;
-function showHint(t){$('bubble').textContent=fmt(t)+'  '+actNames[actAt(t)]}
+function showHint(t){
+ const s=race.shots.find(e=>Math.abs(e.time-t)<1.55);
+ $('bubble').textContent=fmt(t)+'  '+(s?s.kind:actNames[actAt(t)])
+}
 function goChapter(i){
  const q=race.chapters[i];jump(q.start+(i===0||i===6?0:i===7?.66:.28));
 }
 function buildChapters(){
  activeChapter=-1;
  const list=$('chapterList');list.replaceChildren();
+ const track=$('timeline');
+ track.querySelectorAll('.cueMark').forEach(el=>el.remove());
+ for(const event of race.shots){
+  const mark=document.createElement('i');
+  mark.className='cueMark';mark.style.left=100*event.time/race.duration+'%';mark.setAttribute('aria-hidden','true');
+  track.appendChild(mark)
+ }
  race.chapters.forEach((q,i)=>{
   const hue=q.kind==='game'?gameColors[q.i]:i===6?sun:i===7?mint:lilac;
   if(i){const tick=document.querySelectorAll('.tick')[i-1];tick.style.left=(q.start/race.duration*100)+'%';tick.style.background=hue}
