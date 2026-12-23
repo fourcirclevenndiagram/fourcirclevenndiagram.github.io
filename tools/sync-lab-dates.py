@@ -1,5 +1,6 @@
 """Sync release dates from a complete Git checkout. No network or dependencies."""
 from datetime import datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 import argparse
@@ -38,20 +39,41 @@ def history(path):
             continue
         sha, stamp, title = record.split('\t', 2)
         if sha != MENU_INSTALL and '[lab-nav-only]' not in title:
-            yield datetime.fromtimestamp(int(stamp), KST)
+            yield sha, datetime.fromtimestamp(int(stamp), KST)
+
+
+def parse_catalog(source):
+    return json.loads(source.split('=', 1)[1].strip().removesuffix(';'))
+
+
+@cache
+def previous_items(sha):
+    """Look up stable IDs before a versioned filename first appeared."""
+    result = subprocess.run(['git', 'show', sha + '^:catalog.js'], cwd=ROOT,
+                            capture_output=True, encoding='utf-8')
+    if result.returncode:
+        return {}  # Many works predate catalog.js.
+    return {entry['id']: entry for entry in parse_catalog(result.stdout)['items']}
 
 
 def sync(item, changes):
     if not changes:
         return
-    first, last = changes[-1], changes[0]
+    first_sha, first = changes[-1]
+    last = changes[0][1]
     first_day, last_day = first.date().isoformat(), last.date().isoformat()
+    old = previous_items(first_sha).get(item['id'])
+    replaced = old is not None and old['href'] != item['href']
+    if replaced and old.get('added'):
+        item['added'] = old['added']
+        if old.get('addedTime'):
+            item['addedTime'] = old['addedTime']
     # Previously published registration dates can predate a file rename or upload.
     if not item.get('added'):
         item['added'] = first_day
-    if item['added'] == first_day:
+    if not replaced and item['added'] == first_day:
         item.setdefault('addedTime', first.strftime('%H:%M:%S'))
-    if len(changes) > 1 and last_day >= item['added'] and last_day > (item.get('updated') or ''):
+    if (replaced or len(changes) > 1) and last_day >= item['added'] and last_day > (item.get('updated') or ''):
         item['updated'] = last_day
     if item.get('updated') == last_day:
         item['updatedTime'] = last.strftime('%H:%M:%S')
@@ -65,7 +87,7 @@ def main():
         raise SystemExit('Complete Git history required for registration dates.')
     file = ROOT / 'catalog.js'
     source = file.read_text(encoding='utf-8')
-    data = json.loads(source.split('=', 1)[1].strip().removesuffix(';'))
+    data = parse_catalog(source)
     changed = []
     for item in data['items']:
         path = work_path(item)
