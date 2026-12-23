@@ -86,7 +86,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
-      "href": "temp/Runner-Monster.html"
+      "href": "temp/Runner-Monster.html",
+      "addedTime": "18:58:47"
     },
     {
       "id": "consensus-war",
@@ -113,7 +114,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-22",
-      "href": "temp/Consensus-War.html"
+      "href": "temp/Consensus-War.html",
+      "addedTime": "21:05:51"
     },
     {
       "id": "banana-bomb",
@@ -151,7 +153,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-22",
-      "href": "temp/Banana-Bomb.html"
+      "href": "temp/Banana-Bomb.html",
+      "addedTime": "12:38:54",
+      "updated": "2026-12-23",
+      "updatedTime": "12:51:23"
     },
     {
       "id": "cactus-rush",
@@ -186,7 +191,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
-      "href": "temp/Cactus-Rush.html"
+      "href": "temp/Cactus-Rush.html",
+      "addedTime": "22:39:19",
+      "updated": "2026-12-23",
+      "updatedTime": "22:45:38"
     },
     {
       "id": "hex-vs-star",
@@ -230,7 +238,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
-      "href": "temp/Hex-vs-Star.html"
+      "href": "temp/Hex-vs-Star.html",
+      "addedTime": "09:20:26",
+      "updated": "2026-12-21",
+      "updatedTime": "15:59:30"
     },
     {
       "id": "cart-rush",
@@ -261,7 +272,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
-      "href": "temp/Cart-Rush.html"
+      "href": "temp/Cart-Rush.html",
+      "addedTime": "08:53:48",
+      "updated": "2026-12-23",
+      "updatedTime": "22:11:58"
     },
     {
       "id": "ace-rush",
@@ -288,7 +302,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
-      "href": "temp/Ace-Rush.html"
+      "href": "temp/Ace-Rush.html",
+      "addedTime": "08:39:24",
+      "updated": "2026-12-23",
+      "updatedTime": "08:26:20"
     },
     {
       "id": "pillow-fight",
@@ -315,7 +332,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-21",
-      "href": "temp/Pillow-Fight.html"
+      "href": "temp/Pillow-Fight.html",
+      "addedTime": "07:46:07",
+      "updated": "2026-12-22",
+      "updatedTime": "07:22:01"
     },
     {
       "id": "clock-out-rush",
@@ -340,7 +360,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Clock-Out-Rush.html"
+      "href": "temp/Clock-Out-Rush.html",
+      "addedTime": "22:25:06"
     },
     {
       "id": "purple-airmail-grand3",
@@ -365,7 +386,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/purple-airmail-grand3.html"
+      "href": "temp/purple-airmail-grand3.html",
+      "addedTime": "22:14:06"
     },
     {
       "id": "chrono-rush-second-wind",
@@ -390,7 +412,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Chrono-Rush-Second-Wind.html"
+      "href": "temp/Chrono-Rush-Second-Wind.html",
+      "addedTime": "22:10:52"
     },
     {
       "id": "bento-breakwater",
@@ -417,7 +440,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Bento-Breakwater.html"
+      "href": "temp/Bento-Breakwater.html",
+      "addedTime": "16:29:11"
     },
     {
       "id": "bento-breach",
@@ -443,7 +467,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/bento-breach.html"
+      "href": "temp/bento-breach.html",
+      "addedTime": "16:23:04"
     },
     {
       "id": "bento-circuit",
@@ -471,7 +496,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Bento-Circuit.html"
+      "href": "temp/Bento-Circuit.html",
+      "addedTime": "16:15:57"
     },
     {
       "id": "temp-17",
@@ -496,7 +522,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Bento-Relay.html"
+      "href": "temp/Bento-Relay.html",
+      "addedTime": "15:32:33",
+      "updated": "2026-12-20",
+      "updatedTime": "15:34:37"
     },
     {
       "id": "temp-16",
@@ -521,7 +550,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-20",
-      "href": "temp/Deepbreak-Expedition.html"
+      "href": "temp/Deepbreak-Expedition.html",
+      "addedTime": "02:47:50"
     },
     {
       "id": "temp-15",
@@ -551,7 +581,9 @@ window.JJ_CATALOG = {
       "group": "마블레이스",
       "added": "2026-12-19",
       "href": "temp/Scorch-Bowl.html",
-      "updated": "2026-12-20"
+      "updated": "2026-12-20",
+      "addedTime": "22:03:59",
+      "updatedTime": "02:00:11"
     },
     {
       "id": "temp-14",
@@ -582,7 +614,9 @@ window.JJ_CATALOG = {
       "group": "마블레이스",
       "added": "2026-12-19",
       "href": "temp/Gridfall.html",
-      "updated": "2026-12-19"
+      "updated": "2026-12-19",
+      "addedTime": "14:07:02",
+      "updatedTime": "21:25:28"
     },
     {
       "id": "temp-13",
@@ -616,7 +650,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-19",
-      "href": "temp/War-of-the-Four-Knights.html"
+      "href": "temp/War-of-the-Four-Knights.html",
+      "addedTime": "10:56:46",
+      "updated": "2026-12-19",
+      "updatedTime": "13:53:40"
     },
     {
       "id": "temp-12",
@@ -655,7 +692,8 @@ window.JJ_CATALOG = {
       "group": "마블레이스",
       "added": "2026-12-18",
       "href": "temp/Starcut-Convoy.html",
-      "updated": "2026-12-19"
+      "updated": "2026-12-19",
+      "updatedTime": "08:33:38"
     },
     {
       "id": "temp-11",
@@ -689,7 +727,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Vintage-Rush-Grand-Cuvee.html"
+      "href": "temp/Vintage-Rush-Grand-Cuvee.html",
+      "addedTime": "19:33:15",
+      "updated": "2026-12-19",
+      "updatedTime": "13:36:54"
     },
     {
       "id": "temp-10",
@@ -715,7 +756,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/The-Rose-Accord.html"
+      "href": "temp/The-Rose-Accord.html",
+      "addedTime": "18:26:59"
     },
     {
       "id": "temp-09",
@@ -742,7 +784,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Jinx-Rush.html"
+      "href": "temp/Jinx-Rush.html",
+      "addedTime": "15:04:57"
     },
     {
       "id": "temp-08",
@@ -769,7 +812,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Fourfold.html"
+      "href": "temp/Fourfold.html",
+      "addedTime": "14:58:28"
     },
     {
       "id": "temp-07",
@@ -813,7 +857,9 @@ window.JJ_CATALOG = {
       "group": "마블레이스",
       "added": "2026-12-18",
       "updated": "2026-12-18",
-      "href": "temp/Hex-to-Heavy.html"
+      "href": "temp/Hex-to-Heavy.html",
+      "addedTime": "13:38:03",
+      "updatedTime": "19:33:15"
     },
     {
       "id": "temp-06",
@@ -853,7 +899,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Orchard-Express.html"
+      "href": "temp/Orchard-Express.html",
+      "addedTime": "10:59:39",
+      "updated": "2026-12-18",
+      "updatedTime": "17:25:45"
     },
     {
       "id": "temp-05",
@@ -882,7 +931,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Windfall-Five.html"
+      "href": "temp/Windfall-Five.html",
+      "addedTime": "08:51:01",
+      "updated": "2026-12-18",
+      "updatedTime": "15:57:40"
     },
     {
       "id": "temp-04",
@@ -905,7 +957,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Underpark.html"
+      "href": "temp/Underpark.html",
+      "addedTime": "08:00:58"
     },
     {
       "id": "temp-03",
@@ -928,7 +981,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-18",
-      "href": "temp/Squareland-Scramble.html"
+      "href": "temp/Squareland-Scramble.html",
+      "addedTime": "07:53:43"
     },
     {
       "id": "temp-02",
@@ -953,7 +1007,10 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-17",
-      "href": "temp/DropShift.html"
+      "href": "temp/DropShift.html",
+      "addedTime": "18:54:39",
+      "updated": "2026-12-18",
+      "updatedTime": "20:23:06"
     },
     {
       "id": "temp-01",
@@ -970,7 +1027,8 @@ window.JJ_CATALOG = {
       ],
       "group": "마블레이스",
       "added": "2026-12-17",
-      "href": "temp/Picnic-Rush-Grand-Overdrive.html"
+      "href": "temp/Picnic-Rush-Grand-Overdrive.html",
+      "addedTime": "18:34:34"
     },
     {
       "id": "star-sniper-2",
@@ -991,7 +1049,8 @@ window.JJ_CATALOG = {
       ],
       "group": "액션",
       "added": "2026-12-22",
-      "href": "star-sniper-2.html"
+      "href": "star-sniper-2.html",
+      "addedTime": "20:10:40"
     },
     {
       "id": "games-01",
@@ -1009,7 +1068,10 @@ window.JJ_CATALOG = {
       ],
       "group": "액션",
       "added": "2026-09-09",
-      "href": "midnight-circuit-01.html"
+      "href": "midnight-circuit-01.html",
+      "addedTime": "06:59:24",
+      "updated": "2026-09-09",
+      "updatedTime": "23:39:55"
     },
     {
       "id": "games-02",
@@ -1026,7 +1088,8 @@ window.JJ_CATALOG = {
       ],
       "group": "액션",
       "added": "2026-09-09",
-      "href": "neon-maze-01.html"
+      "href": "neon-maze-01.html",
+      "addedTime": "23:39:55"
     },
     {
       "id": "games-03",
@@ -1045,7 +1108,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-09-09",
-      "href": "mini_marathon_seven_0009.html"
+      "href": "mini_marathon_seven_0009.html",
+      "addedTime": "23:31:44"
     },
     {
       "id": "games-04",
@@ -1064,7 +1128,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-09-09",
-      "href": "mini_marathon_eight_8.html"
+      "href": "mini_marathon_eight_8.html",
+      "addedTime": "06:59:24"
     },
     {
       "id": "games-05",
@@ -1083,7 +1148,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-09-02",
-      "href": "mini_marathon_seven_7.html"
+      "href": "mini_marathon_seven_7.html",
+      "addedTime": "23:25:24"
     },
     {
       "id": "games-06",
@@ -1102,7 +1168,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-09-02",
-      "href": "mini_marathon_seven_6.html"
+      "href": "mini_marathon_seven_6.html",
+      "addedTime": "23:25:24"
     },
     {
       "id": "games-07",
@@ -1137,7 +1204,8 @@ window.JJ_CATALOG = {
       ],
       "group": "퍼즐",
       "added": "2026-08-21",
-      "href": "cave-circuit-17.html"
+      "href": "cave-circuit-17.html",
+      "addedTime": "22:51:20"
     },
     {
       "id": "games-09",
@@ -1154,7 +1222,8 @@ window.JJ_CATALOG = {
       ],
       "group": "액션",
       "added": "2026-08-21",
-      "href": "rune-rush-12sec.html"
+      "href": "rune-rush-12sec.html",
+      "addedTime": "22:51:20"
     },
     {
       "id": "games-10",
@@ -1172,7 +1241,8 @@ window.JJ_CATALOG = {
       ],
       "group": "퍼즐",
       "added": "2026-08-21",
-      "href": "polarity-rush.html"
+      "href": "polarity-rush.html",
+      "addedTime": "22:51:20"
     },
     {
       "id": "games-11",
@@ -1189,7 +1259,8 @@ window.JJ_CATALOG = {
       ],
       "group": "퍼즐",
       "added": "2026-08-21",
-      "href": "pattern-snap-12.html"
+      "href": "pattern-snap-12.html",
+      "addedTime": "22:51:20"
     },
     {
       "id": "games-12",
@@ -1208,7 +1279,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-08-14",
-      "href": "mini_marathon_seven_4.html"
+      "href": "mini_marathon_seven_4.html",
+      "addedTime": "22:37:48"
     },
     {
       "id": "games-13",
@@ -1227,7 +1299,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-08-14",
-      "href": "mini_marathon_seven_3.html"
+      "href": "mini_marathon_seven_3.html",
+      "addedTime": "22:37:48"
     },
     {
       "id": "games-14",
@@ -1246,7 +1319,8 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-08-14",
-      "href": "mini_marathon_seven_2.html"
+      "href": "mini_marathon_seven_2.html",
+      "addedTime": "22:37:48"
     },
     {
       "id": "games-16",
@@ -1264,7 +1338,9 @@ window.JJ_CATALOG = {
       "group": "미니 마라톤",
       "series": "MINI MARATHON",
       "added": "2026-08-07",
-      "href": "mini_marathon_seven-cl.html"
+      "href": "mini_marathon_seven-cl.html",
+      "updated": "2026-08-08",
+      "updatedTime": "06:57:30"
     },
     {
       "id": "games-17",
@@ -1367,7 +1443,8 @@ window.JJ_CATALOG = {
       ],
       "group": "액션",
       "added": "2026-07-24",
-      "href": "star-sniper.html"
+      "href": "star-sniper.html",
+      "addedTime": "23:23:03"
     },
     {
       "id": "games-23",
@@ -1414,7 +1491,9 @@ window.JJ_CATALOG = {
         "네온"
       ],
       "group": "액션",
-      "href": "pinball.html"
+      "href": "pinball.html",
+      "added": "2026-06-16",
+      "addedTime": "23:01:47"
     },
     {
       "id": "games-26",
@@ -1429,7 +1508,9 @@ window.JJ_CATALOG = {
         "반응속도"
       ],
       "group": "액션",
-      "href": "tenseconds.html"
+      "href": "tenseconds.html",
+      "added": "2026-06-05",
+      "addedTime": "23:04:54"
     },
     {
       "id": "games-27",
@@ -1445,7 +1526,9 @@ window.JJ_CATALOG = {
         "음악"
       ],
       "group": "도구",
-      "href": "bpm_tapper.html"
+      "href": "bpm_tapper.html",
+      "added": "2026-05-27",
+      "addedTime": "22:33:19"
     },
     {
       "id": "games-28",
@@ -1460,7 +1543,9 @@ window.JJ_CATALOG = {
         "반응속도"
       ],
       "group": "액션",
-      "href": "molegame.html"
+      "href": "molegame.html",
+      "added": "2026-05-21",
+      "addedTime": "22:41:35"
     },
     {
       "id": "games-29",
@@ -1477,7 +1562,9 @@ window.JJ_CATALOG = {
         "몬헌 랜덤 파티구성"
       ],
       "group": "도구",
-      "href": "mhr-party-builder.html"
+      "href": "mhr-party-builder.html",
+      "added": "2026-05-14",
+      "addedTime": "23:09:59"
     },
     {
       "id": "games-30",
@@ -1494,7 +1581,9 @@ window.JJ_CATALOG = {
         "기간계"
       ],
       "group": "방치·육성",
-      "href": "damagigye.html"
+      "href": "damagigye.html",
+      "added": "2026-05-06",
+      "addedTime": "22:42:23"
     },
     {
       "id": "games-31",
@@ -1509,7 +1598,9 @@ window.JJ_CATALOG = {
         "숫자"
       ],
       "group": "방치·육성",
-      "href": "count_idle.html"
+      "href": "count_idle.html",
+      "added": "2026-04-26",
+      "addedTime": "00:33:58"
     },
     {
       "id": "games-32",
@@ -1526,7 +1617,11 @@ window.JJ_CATALOG = {
         "도시 개발 방치형"
       ],
       "group": "방치·육성",
-      "href": "city_dev.html"
+      "href": "city_dev.html",
+      "added": "2026-04-15",
+      "addedTime": "06:08:42",
+      "updated": "2026-04-15",
+      "updatedTime": "22:24:07"
     },
     {
       "id": "games-33",
@@ -1541,7 +1636,11 @@ window.JJ_CATALOG = {
         "빵집"
       ],
       "group": "방치·육성",
-      "href": "bakery_idle.html"
+      "href": "bakery_idle.html",
+      "added": "2026-04-09",
+      "addedTime": "23:36:10",
+      "updated": "2026-04-13",
+      "updatedTime": "23:01:51"
     },
     {
       "id": "games-34",
@@ -1557,7 +1656,11 @@ window.JJ_CATALOG = {
         "수박 기지 방치형"
       ],
       "group": "방치·육성",
-      "href": "watermelon-base.html"
+      "href": "watermelon-base.html",
+      "added": "2026-04-09",
+      "addedTime": "23:31:57",
+      "updated": "2026-04-11",
+      "updatedTime": "23:48:17"
     },
     {
       "id": "games-35",
@@ -1574,7 +1677,11 @@ window.JJ_CATALOG = {
         "우주 방치형 포인트맵"
       ],
       "group": "방치·육성",
-      "href": "space-idle.html"
+      "href": "space-idle.html",
+      "added": "2026-04-08",
+      "addedTime": "23:26:11",
+      "updated": "2026-06-05",
+      "updatedTime": "23:07:56"
     },
     {
       "id": "aquarium-01",
@@ -1593,7 +1700,8 @@ window.JJ_CATALOG = {
       ],
       "group": "IT·관제",
       "added": "2026-10-26",
-      "href": "JJ_Studio_Duo_Console.html"
+      "href": "JJ_Studio_Duo_Console.html",
+      "addedTime": "23:36:01"
     },
     {
       "id": "aquarium-02",
@@ -1612,7 +1720,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-09-24",
-      "href": "octo-cascade.html"
+      "href": "octo-cascade.html",
+      "addedTime": "21:04:21"
     },
     {
       "id": "aquarium-03",
@@ -1701,7 +1810,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-09-21",
-      "href": "growball_v8_0.html"
+      "href": "growball_v8_0.html",
+      "addedTime": "23:18:00"
     },
     {
       "id": "aquarium-08",
@@ -1721,7 +1831,8 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "series": "사색전선",
       "added": "2026-09-20",
-      "href": "chromatic_frontiers_180_v1_0.html"
+      "href": "chromatic_frontiers_180_v1_0.html",
+      "addedTime": "22:31:27"
     },
     {
       "id": "aquarium-09",
@@ -1739,7 +1850,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-09-18",
-      "href": "dream_marble_v1_5.html"
+      "href": "dream_marble_v1_5.html",
+      "addedTime": "23:36:44"
     },
     {
       "id": "aquarium-10",
@@ -1760,7 +1872,8 @@ window.JJ_CATALOG = {
       "series": "사색전선",
       "added": "2026-09-07",
       "updated": "2026-09-18",
-      "href": "four_frontiers_rts_v1_3.html"
+      "href": "four_frontiers_rts_v1_3.html",
+      "updatedTime": "23:36:44"
     },
     {
       "id": "aquarium-11",
@@ -1778,7 +1891,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-17",
-      "href": "starry_neighborhood_v1_3.html"
+      "href": "starry_neighborhood_v1_3.html",
+      "addedTime": "22:58:19"
     },
     {
       "id": "aquarium-12",
@@ -1798,7 +1912,8 @@ window.JJ_CATALOG = {
       "group": "물리·연쇄",
       "added": "2026-09-13",
       "updated": "2026-09-17",
-      "href": "portal_drop_v4_2.html"
+      "href": "portal_drop_v4_2.html",
+      "updatedTime": "22:58:19"
     },
     {
       "id": "aquarium-13",
@@ -1818,7 +1933,8 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "added": "2026-09-10",
       "updated": "2026-09-17",
-      "href": "ironwatch-90-v1.4.1-20260917.html"
+      "href": "ironwatch-90-v1.4.1-20260917.html",
+      "updatedTime": "22:58:19"
     },
     {
       "id": "aquarium-14",
@@ -1856,7 +1972,8 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "added": "2026-09-16",
-      "href": "garak_night_shift_v1_3.html"
+      "href": "garak_night_shift_v1_3.html",
+      "addedTime": "22:53:29"
     },
     {
       "id": "aquarium-16",
@@ -1875,7 +1992,8 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "added": "2026-09-13",
       "updated": "2026-09-15",
-      "href": "tuk_tak_3_0_0.html"
+      "href": "tuk_tak_3_0_0.html",
+      "updatedTime": "23:08:16"
     },
     {
       "id": "aquarium-17",
@@ -1893,7 +2011,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-09-15",
-      "href": "triloop_v1_6.html"
+      "href": "triloop_v1_6.html",
+      "addedTime": "23:08:16"
     },
     {
       "id": "aquarium-18",
@@ -1912,7 +2031,8 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "added": "2026-09-15",
-      "href": "midnight_vertical_city_1_1.html"
+      "href": "midnight_vertical_city_1_1.html",
+      "addedTime": "23:08:16"
     },
     {
       "id": "aquarium-19",
@@ -1931,7 +2051,8 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "added": "2026-09-13",
-      "href": "grid-grocer.html"
+      "href": "grid-grocer.html",
+      "addedTime": "23:01:49"
     },
     {
       "id": "aquarium-20",
@@ -1950,7 +2071,9 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "added": "2026-09-10",
       "updated": "2026-09-11",
-      "href": "muldeuran-v7-final.html"
+      "href": "muldeuran-v7-final.html",
+      "addedTime": "23:04:29",
+      "updatedTime": "18:48:59"
     },
     {
       "id": "aquarium-21",
@@ -1966,7 +2089,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-11",
-      "href": "starlight_capsule_lane.html"
+      "href": "starlight_capsule_lane.html",
+      "addedTime": "18:48:59"
     },
     {
       "id": "aquarium-22",
@@ -1986,7 +2110,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-11",
-      "href": "giraffe_neon_walk.html"
+      "href": "giraffe_neon_walk.html",
+      "addedTime": "18:48:59"
     },
     {
       "id": "aquarium-23",
@@ -2007,7 +2132,10 @@ window.JJ_CATALOG = {
       "group": "IT·관제",
       "series": "OmniWatch",
       "updated": "2026-09-09",
-      "href": "omniwatch-simulator-ko.html"
+      "href": "omniwatch-simulator-ko.html",
+      "added": "2026-06-16",
+      "addedTime": "23:07:35",
+      "updatedTime": "06:51:24"
     },
     {
       "id": "aquarium-24",
@@ -2025,7 +2153,10 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "updated": "2026-09-09",
-      "href": "office-day.html"
+      "href": "office-day.html",
+      "added": "2026-09-09",
+      "addedTime": "06:51:24",
+      "updatedTime": "06:51:24"
     },
     {
       "id": "aquarium-25",
@@ -2042,7 +2173,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-07",
-      "href": "midnight-lost-and-found.html"
+      "href": "midnight-lost-and-found.html",
+      "addedTime": "22:58:50"
     },
     {
       "id": "aquarium-26",
@@ -2059,7 +2191,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-07",
-      "href": "moonpaw-cascade.html"
+      "href": "moonpaw-cascade.html",
+      "addedTime": "22:58:50"
     },
     {
       "id": "aquarium-27",
@@ -2077,7 +2210,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-09-06",
-      "href": "nocturne-pinball-expanded-13.html"
+      "href": "nocturne-pinball-expanded-13.html",
+      "addedTime": "23:49:35"
     },
     {
       "id": "aquarium-28",
@@ -2098,7 +2232,10 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "series": "사색전선",
       "added": "2026-09-06",
-      "href": "territory-rts-120.html"
+      "href": "territory-rts-120.html",
+      "addedTime": "18:16:51",
+      "updated": "2026-09-06",
+      "updatedTime": "22:20:42"
     },
     {
       "id": "aquarium-29",
@@ -2115,7 +2252,8 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "added": "2026-09-06",
-      "href": "seven-vending-v5.html"
+      "href": "seven-vending-v5.html",
+      "addedTime": "18:16:51"
     },
     {
       "id": "aquarium-30",
@@ -2135,7 +2273,10 @@ window.JJ_CATALOG = {
       ],
       "group": "생활·도시",
       "added": "2026-09-05",
-      "href": "migwang_city.html"
+      "href": "migwang_city.html",
+      "addedTime": "06:56:49",
+      "updated": "2026-09-06",
+      "updatedTime": "23:01:29"
     },
     {
       "id": "aquarium-31",
@@ -2154,7 +2295,8 @@ window.JJ_CATALOG = {
       "group": "힐링·감상",
       "series": "GLYPH",
       "added": "2026-09-05",
-      "href": "glyph_tide_001.html"
+      "href": "glyph_tide_001.html",
+      "addedTime": "06:56:49"
     },
     {
       "id": "aquarium-32",
@@ -2175,7 +2317,8 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "series": "사색전선",
       "added": "2026-09-05",
-      "href": "four_fronts_80x80.html"
+      "href": "four_fronts_80x80.html",
+      "addedTime": "06:56:49"
     },
     {
       "id": "aquarium-33",
@@ -2193,7 +2336,8 @@ window.JJ_CATALOG = {
       "group": "힐링·감상",
       "series": "GLYPH",
       "added": "2026-09-02",
-      "href": "glyph-loop.html"
+      "href": "glyph-loop.html",
+      "addedTime": "23:27:41"
     },
     {
       "id": "aquarium-34",
@@ -2211,7 +2355,8 @@ window.JJ_CATALOG = {
       ],
       "group": "힐링·감상",
       "added": "2026-09-02",
-      "href": "neon-samsara.html"
+      "href": "neon-samsara.html",
+      "addedTime": "23:27:41"
     },
     {
       "id": "aquarium-35",
@@ -2228,7 +2373,8 @@ window.JJ_CATALOG = {
       ],
       "group": "수학·AI",
       "added": "2026-08-28",
-      "href": "4d-coordinate-lab.html"
+      "href": "4d-coordinate-lab.html",
+      "addedTime": "22:49:02"
     },
     {
       "id": "aquarium-36",
@@ -2248,7 +2394,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "합의의 성채",
       "added": "2026-08-20",
-      "href": "latent-citadel-board-2.html"
+      "href": "latent-citadel-board-2.html",
+      "addedTime": "23:09:47"
     },
     {
       "id": "aquarium-37",
@@ -2268,7 +2415,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "합의의 성채",
       "added": "2026-08-20",
-      "href": "latent-citadel-board-1.html"
+      "href": "latent-citadel-board-1.html",
+      "addedTime": "23:09:47"
     },
     {
       "id": "aquarium-38",
@@ -2287,7 +2435,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "CHROMA MANIFOLD",
       "added": "2026-08-20",
-      "href": "chroma_manifold_31.html"
+      "href": "chroma_manifold_31.html",
+      "addedTime": "23:09:47"
     },
     {
       "id": "aquarium-39",
@@ -2306,7 +2455,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "CHROMA MANIFOLD",
       "added": "2026-08-19",
-      "href": "chroma_manifold_25.html"
+      "href": "chroma_manifold_25.html",
+      "addedTime": "22:58:13"
     },
     {
       "id": "aquarium-40",
@@ -2325,7 +2475,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "CHROMA MANIFOLD",
       "added": "2026-08-19",
-      "href": "chroma_manifold_24.html"
+      "href": "chroma_manifold_24.html",
+      "addedTime": "22:58:13"
     },
     {
       "id": "aquarium-41",
@@ -2344,7 +2495,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "LATENT",
       "added": "2026-08-18",
-      "href": "latent_quartet.html"
+      "href": "latent_quartet.html",
+      "addedTime": "22:21:06"
     },
     {
       "id": "aquarium-42",
@@ -2364,7 +2516,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "LATENT",
       "added": "2026-08-18",
-      "href": "latent-circuit.html"
+      "href": "latent-circuit.html",
+      "addedTime": "22:21:06"
     },
     {
       "id": "aquarium-43",
@@ -2383,7 +2536,8 @@ window.JJ_CATALOG = {
       "group": "수학·AI",
       "series": "LATENT",
       "added": "2026-08-18",
-      "href": "latent-reels.html"
+      "href": "latent-reels.html",
+      "addedTime": "22:21:06"
     },
     {
       "id": "aquarium-44",
@@ -2400,7 +2554,8 @@ window.JJ_CATALOG = {
       ],
       "group": "자동 전투",
       "added": "2026-08-14",
-      "href": "pixel-guild-twelve.html"
+      "href": "pixel-guild-twelve.html",
+      "addedTime": "22:03:19"
     },
     {
       "id": "aquarium-45",
@@ -2419,7 +2574,10 @@ window.JJ_CATALOG = {
       "group": "자동 전투",
       "series": "사색전선",
       "added": "2026-08-09",
-      "href": "FOUR_COLOR_GRID_RTS.html"
+      "href": "FOUR_COLOR_GRID_RTS.html",
+      "addedTime": "22:24:32",
+      "updated": "2026-08-09",
+      "updatedTime": "23:05:32"
     },
     {
       "id": "aquarium-46",
@@ -2436,7 +2594,10 @@ window.JJ_CATALOG = {
       ],
       "group": "자동 전투",
       "added": "2026-08-08",
-      "href": "iron-shrine-auto-siege/"
+      "href": "iron-shrine-auto-siege/",
+      "addedTime": "06:57:30",
+      "updated": "2026-08-09",
+      "updatedTime": "02:50:00"
     },
     {
       "id": "aquarium-47",
@@ -2453,7 +2614,8 @@ window.JJ_CATALOG = {
       ],
       "group": "자동 전투",
       "added": "2026-08-06",
-      "href": "nova-striker.html"
+      "href": "nova-striker.html",
+      "addedTime": "22:13:45"
     },
     {
       "id": "aquarium-48",
@@ -2491,7 +2653,8 @@ window.JJ_CATALOG = {
       ],
       "group": "수학·AI",
       "added": "2026-08-05",
-      "href": "cellular-apocalypse/index.html"
+      "href": "cellular-apocalypse/index.html",
+      "addedTime": "21:58:09"
     },
     {
       "id": "aquarium-50",
@@ -2510,7 +2673,8 @@ window.JJ_CATALOG = {
       ],
       "group": "IT·관제",
       "added": "2026-08-05",
-      "href": "code-brew-loop-pwa/index.html"
+      "href": "code-brew-loop-pwa/index.html",
+      "addedTime": "21:58:09"
     },
     {
       "id": "aquarium-51",
@@ -2529,7 +2693,8 @@ window.JJ_CATALOG = {
       ],
       "group": "IT·관제",
       "added": "2026-08-05",
-      "href": "ghost-author/index.html"
+      "href": "ghost-author/index.html",
+      "addedTime": "21:58:09"
     },
     {
       "id": "aquarium-52",
@@ -2547,7 +2712,8 @@ window.JJ_CATALOG = {
       ],
       "group": "물리·연쇄",
       "added": "2026-08-03",
-      "href": "purple_gravity_rush.html"
+      "href": "purple_gravity_rush.html",
+      "addedTime": "06:02:58"
     },
     {
       "id": "aquarium-53",
@@ -2565,6 +2731,7 @@ window.JJ_CATALOG = {
       ],
       "group": "자동 전투",
       "added": "2026-08-03",
+      "trackFolder": true,
       "href": "doombot_auto_carnage_pwa/DOOMBOT_AUTO_CARNAGE.html"
     },
     {
@@ -2637,7 +2804,9 @@ window.JJ_CATALOG = {
         "게임개발"
       ],
       "group": "생활·도시",
-      "href": "pixel-studio-tycoon.html"
+      "href": "pixel-studio-tycoon.html",
+      "added": "2026-07-06",
+      "addedTime": "22:59:10"
     },
     {
       "id": "aquarium-58",
@@ -2653,7 +2822,9 @@ window.JJ_CATALOG = {
         "PIXEL CITY 99×99 도시 성장"
       ],
       "group": "생활·도시",
-      "href": "pixel-city.html"
+      "href": "pixel-city.html",
+      "added": "2026-07-04",
+      "addedTime": "06:37:14"
     },
     {
       "id": "aquarium-59",
@@ -2669,7 +2840,9 @@ window.JJ_CATALOG = {
         "회로"
       ],
       "group": "자동 전투",
-      "href": "motherboard-defense.html"
+      "href": "motherboard-defense.html",
+      "added": "2026-07-04",
+      "addedTime": "06:37:14"
     },
     {
       "id": "aquarium-60",
@@ -2684,7 +2857,9 @@ window.JJ_CATALOG = {
         "PARK RUN 공원 러닝 감상"
       ],
       "group": "힐링·감상",
-      "href": "park-run.html"
+      "href": "park-run.html",
+      "added": "2026-07-04",
+      "addedTime": "06:37:14"
     },
     {
       "id": "aquarium-61",
@@ -2701,7 +2876,9 @@ window.JJ_CATALOG = {
         "심야 교차로 Midnight Crossing"
       ],
       "group": "생활·도시",
-      "href": "midnight_crossing.html"
+      "href": "midnight_crossing.html",
+      "added": "2026-07-02",
+      "addedTime": "23:06:43"
     },
     {
       "id": "aquarium-62",
@@ -2717,7 +2894,9 @@ window.JJ_CATALOG = {
         "TELEMETRY"
       ],
       "group": "IT·관제",
-      "href": "greatsword-dashboard.html"
+      "href": "greatsword-dashboard.html",
+      "added": "2026-07-02",
+      "addedTime": "23:06:43"
     },
     {
       "id": "aquarium-63",
@@ -2733,7 +2912,9 @@ window.JJ_CATALOG = {
         "DOOM"
       ],
       "group": "자동 전투",
-      "href": "doom-runner.html"
+      "href": "doom-runner.html",
+      "added": "2026-07-02",
+      "addedTime": "23:06:43"
     },
     {
       "id": "aquarium-64",
@@ -2750,7 +2931,9 @@ window.JJ_CATALOG = {
         "포격 사분전 v1.2"
       ],
       "group": "자동 전투",
-      "href": "territory_artillery_v1_2.html"
+      "href": "territory_artillery_v1_2.html",
+      "added": "2026-07-02",
+      "addedTime": "23:06:43"
     },
     {
       "id": "aquarium-65",
@@ -2765,7 +2948,9 @@ window.JJ_CATALOG = {
         "AUTO"
       ],
       "group": "물리·연쇄",
-      "href": "ai-breakout.html"
+      "href": "ai-breakout.html",
+      "added": "2026-07-02",
+      "addedTime": "23:06:43"
     },
     {
       "id": "aquarium-66",
@@ -2782,7 +2967,9 @@ window.JJ_CATALOG = {
         "CLI"
       ],
       "group": "IT·관제",
-      "href": "switch-cli.html"
+      "href": "switch-cli.html",
+      "added": "2026-06-25",
+      "addedTime": "23:11:33"
     },
     {
       "id": "aquarium-67",
@@ -2800,7 +2987,9 @@ window.JJ_CATALOG = {
         "py.live // auto"
       ],
       "group": "IT·관제",
-      "href": "auto_python.html"
+      "href": "auto_python.html",
+      "added": "2026-06-25",
+      "addedTime": "23:11:33"
     },
     {
       "id": "aquarium-68",
@@ -2816,7 +3005,9 @@ window.JJ_CATALOG = {
         "터미널"
       ],
       "group": "수학·AI",
-      "href": "equation-stream.html"
+      "href": "equation-stream.html",
+      "added": "2026-06-25",
+      "addedTime": "23:11:33"
     },
     {
       "id": "aquarium-69",
@@ -2831,7 +3022,9 @@ window.JJ_CATALOG = {
         "漢字"
       ],
       "group": "힐링·감상",
-      "href": "hanja_viewer.html"
+      "href": "hanja_viewer.html",
+      "added": "2026-06-25",
+      "addedTime": "23:11:33"
     },
     {
       "id": "aquarium-70",
@@ -2848,7 +3041,9 @@ window.JJ_CATALOG = {
       ],
       "group": "자동 전투",
       "series": "사색전선",
-      "href": "territory_war.html"
+      "href": "territory_war.html",
+      "added": "2026-06-22",
+      "addedTime": "06:19:10"
     },
     {
       "id": "aquarium-71",
@@ -2864,7 +3059,9 @@ window.JJ_CATALOG = {
         "연쇄"
       ],
       "group": "물리·연쇄",
-      "href": "number_chain.html"
+      "href": "number_chain.html",
+      "added": "2026-06-17",
+      "addedTime": "23:35:32"
     },
     {
       "id": "aquarium-72",
@@ -2882,7 +3079,9 @@ window.JJ_CATALOG = {
         "노바 채굴 시뮬레이터"
       ],
       "group": "IT·관제",
-      "href": "nova_miner.html"
+      "href": "nova_miner.html",
+      "added": "2026-06-15",
+      "addedTime": "00:21:04"
     },
     {
       "id": "aquarium-73",
@@ -2904,7 +3103,9 @@ window.JJ_CATALOG = {
       ],
       "group": "IT·관제",
       "series": "OmniWatch",
-      "href": "omniwatch-simulator-ja.html"
+      "href": "omniwatch-simulator-ja.html",
+      "added": "2026-06-16",
+      "addedTime": "23:07:35"
     },
     {
       "id": "learning-01",
@@ -2926,7 +3127,10 @@ window.JJ_CATALOG = {
       "group": "일본어",
       "series": "漢字でGO!",
       "added": "2026-12-17",
-      "href": "kanji-de-go-guide.html"
+      "href": "kanji-de-go-guide.html",
+      "addedTime": "16:40:21",
+      "updated": "2026-12-17",
+      "updatedTime": "16:58:27"
     },
     {
       "id": "learning-02",
@@ -2945,7 +3149,8 @@ window.JJ_CATALOG = {
       ],
       "group": "네트워크",
       "added": "2026-11-25",
-      "href": "OSPF-RouteLab.html"
+      "href": "OSPF-RouteLab.html",
+      "addedTime": "23:02:02"
     },
     {
       "id": "learning-03",
@@ -2965,7 +3170,8 @@ window.JJ_CATALOG = {
       ],
       "group": "네트워크",
       "added": "2026-09-06",
-      "href": "triarc-network-theater.html"
+      "href": "triarc-network-theater.html",
+      "addedTime": "23:16:41"
     },
     {
       "id": "learning-04",
@@ -2984,7 +3190,8 @@ window.JJ_CATALOG = {
       ],
       "group": "일본어",
       "added": "2026-08-19",
-      "href": "kanken_jun1_1_random_300.html"
+      "href": "kanken_jun1_1_random_300.html",
+      "addedTime": "22:58:13"
     },
     {
       "id": "learning-05",
@@ -3004,7 +3211,8 @@ window.JJ_CATALOG = {
       "group": "일본어",
       "series": "漢字でGO!",
       "added": "2026-08-05",
-      "href": "kanji-go-lv6-pwa/"
+      "href": "kanji-go-lv6-pwa/",
+      "addedTime": "21:58:09"
     },
     {
       "id": "learning-06",
@@ -3024,7 +3232,8 @@ window.JJ_CATALOG = {
       "group": "일본어",
       "series": "漢字でGO!",
       "added": "2026-08-05",
-      "href": "kanji-go-auto-pwa/"
+      "href": "kanji-go-auto-pwa/",
+      "addedTime": "21:37:52"
     },
     {
       "id": "learning-07",
@@ -3044,7 +3253,9 @@ window.JJ_CATALOG = {
       ],
       "group": "일본어",
       "series": "漢字でGO!",
-      "href": "kanji-go-quiz-500.html"
+      "href": "kanji-go-quiz-500.html",
+      "added": "2026-07-12",
+      "addedTime": "22:50:56"
     },
     {
       "id": "learning-08",
@@ -3060,7 +3271,9 @@ window.JJ_CATALOG = {
         "HSK 아케이드 汉语大挑战"
       ],
       "group": "중국어",
-      "href": "hsk_arcade.html"
+      "href": "hsk_arcade.html",
+      "added": "2026-07-12",
+      "addedTime": "22:50:56"
     },
     {
       "id": "learning-09",
@@ -3079,7 +3292,9 @@ window.JJ_CATALOG = {
       ],
       "group": "일본어",
       "series": "漢字でGO!",
-      "href": "kanji_go_lv6.html"
+      "href": "kanji_go_lv6.html",
+      "added": "2026-07-02",
+      "addedTime": "23:17:04"
     },
     {
       "id": "chess-01",
@@ -3097,7 +3312,8 @@ window.JJ_CATALOG = {
       ],
       "group": "명국 관전",
       "added": "2026-09-24",
-      "href": "sicilian-30.html"
+      "href": "sicilian-30.html",
+      "addedTime": "21:04:21"
     },
     {
       "id": "chess-02",
@@ -3117,7 +3333,8 @@ window.JJ_CATALOG = {
       ],
       "group": "명국 관전",
       "added": "2026-09-24",
-      "href": "queens_gambit_30_games.html"
+      "href": "queens_gambit_30_games.html",
+      "addedTime": "21:04:21"
     },
     {
       "id": "chess-03",
@@ -3136,7 +3353,8 @@ window.JJ_CATALOG = {
       ],
       "group": "전술 연습",
       "added": "2026-09-24",
-      "href": "chess_tactics_60_v1_0.html"
+      "href": "chess_tactics_60_v1_0.html",
+      "addedTime": "21:04:21"
     }
   ]
 };

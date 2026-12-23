@@ -73,18 +73,23 @@ function mark(item,hero=false){
 }
 const url = item => new URL(item.href,origin).href;
 const cover = item => 'assets/thumbs/'+item.id+'.webp';
+function workDates({added,updated}){
+ const row=(label,date,kind)=>date?'<div class="'+kind+'"><dt>'+label+'</dt><dd><time datetime="'+h(date)+'">'+h(date.replaceAll('-','.'))+'</time></dd></div>':'';
+ return added||updated?'<dl class="work-dates">'+row('신규 등록',added,'added')+row('최근 업데이트',updated,'updated')+'</dl>':'';
+}
 function card(item,compact=false,dates=false){
- const title=h(item.title), k=item.cat, date=item.updated||item.added;
+ const title=h(item.title), k=item.cat;
  const badge='<span class="kind '+k+'">'+h(cats[k])+'</span>';
  const img=item.disabled?'<div class="no-thumb">'+icon('lock')+' 파일 준비 중</div>':'<img width="600" height="375" loading="lazy" src="'+cover(item)+'" alt="">';
- const day=date?h(date.replaceAll('-','.')):'';
  const links=item.disabled?'div':'a href="'+h(url(item))+'" data-launch="'+item.id+'"';
- const tab=dates && day?'<span class="date">'+day+(item.updated&&item.updated!==item.added?' 수정':'')+'</span>':'';
- return '<article class="work '+(compact?'compact ':'')+(item.disabled?'disabled':'')+'"><'+links+' class="work-link"><div class="thumb">'+img+(item.disabled?'':'<span class="play">'+icon('play')+'</span>')+'</div><div class="copy"><div class="meta">'+badge+'<span class="genre">'+h(item.group)+'</span>'+tab+'</div><h3>'+title+'</h3>'+(compact?'':'<p>'+h(item.desc)+'</p>')+tab.replace('class="date"','class="date mobile-date"')+'</div></'+(item.disabled?'div':'a')+'>'+(item.disabled?'':mark(item))+'</article>';
+ return '<article class="work '+(compact?'compact ':'')+(item.disabled?'disabled':'')+'"><'+links+' class="work-link"><div class="thumb">'+img+(item.disabled?'':'<span class="play">'+icon('play')+'</span>')+'</div><div class="copy"><div class="meta">'+badge+'<span class="genre">'+h(item.group)+'</span></div><h3>'+title+'</h3>'+(dates?workDates(item):'')+(compact?'':'<p>'+h(item.desc)+'</p>')+'</div></'+(item.disabled?'div':'a')+'>'+(item.disabled?'':mark(item))+'</article>';
 }
 function byTime(list,mode='updated'){
- const dt=i=>mode==='added'?i.added||'':i.updated||i.added||'';
- return list.slice().sort((a,b)=>dt(b).localeCompare(dt(a)));
+ // ISO dates and 24-hour times in Korea. Keep catalog order for exact ties.
+ const stamp=i=>mode!=='added' && i.updated
+  ? i.updated+'T'+(i.updatedTime||'')
+  : i.added ? i.added+'T'+(i.addedTime||'') : '';
+ return list.slice().sort((a,b)=>stamp(b).localeCompare(stamp(a)));
 }
 let heroIndex=0;
 function showcase(){
