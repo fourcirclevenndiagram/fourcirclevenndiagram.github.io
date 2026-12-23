@@ -63,6 +63,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "runner-monster",
+      "cat": "temp",
+      "title": "Runner Monster",
+      "desc": "네 팀의 구슬 20알이 러너 3장을 달려요. 선두가 부품 5개를 떼어 내면 몬스터가 깨어나요. 결승선 앞 집게발과 에너지 분사를 뚫고 팀 점수 1위에 도전하세요!",
+      "tags": [
+        "러너 몬스터",
+        "러너몬스터",
+        "건프라",
+        "건프라 러너 몬스터",
+        "프라모델",
+        "조립",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "부스터",
+        "지름길",
+        "runner monster",
+        "model kit",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-23",
+      "href": "temp/Runner-Monster.html"
+    },
+    {
       "id": "consensus-war",
       "cat": "temp",
       "title": "Consensus War",
