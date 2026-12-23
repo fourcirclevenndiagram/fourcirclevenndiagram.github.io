@@ -1666,7 +1666,7 @@ function paintDevice(d,at=time){
 const spheres=new Map();
 function marbleSprite(id){
  if(spheres.has(id))return spheres.get(id);
- const sprite=make(168,168),old=g;g=sprite.getContext('2d');g.setTransform(4,0,0,4,84,84);
+ const sprite=make(336,336),old=g;g=sprite.getContext('2d');g.setTransform(8,0,0,8,168,168);
  const team=floor(id/5),j=(id%5)-2,hue=[352,207,48,148][team]+j*2.4,sat=[97,100,100,88][team]-abs(j)*3;
  const color=n=>'hsl('+hue+','+sat+'%,'+clip(n+j*2.7,5,98)+'%)';
  circ(0,1,16.8,'#090417');circ(0,0,15.9,radial(-5,-7,23,color(91),color(67),color(55),color(39),color(19),color(59)),color(79),.85);
@@ -1935,7 +1935,7 @@ function tailLens(){
  return {x,y,z}
 }
 function tvStandings(){
- const official=stage==='award'||stage==='podium',p=m.projection,f=m.forecast;
+ const official=stage==='victory'||stage==='award'||stage==='podium',p=m.projection,f=m.forecast;
  const winner=p.order[0],front=inks[winner],now=m.t;
  const isNew=!official&&now-f.change<1.4;
  const headline=official?'CUP RESULT':f.lock?'CUP CLINCHED':'IF IT ENDS NOW';
@@ -2020,23 +2020,23 @@ function broadcast(){
  for(let x=430;x<454;x+=13)poly([x,0,x+6,0,x-34,92,x-40,92],x===430?'#b369fa':'#613398');
  for(let i=0;i<4;i++)line(28,31+10*i,84,31+10*i,'#aa69ef',3);
  drawBomb(g,65,47,94,cup.time,0);
- label(leg===8&&stage==='game'?'GRAND FINAL   /   ARENA':'JJMARBLOCITY',125,21,17,'#dfc6fc','left','Deck',null,3.1);
+ label(leg===8&&(stage==='game'||stage==='victory')?'GRAND FINAL   /   ARENA':'JJMARBLOCITY',125,21,17,'#dfc6fc','left','Deck',null,3.1);
  type('BANANA',119,57,52,yellow,'left',1.9);type('BOMB',278,57,52,white,'left',2.2);
  line(0,94,1920,94,'#8141c8',3);line(0,90,1920,90,'#391d60',2);
  for(let i=0;i<4;i++){
-  const list=stage==='game'||stage==='award'||stage==='podium'?gameOrder():completed?cup.order:standings;
+  const list=stage==='game'||stage==='victory'||stage==='award'||stage==='podium'?gameOrder():completed?cup.order:standings;
   const x=470+i*222,col=inks[i],rankN=list.indexOf(i)+1;
   const behind=time<=0,points=scored[i],n=finished.filter(b=>b.team===i).length;
   poly([x-8,11,x+202,11,x+177,84,x-33,84],grad(x-8,12,x+10,85,col+'00',col+'1d'));
   line(x-32,84,x+179,84,col,3.4);
   glass(i*5+2,x+16,46,25);
   label(teams[i],x+54,32,23,col,'left','Deck');
-  if(leg===8&&stage==='game')drawArenaBonus(i,x,32);
+  if(leg===8&&(stage==='game'||stage==='victory'))drawArenaBonus(i,x,32);
   else if(!behind){
    label('P'+rankN,x+176,32,22,rankN===1?yellow:'#cbbae9','right','Bold')
   }
-  if(stage==='game'||stage==='award'||stage==='podium'){
-   fitText(m.scores[i]+' '+unitLabel(m.scores[i],games[leg][2]),x+54,61,23,leg===8&&stage==='game'?83:124,white,'left','Bold');
+  if(stage==='game'||stage==='victory'||stage==='award'||stage==='podium'){
+   fitText(m.scores[i]+' '+unitLabel(m.scores[i],games[leg][2]),x+54,61,23,leg===8&&(stage==='game'||stage==='victory')?83:124,white,'left','Bold');
   }else if(completed){
    label(cup.total[i]+' PTS',x+54,61,23,white,'left','Bold');
   }else if(finished.length===0){
@@ -2048,7 +2048,7 @@ function broadcast(){
  }
  line(1353,19,1353,75,'#50346c',2);
  icon('clock',1393,45,1.12,lavender);
- label(clock(completed?cup.time:stage==='game'?m.left:stage==='award'||stage==='podium'?cup.time:time),1422,47,40,stage==='game'&&m.left<5?yellow:white,'left','Bold');
+ label(clock(completed?cup.time:stage==='game'||stage==='victory'?m.left:stage==='award'||stage==='podium'?cup.time:time),1422,47,40,stage==='game'&&m.left<5?yellow:white,'left','Bold');
  for(let i=0;i<4;i++){
   const x=1659+67*i;
   rect(x-26,20,52,52,'#2b1942','#553673',1.7,13);
@@ -2232,16 +2232,16 @@ function miniDisk(b,x,y,r,vx=0,vy=0,e=.83){
  b.vx+=(1+e)*hit*u;b.vy+=(1+e)*hit*v;return hit
 }
 function miniField(m,fn,spacing=56,l=40,t=40,r=1880,bottom=848){
- let i=-1;const a=m.lights||(m.lights=[]),reach=spacing*1.14;
+ let i=-1;const a=m.lights||(m.lights=[]),reach=spacing*1.14,clock=m.t+(m.film||0);
  g.save();
  for(let y=t;y<=bottom;y+=spacing)for(let x=l;x<=r;x+=spacing){
   i++;const f=fn(x,y);if(!f||(!f.x&&!f.y))continue;
   const ang=atan2(f.y,f.x);
   for(let b of m.balls){
    if(b.hidden||abs(b.x-x)>reach||abs(b.y-y)>reach)continue;
-   const d=hypot(b.x-x,b.y-y);if(d<reach)a[i]=max(a[i]||0,m.t+.24*(1-.65*d/reach))
+   const d=hypot(b.x-x,b.y-y);if(d<reach)a[i]=max(a[i]||0,clock+.24*(1-.65*d/reach))
   }
-  const bright=clip(((a[i]||0)-m.t)/.165),size=clip(spacing*.18,6.5,14);
+  const bright=clip(((a[i]||0)-clock)/.165),size=clip(spacing*.18,6.5,14);
   if(bright>0){
    g.globalAlpha=bright;glow(x,y,size*3.2,'#c789ffad');
    chevron(x,y,ang,size*1.18,'#fff2ff');g.globalAlpha=1
@@ -2257,7 +2257,7 @@ function miniFX(m,x,y,col='#ffd343',radius=50){
 function miniEffects(m){
  if(!m.fx)return;g.save();
  for(const f of m.fx){
-  const t=(m.t-f.t)/(f.r>90?.65:.37);if(t>=1||t<0)continue;
+  const t=(m.t+(m.film||0)-f.t)/(f.r>90?.65:.37);if(t>=1||t<0)continue;
   const a=1-t,r=(1-a*a)*f.r;
   g.globalAlpha=a*a*.63;circ(f.x,f.y,r*.85,f.col);
   g.globalAlpha=a;circ(f.x,f.y,1+r,null,f.col,2+4*a);
@@ -2463,7 +2463,8 @@ function miniPass(m,expanded=false){
   b.exchange=0;b.held=null;
   if(rank.place>=17){
    const id=rank.place-17;
-   const q={id,b,deadline:2.83+id*1.04,span:2.83+id*1.04,rearm:0};
+   const fuseTime=(expanded?1.45:2.85)+(20-rank.place)*(expanded?.90:.95);
+   const q={id,b,deadline:fuseTime,span:fuseTime,rearm:0};
    b.held=q;charges[id]=q
   }
  }
@@ -2658,18 +2659,26 @@ function miniChain(m){
    for(const n of nodes){n.team=-1;n.state=0}
   }
   rig.move(dt,null);
+  const claims=[];
   for(const b of m.balls){
    const team=b.team;
    if(stock[team]<=0||b.armed>m.t||nextDrop[team]>m.t)continue;
    const i=clip(round((b.x-ox)/dx),0,11),j=clip(round((b.y-oy)/dy),0,4);
    const n=at(i,j);
-   if(!n.state&&hypot(n.x-b.x,n.y-b.y)<45){
-    stock[team]--;nextDrop[team]=m.t+.58;b.armed=m.t+.92;
-    claim(n,team,1.17)
-   }
+   const d2=(n.x-b.x)**2+(n.y-b.y)**2;
+   if(!n.state&&d2<45*45)claims.push({b,team,n,d2,at:m.t})
   }
   for(const p of transfers)if(!p.arrived&&m.t>=p.arrives){
-   p.arrived=true;claim(p.n,p.team,.92)
+   p.arrived=true;
+   if(!p.n.state)claims.push({n:p.n,team:p.team,at:p.arrives,d2:0})
+  }
+  if(claims.length>1)claims.sort((a,b)=>a.at-b.at||a.d2-b.d2);
+  for(const {n,b,team} of claims){
+   if(n.state)continue;
+   if(!b){claim(n,team,.92);continue}
+   if(nextDrop[team]>m.t||!stock[team])continue;
+   stock[team]--;nextDrop[team]=m.t+.58;b.armed=m.t+.92;
+   claim(n,team,1.17)
   }
   while(transfers.length&&m.t-transfers[0].arrives>.39)transfers.shift();
   while(beats.length&&m.t-beats[0].t>.7)beats.shift();
@@ -2807,12 +2816,12 @@ function miniCurling(m){
    if(mine.fuse>0){
     mine.fuse=max(0,mine.fuse-dt);
     if(!mine.fuse){
-     mine.cold=4.2;
+     mine.cold=5.4;
      explosions.push({x:mine.x,y:mine.y,born:t});miniFX(m,mine.x,mine.y,'#ffbe37',155);
      for(const b of active){
       const dx=b.x-mine.x,dy=b.y-mine.y,d=hypot(dx,dy);
       if(d>=204||d<.01)continue;
-      const v=480*(1-d/204)/d;
+      const v=360*(1-d/204)/d;
       b.vx+=dx*v;b.vy+=dy*v
      }
     }
@@ -2827,7 +2836,7 @@ function miniCurling(m){
    miniBounds(b,246,41,1870,847,.58)
   }
   const hit=(a,b,v)=>{if(v>125)miniFX(m,(a.x+b.x)/2,(a.y+b.y)/2,'#fff1bf',46)};
-  miniPairs({balls:active},hit,.85);miniPairs({balls:active},null,.85);
+  miniPairs({balls:active},hit,.75);miniPairs({balls:active},null,.75);
   m.scores.fill(0);
   for(const b of active){
    const value=points(b);
@@ -2949,7 +2958,7 @@ function miniCurling(m){
 // The middle row is a moving bank. Its amber scale pans tip on the third
 // arrival, physically feeding their contents to the lower prize rail.
 function miniPlinko(m){
- const extra=i=>i<=2?4:i<=5?3:i<=10?2:i<=15?1:0;
+ const extra=i=>i<=4?3:i<=8?2:1;
  const stock=[],feed=[],pegs=[],bombs=[],messages=[];
  const prime=[5,2,9,2,6,2,6,2,9,2,5],bonus=[10,6,20,8,12,5,25,5,12,8,20,6,10];
  const L=35,D=1850,span=D/13,offset=m.rnd()*TAU;
@@ -3025,14 +3034,14 @@ function miniPlinko(m){
   toast(b.x,b.y-11,'+'+bin.v,inks[b.team])
  }
  function drop(b,q){
-  if(!q.drop||m.left<1.9&&q.open<=0){bank(b,q);return}
-  if(q.open>0){b.state='bonus';b.vy=max(228,b.vy*.7);return}
+  if(!q.drop||m.left<1.9){bank(b,q);return}
+  if(q.open>0){b.value=q.v;b.state='bonus';b.vy=max(228,b.vy*.7);return}
   b.state='scale';b.hold=q;b.slot=q.load.length;b.value=q.v;
   q.load.push(b);q.flash=1;
   if(q.load.length===3){q.open=1.23;q.flash=1;
    toast(q.x,520,'BONUS DROP','#ffe07e');miniFX(m,q.x,592,'#ffc144',82);
    for(const e of q.load){
-    e.state='bonus';e.value=0;e.vx=cos(m.t*1.61+offset)*91+(e.slot-1)*57;e.vy=219
+    e.state='bonus';e.value=q.v;e.vx=cos(m.t*1.61+offset)*91+(e.slot-1)*57;e.vy=219
    }
    q.load=[]
   }
@@ -3066,7 +3075,7 @@ function miniPlinko(m){
  }
  m.step=dt=>{
   shift();
-  for(const q of upper){q.open=max(0,q.open-dt);q.flash=max(0,q.flash-dt*3)}
+  for(const q of upper){q.open=m.left<1.9?0:max(0,q.open-dt);q.flash=max(0,q.flash-dt*3)}
   for(const q of lower)q.flash=max(0,q.flash-dt*3);
   while(messages.length&&m.t-messages[0].t>.9)messages.shift();
   const free=actual(dt);
@@ -3285,7 +3294,7 @@ function bananaFloor(m){
 function miniHarvest(m){
  const {flash,flares,overlay,spawnMine,updateMines,drawMines,kick,dot}=bananaFloor(m);
  const crop=[],dishes=[],field={x:0,y:0};
- const halos=[2,1.6,1.3,1.1,1],n=20;
+ const halos=[1.7,1.5,1.3,1.2,1],n=20;
  let wave=0,seedling=0,pickTag=0,art=null;
  m.hint='Collect bananas  •  Gold is worth 5  •  Blasts spill 30%';
  function fruit(x,y,value,vx=0,vy=0,lock=0){
@@ -3388,11 +3397,11 @@ function miniHarvest(m){
   // Award simultaneous overlaps to the closest marble, never array order.
   for(let i=crop.length-1;i>=0;i--){
    const f=crop[i];if(f.lock>0)continue;
-   let near=1,winner=null;
+   let near=Infinity,winner=null;
    for(const b of m.balls){
     if(b.spill>0)continue;
-    const q=((f.x-b.x)**2+(f.y-b.y)**2)/(b.halo*b.halo);
-    if(q<near){near=q;winner=b}
+    const q=(f.x-b.x)**2+(f.y-b.y)**2;
+    if(q<b.halo*b.halo&&q<near){near=q;winner=b}
    }
    if(winner){
     const b=winner;
@@ -3487,10 +3496,15 @@ function miniCargo(m){
   goods.push({x,y,vx,vy,team,value,wait,delay:wait,r:loose?12:19+value*.95,loose,mass:loose?.28:.85+.18*value,
    blink:0,lock:loose?.12:0,phase:m.rnd()*TAU,age:0,dx:0,dy:0})
  }
- for(const t of [0,1,2,3]){
-  const sx=t===0||t===3?-1:1,sy=t<2?-1:1;
+ const seats=ids(),docks=[];
+ for(let k=3;k>0;k--){
+  const j=floor(m.rnd()*(k+1));
+  [seats[k],seats[j]]=[seats[j],seats[k]]
+ }
+ for(const t of ids()){
+  const seat=seats[t],sx=seat===0||seat===3?-1:1,sy=seat<2?-1:1;
   const bin={x:960+802*sx,y:444+217*sy,sx,sy,t,glow:0};
-  bays.push(bin);
+  bays.push(bin);docks[seat]=bin;
   const group=m.ranks.filter(r=>r.team===t);
   for(let i=0;i<5;i++){
    const x=960+sx*(73+30*(i%2)),y=444+sy*(42+i*70);
@@ -3635,7 +3649,7 @@ function miniCargo(m){
   for(let i=goods.length-1;i>=0;i--){
    const c=goods[i];
    if(abs(c.x-960)<752||abs(c.y-444)<36)continue;
-   const bay=bays[c.x<960?(c.y<444?0:3):(c.y<444?1:2)];
+   const bay=docks[c.x<960?(c.y<444?0:3):(c.y<444?1:2)];
    const t=bay.t;
    goods.splice(i,1);m.scores[t]+=c.value;bay.glow=1;
    miniFX(m,c.x,c.y,inks[t],c.loose?27:83);
@@ -3749,10 +3763,10 @@ function miniFort(m,finale){
  m.forts=bases;
  const hub={x:X,y:Y},dist=(a,b)=>hypot(a.x-b.x,a.y-b.y),rnd2=()=>2*rng()-1;
  let phase=finale?0:1,stamp=-1,alarm=0,cached;
- m.resources=m.input.map(n=>min(12,(finale?2:3)+floor(n/(finale?80:10))));
+ m.resources=m.input.map(n=>min(12,(finale?2:5)+floor(n/(finale?80:16))));
  m.unit='WALLS';
  const comment=()=>m.hint=finale?[
-  '01  BUILD    •    4 deliveries build one armored wall',
+  '01  BUILD    •    5 deliveries build one armored wall',
   '02  RAID    •    Bank fruit or carry bombs to rival walls',
   '03  MELTDOWN    •    Ignite chains and defend your walls'
  ][phase]:'Load at the hub  •  Break rival walls and protect yours';
@@ -3769,9 +3783,9 @@ function miniFort(m,finale){
   const swirl=(to===hub?.22:.1)*sin(m.t*1.6+q*.008/K);
   return {x:(dx-dy*swirl)/q,y:(dy+dx*swirl)/q}
  }
- function moveWalls(a,dt){
+ function moveWalls(a,dt,clock=m.t){
   for(const w of a.line){
-   const q=a.face+(w.k-5.5)*.254+.115*sin(1.65*m.t+a.swing);
+   const q=a.face+(w.k-5.5)*.254+.115*sin(1.65*clock+a.swing);
    const x=a.x+cos(q)*wallRad,y=a.y+sin(q)*wallRad;
    w.vx=dt?(x-w.x)/dt:0;w.vy=dt?(y-w.y)/dt:0;w.x=x;w.y=y;w.angle=q;
    w.flash=max(0,w.flash-dt);w.newborn=max(0,w.newborn-dt)
@@ -3788,13 +3802,13 @@ function miniFort(m,finale){
   for(let j=0;j<5;j++){
    const q=face+(j-2)*.296;
    const b=miniBall(m,group[j],x+cos(q)*257*K,y+sin(q)*257*K,146*cos(q),146*sin(q),16);
-   b.load=0;b.cool=0;b.target=null;b.gap=0;
+   b.load=0;b.cool=0;b.target=null;b.gap=0;b.deliveries=0;
   }
  }
  function expand(a){
-  const count=min(3,1+floor(a.line.filter(w=>w.hp>0).length/5));
+  const count=finale?min(3,1+floor(a.line.filter(w=>w.hp>0).length/5)):2;
   while(a.guns.length<count){
-   const k=a.guns.length,q=a.face+(k===0?0:k===1?-.86:.86);
+   const k=a.guns.length,q=a.face+(finale?(k===0?0:k===1?-.86:.86):k===0?-.55:.55);
    a.guns.push({x:a.x+cos(q)*103*K,y:a.y+sin(q)*103*K,q,angle:q,next:m.t+1.2+k*1.15+rng(),kick:0,target:null})
   }
  }
@@ -3802,8 +3816,9 @@ function miniFort(m,finale){
  function choose(team,source){
   // Crossfire favors exposed close targets, independent of race or cup standings.
   let result=null,best=-Infinity;
+  const live=bases.some(a=>a.team!==team&&a.alive);
   for(const a of bases){
-   if(a.team===team)continue;
+   if(a.team===team||live&&!a.alive)continue;
    const q=rng()*1.65-dist(a,source)/ww+(a.alive?.62:0);
    if(q>best){result=a;best=q}
   }return result
@@ -3883,8 +3898,11 @@ function miniFort(m,finale){
   for(const n of nodes){
    if(n.spent)continue;
    if(n.owner===-1){
+    let near=Infinity;
     for(const b of m.balls){
-     if(abs(b.x-n.x)<n.r+b.r&&dist(b,n)<n.r+b.r){n.owner=b.team;n.due=m.t+.29;break}
+     if(abs(b.x-n.x)>=n.r+b.r)continue;
+     const d=(b.x-n.x)**2+(b.y-n.y)**2;
+     if(d<(n.r+b.r)**2&&d<near){near=d;n.owner=b.team;n.due=m.t+.29}
     }
    }else if(m.t>=n.due){
     n.spent=true;bases[n.owner].chains++;
@@ -3942,7 +3960,7 @@ function miniFort(m,finale){
   }
  }
  function deposit(b,a){
-  a.stock++;a.lights=.52;if(a.stock%4===0)addBrick(a);
+  a.stock++;b.deliveries++;a.lights=.52;if(a.stock%5===0)addBrick(a);
   annotate(b.x,b.y,'+2 CARGO',a.team);
   b.load=0;b.cool=.48;b.target=null;
   b.vx+=.7*(X-a.x)/Z;b.vy+=.7*(Y-a.y)/Z
@@ -3984,7 +4002,7 @@ function miniFort(m,finale){
    let hit=miniDisk(b,a.x,a.y,75*K,0,0,.84);
    for(const gun of a.guns)hit=max(hit,miniDisk(b,gun.x,gun.y,20*K,0,0,.81));
    for(const w of a.line)if(w.hp>0)hit=max(hit,miniDisk(b,w.x,w.y,w.r,w.vx,w.vy,.83));
-   if(b.load===2&&hit>0&&b.team!==a.team){
+   if(!m.hero&&b.load===2&&hit>0&&b.team!==a.team){
     detonate(b.x,b.y,b.team,119*K,2);b.load=0;b.target=null;b.cool=.54
    }
   }
@@ -4014,6 +4032,34 @@ function miniFort(m,finale){
   while(sparks.length&&m.t-sparks[0].t>1.05)sparks.shift();
   alarm=max(0,alarm-dt);score()
  };
+ // The horn shuts off the field, fuses and guns. Momentum remains live for
+ // the camera. No score, delivery, team selection or gameplay RNG runs here.
+ if(finale)m.coast=dt=>{
+  const t=m.length+m.film;
+  for(const a of bases){
+   moveWalls(a,dt,t);
+   a.lights=max(0,a.lights-dt);a.flash=max(0,a.flash-dt);
+   for(const gun of a.guns)gun.kick=max(0,gun.kick-dt*4.2)
+  }
+  for(const b of m.balls){
+   const drag=exp(-1.74*dt);
+   b.vx*=drag;b.vy*=drag;
+   b.x+=dt*b.vx;b.y+=dt*b.vy
+  }
+  for(let i=rounds.length-1;i>=0;i--){
+   const p=rounds[i];
+   p.x+=dt*p.vx;p.y+=dt*p.vy;
+   if(m.film>.22||p.x<box||p.y<box||p.x>ww-box||p.y>hh-box)rounds.splice(i,1)
+  }
+  fragments(dt);
+  for(let k=0;k<2;k++){
+   miniPairs(m);
+   for(const b of m.balls)shieldContact(b)
+  }
+  // Wakes still describe 0.2 seconds of real physical travel.
+  if(m.filmTick%4===0)miniRecord(m);
+ };
+
  function scenery(){
   if(!cached){
    const before=g;cached=make(W,H);g=cached.getContext('2d');g.lineCap=g.lineJoin='round';
@@ -4083,7 +4129,7 @@ function miniFort(m,finale){
    g.translate(-a.dx*18,a.dy===1?-202:0);
    plate(-53,79,106,28,7,'#170929',col,1.6);
    label('CARGO  '+a.stock,0,93,18,'#fff3ce','center','Bold');
-   for(let i=0;i<4;i++)rect(-44+i*23,111,19,5,a.stock%4>i?'#ffe138':'#594577',null,0,1)
+   for(let i=0;i<5;i++)rect(-44+i*18,111,16,5,a.stock%5>i?'#ffe138':'#594577',null,0,1)
   }
   g.restore();
   if(!m.fitting)for(const u of a.guns){
@@ -4103,7 +4149,7 @@ function miniFort(m,finale){
   circ(0,0,124,'#110721','#0d061c',7);
   circ(0,0,120,grad(-90,-92,102,98,'#aa83cc','#513079','#271944','#a582c7'),c,3);
   circ(0,0,111,'#0f0a1c','#130621',2);
-  g.save();g.rotate(m.t*(phase===2?-.93:.44));
+  g.save();g.rotate((m.t+(m.film||0))*(phase===2?-.93:.44));
   for(let i=0;i<24;i++){
    g.rotate(TAU/24);
    poly([92,-2,108,-11,108,2,92,11],i%3===0?'#fff5b2':c)
@@ -4136,7 +4182,7 @@ function miniFort(m,finale){
  // Share the small, rotating fuse sprites among all relays in one wave.
  const relayArt=[];
  function relay(n,active){
-  const key=(active?6:0)+floor(m.t*15)%6;
+  const key=(active?6:0)+floor((m.t+(m.film||0))*15)%6;
   if(!relayArt[key]){
    const sprite=make(108,108);
    drawBomb(sprite.getContext('2d'),54,54,98,key*.064,active?.89:0);
@@ -4172,7 +4218,8 @@ function miniFort(m,finale){
   return vector(x,y,dest)
  };
  m.draw=()=>{
-  miniDeck(m);scenery();panels();g.save();g.scale(1/Z,1/Z);
+  const clock=m.t+(m.film||0);
+  miniDeck(m);scenery();if(!m.hero)panels();g.save();g.scale(1/Z,1/Z);
   miniField(m,arrowFn,64*K,60*Z,60*Z,ww-55*Z,hh-52*Z);
   if(phase===2)chainGrid();
   depot();
@@ -4195,7 +4242,7 @@ function miniFort(m,finale){
    circ(p.x,p.y,p.r,'#221632',col,3*K);circ(p.x,p.y,p.r*.44,'#ffefaa')
   }
   miniTrails(m);
-  if(!m.noTags)for(const b of m.balls)if(b.load){
+  if(!m.hero&&!m.noTags)for(const b of m.balls)if(b.load){
    const c=b.load===1?'#ffee5a':inks[b.team];
    const v=vector(b.x,b.y,b.target);
    chevron(b.x+v.x*40,b.y+v.y*40,atan2(v.y,v.x),11,c);
@@ -4203,7 +4250,7 @@ function miniFort(m,finale){
   }
   miniEffects(m);
   for(const e of sparks){
-   const age=m.t-e.t;
+   const age=clock-e.t;
    if(e.s){
     g.globalAlpha=clip(1.45-age*1.57);
     label(e.s,e.x,e.y-(24+age*65)*K,21*K,inks[e.team],'center','Deck','#170a2d');
@@ -4216,6 +4263,7 @@ function miniFort(m,finale){
   }
   if(!m.noTags)for(const b of m.balls){
    miniGlass(b);
+   if(m.hero)continue;
    if(b.load===1)drawBanana(g,b.x+14,b.y-16,28*K);
    else if(b.load===2)drawBomb(g,b.x+15,b.y-17,28*K,m.t,clip(b.gap/5))
   }
@@ -4225,14 +4273,14 @@ function miniFort(m,finale){
 
 // Cup progression. The 20 recorded finish times are the only inputs to each allocation.
 const games=[
- ['PASS THE BOMB',20,'HITS','P17–20 carry the first four bombs. Pass them on contact. Lowest hit count wins.'],
+ ['PASS THE BOMB',20,'HITS','P17–20 start with bombs. P20 has the shortest fuse. Fewest hits wins.'],
  ['BANANA CURLING',25,'PTS','Last place shoots first. The race winner gets the last shot. Score inside the rings.'],
  ['BANANA HARVEST',25,'FRUIT','Every four places, the pickup radius drops a tier. Bombs spill 30% of a load.'],
- ['BANANA BOMB PLINKO',20,'PTS','Extra marbles by place      1–2  +4       3–5  +3       6–10  +2       11–15  +1'],
- ['BANANA FORTRESS',30,'PTS','Start with 3 walls plus 1 per 10 points. Every 5 walls unlock another launcher.'],
+ ['BANANA BOMB PLINKO',20,'PTS','Extra marbles by place      1–4  +3       5–8  +2       9–20  +1'],
+ ['BANANA FORTRESS',30,'PTS','Two launchers per team. Start with 5 walls plus 1 per 16 race points.'],
  ['BANANA CARGO PANIC',25,'CARGO','Each point becomes one unit of cargo. Crates hold up to 10 units. Deliver or steal them.'],
  ['CHAIN REACTION',25,'BLASTS','Start each heat with one igniter plus one more for every 15 race points.'],
- ['PASS THE BOMB XL',30,'HITS','P17–20 carry bombs. Two more fuses join the game. Dodge the sweepers. Lowest hit count wins.'],
+ ['PASS THE BOMB XL',30,'HITS','P17–20 carry bombs. P20 has the shortest fuse. Two extra bombs on the floor.'],
  ['MEGA BANANA APOCALYPSE',60,'PTS','All nine races count. Start with 2 walls plus 1 per 80 race points, up to 12.']
 ];
 const zeros=()=>[0,0,0,0],ids=()=>[0,1,2,3],sum4=(a,b)=>a.map((v,i)=>v+b[i]);
@@ -4369,6 +4417,28 @@ function gameOrder(){
  const a=cup.results[leg];
  return ids().sort((u,v)=>dir*(m.scores[u]-m.scores[v])||m.input[v]-m.input[u]||a.order.indexOf(u)-a.order.indexOf(v))
 }
+const HERO_TIME=5,HERO_RATE=.25;
+function confirmChampion(){
+ const winner=cup.order[0],z=sqrt(3);
+ // Choose a trackable representative of the winning five at the buzzer.
+ // Prioritize a clear line of sight, recent carries, and actual momentum.
+ function quality(b){
+  const x=b.x/z,y=b.y/z;
+  let room=min(x,W-x,y,H-y,142);
+  for(const p of m.balls)if(p!==b)room=min(room,hypot(p.x-b.x,p.y-b.y)/z);
+  return room+.04*min(800,hypot(b.vx,b.vy))+min(6,b.deliveries)*6-.04*hypot(x-W/2,y-H/2)
+ }
+ m.hero=m.balls.filter(b=>b.team===winner).sort((a,b)=>quality(b)-quality(a))[0];
+ m.filmTick=0;m.film=0;
+ setStage('victory')
+}
+function championTick(){
+ ++m.filmTick;
+ m.film=m.filmTick*STEP*HERO_RATE;
+ m.coast(STEP*HERO_RATE);
+ if(m.filmTick>=HERO_TIME*120)setStage('award')
+}
+
 function finishGame(){
  const a=cup.results[leg],o=gameOrder();
  a.game=m.scores.slice();a.gameOrder=o.slice();
@@ -4377,11 +4447,11 @@ function finishGame(){
  cup.total=sum4(cup.base,cup.bonuses);
  cup.order=orderCup(cup.total,cup.base,cup.firsts,o);
  a.total=cup.total.slice();a.cupOrder=cup.order.slice();
- setStage('award')
+ if(leg===8)confirmChampion();else setStage('award')
 }
 function cupStep(){
  if(completed)return;
- cup.time+=STEP;sceneT+=STEP;
+ if(stage!=='victory')cup.time+=STEP;sceneT+=STEP;
  switch(stage){
   case 'grid':if(sceneT>=GRID-1e-8)setStage('race');break;
   case 'race':step();if(finished.length===20)enterIntermission();break;
@@ -4392,6 +4462,7 @@ function cupStep(){
    if(leg===8)updateForecast();
    if(m.frames>=m.length*120)finishGame();
    break;
+  case 'victory':championTick();break;
   case 'award':
    if(sceneT>=AWARDS-1e-8){
     if(leg===8)setStage('podium');
@@ -4468,7 +4539,7 @@ function miniRibbon(){
  const message=stage==='podium'?'Arriving at the cup podium.':end?'Final scores include 9 races, 8 bonus games and the grand final.':phase?m.hint:stage==='convert'?(sceneT<IN_HOP?'Follow the marbles to the loading station.':loadingNote()):
  'Cup points by place     '+podium.map(x=>'+'+x*(leg===8?3:1)).join('    ');
  const pct=phase?m.left/m.length:stage==='convert'?1-clip(sceneT/CONVERT):stage==='award'?1-clip(sceneT/AWARDS):stage==='podium'?clip(sceneT/GRID):1;
- const standingsNow=leg===8&&(phase||stage==='award'||stage==='podium');
+ const standingsNow=leg===8&&(phase||stage==='victory'||stage==='award'||stage==='podium');
  if(standingsNow){
   tvStandings();
   if(phase&&m.left>0)rect(0,984,W*clip(m.left/m.length),4,m.left<=5?'#ff9267':yellow)
@@ -4681,14 +4752,14 @@ function supplyManifest(a){
 const personalKit=h=>h===0||h===1||h===2||h===7;
 const lineName=['FUSE FITTER','SHOT SEQUENCER','MAGNET CALIBRATION','MARBLE PRESS','ARMOR FOUNDRY','LOADING CRANE','IGNITER CHARGER','CRYO FITTER','ASSEMBLY LINE'];
 const machineNotes=[
- ['Robotic arms fit one fuse to each of the last four finishers.','Four fuses secured. The timers start on the arena floor.','The carriers can pass a live fuse on contact.'],
+ ['Robotic arms fit one fuse to each of the last four finishers.','P20 has the shortest fuse. P17 has the longest.','The carriers can pass a live fuse on contact.'],
  ['Each marble takes its shot number from the finish order.','Rinse the stones before loading the launcher.','Load in reverse order. The race winner shoots last.'],
  ['Fit a pickup ring to each marble. Higher places get a wider reach.','The sorter locks the magnetic rings in place.','Each ring opens to its full collection radius.'],
- ['The press produces bonus marbles for the top 15 finishers.','Vacuum lines carry 20 racers and 32 bonus marbles.','Loading all 52 marbles into the 13 hoppers.'],
+ ['One extra each. The top eight earn a second, the top four a third.','Vacuum lines carry 20 racers and 32 bonus marbles.','Loading all 52 marbles into the 13 hoppers.'],
  ['Each team casts armor plates from its race points.','The four-deck lift moves the armor to the build floor.','Fit the walls and engage the launchers.'],
  ['Pack each point as cargo. A full crate holds 10 units.','Five coupled cars carry each team’s freight.','Unload at the marked pads. Timed crates stay locked.'],
  ['Charge a shared set of igniters for each team.','Seal the power cells before dispatch.','The top meters store each team’s igniters.'],
- ['Fit the last four finishers with frozen fuses.','Cool the casings and thaw the four fuses.','Four carriers enter the arena. Two extra fuses await pickup.'],
+ ['Fit the last four finishers with frozen fuses.','Four short fuses. P20 has the least time to pass.','Four carriers enter the arena. Two extra fuses await pickup.'],
  ['All nine races supply the final armor plates.','The gantry aligns the four teams’ fortress kits.','Install the armor and deploy the turrets.']
 ];
 function loadingNote(){
@@ -6385,6 +6456,152 @@ function lastOutlet(){
 }
 
 const onCircuit=()=>stage==='race'||stage==='grid';
+// A continuous dolly from the arena to one of the champion's five marbles.
+// Screen-space ornament is independent of the simulation's random stream.
+function cupStar(x,y,r,c){
+ poly([x-r,y,x-r*.22,y-r*.22,x,y-r*1.23,x+r*.22,y-r*.22,x+r,y,x+r*.22,y+r*.22,x,y+r*1.23,x-r*.22,y+r*.22],c)
+}
+function crown(x,y,scale,gem,t){
+ g.save();g.translate(x,y);g.scale(scale,scale);g.rotate(sin(t*2)*.038);
+ const edge='#280e39',gold=grad(-70,0,70,0,'#bd551a','#ffbf28','#fff9af','#ffdc39','#dc6213','#ffcb41');
+ poly([-62,-21,-29,3,0,-44,29,3,62,-21,48,33,-48,33],gold,edge,7);
+ poly([-58,-15,-29,11,1,-35,28,10,56,-13,45,22,-45,22],null,'#fff2a3',3);
+ poly([-47,16,0,24,47,16,46,29,-46,29],'#b55713');
+ for(const [u,v] of [[-62,-21],[0,-44],[62,-21]]){circ(u,v,8.5,yellow,edge,3);circ(u-2,v-2,3,'#fffce4')}
+ rect(-52,24,104,17,grad(0,24,0,42,'#fffad4','#ffe640','#e68a16'),edge,4,6);
+ poly([-13,3,0,-15,13,3,0,19],gem,edge,3);
+ line(-8,2,0,-9,white,2.7);
+ cupStar(45,24,8+4*sin(6*t),white);
+ g.restore()
+}
+function laurels(x,y,r,t){
+ g.save();g.translate(x,y);
+ for(const k of [-1,1]){
+  g.save();g.scale(k,1);
+  arc(0,0,r,-.64,1.17,'#331128',7);
+  arc(0,0,r,-.64,1.17,'#ffbf36',3.8);
+  for(let i=0;i<9;i++){
+   const a=1.13-i*.195;
+   g.save();g.rotate(a);g.translate(r,0);
+   for(const s of [1,-1]){
+    g.save();g.rotate(.5*s);
+    const leaf=new Path2D('M0 1 Q-15 -13 0 -42 Q15 -14 0 1 Z');
+    pathfill(leaf,grad(-10,0,10,-36,'#c45c18','#ffd341','#fff7b1','#ffb62e'),'#481c2a',2);
+    line(0,-4,0,-26,'#b2591b99',1.2);
+    g.restore()
+   }
+   if(i===floor((t*5)%9))cupStar(0,-7,9,white);
+   g.restore()
+  }
+  g.restore()
+ }
+ g.restore()
+}
+function sparkleShower(t,col,a){
+ g.save();
+ for(let i=0;i<116;i++){
+  const k=i%2?1:-1,u=(i*.75487767)%1,v=(i*.56984029)%1;
+  const life=2.1+v*1.35,dt=t-.36-(i%7)*.083-floor(i/52)*.82;
+  if(dt<=0||dt>=life)continue;
+  const p=dt/life,x=960+k*(823-(236+635*u)*p+sin(4*dt+i)*27);
+  const y=924-(2540+1470*v)*p*(1-p)-92*p;
+  if(y>920||abs(x-960)<216&&y>126&&y<504)continue;
+  g.globalAlpha=a*clip((1-p)*6)*(i%3?.89:.7);
+  g.save();g.translate(x,y);g.rotate(t*2.3+k*i);
+  if(i%19===1)drawBanana(g,0,0,39);
+  else if(i%5===0)cupStar(0,0,6+u*7,white);
+  else rect(-6,-8,12,6+10*abs(sin(i+t*6)),[col,yellow,'#fff5b9','#e2a3ff'][i%4],null,0,2);
+  g.restore()
+ }
+ g.restore()
+}
+function trophyStrip(t,a,winner){
+ const c=inks[winner],points=cup.total[winner],runner=cup.order[1],p=m.projection;
+ const gap=points-cup.total[runner];
+ const margin=gap?gap+(gap===1?' POINT':' POINTS')+' AHEAD OF '+teams[runner]:'WON ON '+p.tie;
+ g.save();g.translate(960,646+66*(1-a));g.globalAlpha=a;
+ const ink='#11071d',gold=grad(-432,0,432,0,'#e48c15',yellow,'#fff5c1','#efad32','#fff5b1');
+ for(const k of [-1,1]){
+  g.save();g.scale(k,1);
+  for(let j=0;j<3;j++){
+   const x=437+j*42;
+   poly([x,-49,x+25,-49,x+66,0,x+25,49,x,49,x+40,0],j===0?gold:j===1?c:'#a579e9',ink,4)
+  }
+  g.restore()
+ }
+ plate(-467,-95,934,190,37,ink,'#180d2e',10);
+ plate(-466,-94,932,188,37,grad(-466,-36,466,80,c+'5c','#321449','#1d0e32','#180d29',c+'3d'),gold,4);
+ plate(-456,-84,912,168,32,null,'#ffe67547',1.6);
+ plate(-189,-116,378,44,15,gold,ink,4);
+ label('CUP CHAMPIONS',0,-94,27,ink,'center','Deck',null,3.5);
+ tvCup(-354,0,136);
+ line(-263,-50,-263,50,'#ad8bc2',1.6);
+ const name=teams[winner];
+ const start=-62;
+ type(name,start,10,103,ink,'center',9);
+ type(name,start,10,103,grad(0,-38,0,64,'#ffffff',c,c),'center',3);
+ line(139,-49,139,49,'#ad8bc2',1.6);
+ type(String(points),292,-8,87,'#fff8db','center',2);
+ label('CUP POINTS',294,47,19,'#ffe076','center','Deck',null,3.8);
+ plate(-302,89,604,49,17,'#190e2f',gold,2.6);
+ label(margin,0,113,24,white,'center','Bold',null,1.55);
+ for(const k of [-1,1])cupStar(k*268,114,8,yellow);
+ const q=(t-.78)/1.15;
+ if(q>0&&q<1)cupStar(-417+834*q,93,16*sin(PI*q),white);
+ g.restore()
+}
+function championView(){
+ const t=sceneT,b=m.hero,c=inks[b.team],z=sqrt(3),bx=b.x/z,by=b.y/z;
+ const enter=cutAt(t,0,1.38),leave=cutAt(t,HERO_TIME-1.16,HERO_TIME);
+ const k=enter*(1-leave),title=cutAt(t,.66,1.14)*(1-cutAt(t,3.91,4.41));
+ const step=k*(1+.042*sin(t*.91)),scale=1+6.65*step;
+ const x=mix(bx,W*.5,k),y=mix(by,319,k);
+ const left=x-bx*scale,top=y-by*scale;
+ g.save();
+ if(left>0||top>0||left+W*scale<W||top+H*scale<H){
+  const tile=plantSteel();
+  for(let i=0;i<W;i+=tile.width)g.drawImage(tile,i,-240)
+ }
+ g.translate(left,top);g.scale(scale,scale);
+ g.save();g.beginPath();g.rect(0,0,W,H);g.clip();m.draw();g.restore();g.restore();
+ const r=b.r/z*scale;
+ g.save();
+ g.globalAlpha=k;
+ const vignette=g.createRadialGradient(x,y,r*.87,x,y,904);
+ for(const [at,col] of [[0,'#0d031500'],[.12,'#16082672'],[.36,'#0b031bc7'],[1,'#0e051ff2']])vignette.addColorStop(at,col);
+ rect(0,0,W,H,vignette);
+ glow(x,y,440,c+'55');
+ for(let i=0;i<28;i++){
+  const ang=i*TAU/28+t*.075,u=cos(ang),v=sin(ang),l=i%2?525:896;
+  poly([x+u*98,y+v*98,x+u*l-v*50,y+v*l+u*50,x+u*l+v*50,y+v*l-u*50],i%3?'#f9c65d0b':c+'16')
+ }
+ // Restore the sharply lit glass at exactly the projected physics position.
+ g.save();g.translate(left,top);g.scale(scale/z,scale/z);miniGlass(b);g.restore();
+ circ(x,y,r+10,null,'#160928',7);circ(x,y,r+10,null,'#ffe799',3);
+ for(let j=0;j<3;j++)arc(x,y,r+19,t+j*TAU/3,t+j*TAU/3+1.69,c,5);
+ g.restore();
+ const pulse=clip(1-abs(t-1.08)/.38);
+ if(pulse>0)glow(x,y,340,'#fff49d'+Math.round(80*pulse*pulse).toString(16).padStart(2,'0'));
+ sparkleShower(t,c,title);
+ if(title>0){
+  g.save();g.globalAlpha=title;
+  laurels(x,y,r+84,t);
+  crown(x,y-r-73-20*(1-title),title*(1+.09*pulse),c,t);
+  for(let i=1;i<=3;i++){
+   const a=PI/2+(i-2)*.223;
+   cupStar(x+cos(a)*158,y+sin(a)*153,i===2?19:12,i===2?white:yellow)
+  }
+  g.restore();
+  trophyStrip(t,title,b.team)
+ }
+ g.save();g.globalAlpha=cutAt(t,.05,.36)*(1-cutAt(t,4.53,4.96));
+ plate(44,38,304,59,12,'#170d2eee','#b090d9',1.8);
+ for(let j=0;j<3;j++)chevron(75+j*14,67,0,10,j===floor(t*4)%3?white:yellow);
+ label('SLOW MOTION',125,68,22,white,'left','Bold',null,1.15);
+ label('0.25×',325,68,22,yellow,'right');
+ g.restore()
+}
+
 function render(){
  g.setTransform(1,0,0,1,0,0);g.lineCap=g.lineJoin='round';rect(0,0,1920,1080,'#12091f');g.save();
  g.beginPath();g.rect(0,TOP,1920,H);g.clip();g.translate(0,TOP);
@@ -6392,6 +6609,7 @@ function render(){
   g.translate(0,H/2);g.scale(zoom,zoom);g.translate(-cam,-cy);
   showCircuit(cam,cam+W/zoom,true);markLeader();
  }else if(stage==='game'){g.save();m.draw();g.restore()}
+ else if(stage==='victory')championView();
  else if(stage==='final'){championship();podiumGlass()}
  else railScene();
  g.restore();
