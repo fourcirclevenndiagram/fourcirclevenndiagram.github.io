@@ -281,10 +281,16 @@ strong{color:#acecff}
 <p>Four teams of five race through three gardens. Each garden ends with a different event. All six scores count. Each race awards 20 points for first place down to 1 for last. Live points project the current order. At each lock all 20 marbles check in before the event begins. They return to the canal in crossing order. Ties are decided by the Flood Escape score, then the best individual finish in Bloom Basin.</p>
 <h2>WATER THE GARDEN</h2>
 <p>Each marble crossing a <strong>rain harvester</strong> sends a drop to the cactus. Three drops make it flower and power the <strong>bloom lock</strong>. The shortcut then opens and shuts in cycles. All teams share the water supply.</p>
+<h2>TEAM CACTI</h2>
+<p>Cross a harvester or touch a glowing dew drop to water your team’s cacti. Each dew drop goes to the first marble that touches it. The small blue drop counter shows team water. Only race positions and events award points.</p>
+<p>Four cacti grow beside each course as the pack approaches. More water makes longer branches. They can deflect every team, then fold back under repeated impacts or when the irrigation cycle ends. The champion’s flower opens in the Bloom Pool.</p>
+<h2>CHAIN FLOOD</h2>
+<p>Strike an orange pressure cap to load the pipe. Harder hits add more pressure. At 100% the seal bursts, sending a pulse down the pipe to rupture a second outlet. The jets push across the lane and the wet floor stays slippery until it drains.</p>
 <h2>WATER HEIST  /  25 SECONDS</h2>
-<p>Faster finishers launch harder. Hitting the paddles spins the hose toward the four tanks. Each full 2 liters earns a point. Flow triples in the last five seconds.</p>
+<p>Faster finishers launch harder. Hitting the paddles spins the hose toward the four tanks. Each full 2 liters earns a point. Flow triples in the last five seconds. Each tank supplies up to 80 L to two machines in Prickle Pass. The overflow strengthens the final wave.</p>
 <h2>CACTUS PINBALL  /  30 SECONDS</h2>
 <p>The first four finishers start with five drops each. Every four places cost one starting drop. Earlier marbles also launch faster. Hit the rails for three drops or the tank for five. Deliver the third drop to win the flower and knock nearby marbles away. Each bloom scores 1 point, or 5 for gold. Buds reopen after three seconds.</p>
+<p>Each claimed flower grows a shared bumper in Bloom Basin. A gold flower counts once for growth. Follow the moving arrows to see how the jets change the current in all three events.</p>
 <h2>FLOOD ESCAPE  /  45 SECONDS</h2>
 <p>The higher your finish, the farther ahead of the wave you start. The surge can carry a marble back into contention. Get through the shrinking gate to score 20 points for first down to 1 for last. Marbles still inside at the buzzer score zero.</p>
 <h2>TITLE CLINCH</h2>
@@ -523,10 +529,158 @@ function pose(o,t,race){
  o.x1=x;o.y1=y;o.x2=rx;o.y2=ry;o.r=r;o.angle=a;o.str=k;o.vx=vx;o.vy=vy;o.w=w;o.e=bounce;o.kick=kick;
 }
 
+// A team shares its water across the three sectors. No team owns the lane.
+// Distances, poses and growth are sampled identically by the solver and replay.
+const groves=[[1335,1],[1965,-1],[3595,-1],[4800,1],
+              [5595,1],[7195,-1],[8135,1],[9045,-1],
+              [10040,1],[10935,1],[12510,1],[13330,-1]].map(([p,side],index)=>({
+ ...mark(p),side,index,sector:index>>2
+}));
+const dewRows=[[530],[545,1],[955],[915,1],[1577],[2124],[3330],[4269],[4910],
+ [5715],[5990],[6919],[7375],[7820],[8002,1],[8700,1],[8791],[9290],
+ [9772],[10098],[10505],[10799],[11298],[12148],[12595],[12986],[13500],[13755,1],[14235]];
+// Keep the dew wells clear of hardware and lane markings.
+const dewSites=[];
+for(const [where,via] of dewRows){
+ for(let n of [-34,0,34]){
+  for(let shift of [0,25,-25,45,-45,60,-60]){
+   let pt=mark(where+shift,n,!!via);
+   if(pads.some(o=>sq(o.x-pt.x)+sq(o.y-pt.y)<49**2)||
+      devices.some(o=>sq(o.x-pt.x)+sq(o.y-pt.y)<(o.type==='vortex'?63:o.type==='valve'||o.type==='gate'?91:54)**2)||
+      groves.some(o=>sq(o.x-pt.x)+sq(o.y-pt.y)<68**2)||
+      dewSites.some(o=>sq(o.x-pt.x)+sq(o.y-pt.y)<31**2))continue;
+   dewSites.push(pt);break
+  }
+ }
+}
+function initGroves(seed){
+ const rnd=randomizer(seed^0x327bc2),teams=[0,1,2,3];
+ for(let i=3;i>0;i--){const j=Math.floor(rnd()*(i+1));[teams[i],teams[j]]=[teams[j],teams[i]]}
+ return {drinks:[[],[],[],[]],sites:dewSites.map(()=>({t:Infinity,id:-1})),
+  plants:groves.map(({index,sector})=>({team:teams[(index+sector)%4],at:Infinity,fold:Infinity,hits:[]}))};
+}
+function gardenLevel(tree,team,t){
+ const list=tree.drinks[team];
+ let i=list.length-1;
+ while(i>=0&&list[i]>t)i--;
+ const count=i+1,last=i>=0?list[i]:-Infinity;
+ let water=count;
+ for(;i>=0&&t-list[i]<.61;i--)water-=1-smooth((t-list[i])/.61);
+ return {count,water,last}
+}
+function cactusShape(o,tree,t){
+ const plant=tree.plants[o.index],team=plant.team,age=t-plant.at;
+ const {count,water,last}=gardenLevel(tree,team,t);
+ // The sleeve folds back under sustained impacts or when the irrigation
+ // stroke finishes. No closed elbow can hold a marble after the stroke.
+ const retract=smooth((t-plant.fold)/1.42);
+ const reach=smooth(age/1.86)*(1-retract),charge=clamp(water/30);
+ const life=clamp(water/6),size=reach*(.64*life+.36*charge);
+ const tip=87-7*life-reach*(37*life+52*charge);
+ const arm1=(1-retract)*smooth((age-.32)/1.15)*smooth((water-2)/4);
+ const arm2=(1-retract)*smooth((age-.69)/1.27)*smooth((water-5)/6);
+ const root=99,stem=tip+(root-tip)*.54,branch=tip+(root-tip)*.70;
+ // Capsules are in the local track basis. The stem and two jointed branches
+ // grow continuously from the pot, which is outside the playable lane.
+ const limb=[[0,root,0,tip,13.5],
+   [0,stem,-29*arm1,stem,9.4],[-29*arm1,stem,-29*arm1,stem-(19+16*charge)*arm1,9.4],
+   [0,branch,30*arm2,branch,9.4],[30*arm2,branch,30*arm2,branch-(20+17*charge)*arm2,9.4]];
+ return {team,count,water,last,age,reach,charge,size,limb,arm1,arm2,tip}
+}
+function growthTick(tree,sec,B,t,branches){
+ const lead=B.reduce((m,b)=>b.done?m:Math.max(b.p,m),0);
+ for(let j=4*sec.index;j<4*sec.index+4;j++){
+  const o=groves[j],plant=tree.plants[j];
+  if(lead>=o.p-274&&plant.at===Infinity)plant.at=t;
+  if(plant.at===Infinity)continue;
+  if(plant.fold===Infinity&&(t-plant.at>7.2||t-plant.at>3.65&&plant.hits.length>=8))plant.fold=t;
+  const curr=cactusShape(o,tree,t);
+  if(!branches[j])branches[j]={now:curr.limb};
+  const b=branches[j];b.prev=b.now;b.now=curr.limb;b.charge=curr.charge
+ }
+}
+// Test the swept marble, not iteration order, when two teams reach one well.
+function harvestDew(tree,B,t,sector){
+ for(let j=0;j<dewSites.length;j++){
+  const e=tree.sites[j],pt=dewSites[j];
+  if(e.id!==-1||pt.p<(sectors[sector-1]||0)||pt.p>(sectors[sector]||TOTAL))continue;
+  let best=2,id=-1;
+  for(const b of B){
+   if(b.done||Math.abs(b.x-pt.x)>34||Math.abs(b.y-pt.y)>34)continue;
+   const u=b.x-b.oldX,v=b.y-b.oldY,x=b.oldX-pt.x,y=b.oldY-pt.y;
+   const z=x*x+y*y-sq(R+9.4),d=u*u+v*v,dot=x*u+y*v;
+   if(z>0&&(dot>=0||dot*dot<d*z))continue;
+   const dt=z<=0?0:z/(-dot+Math.sqrt(Math.max(0,dot*dot-d*z)));
+   if(dt<=1&&dt<best){best=dt;id=b.id}
+  }
+  if(id>=0){e.id=id;e.t=t;tree.drinks[id/5|0].push(t)}
+ }
+}
+// The steel heads protrude from the recessed bypass. Hard impacts build
+// pressure until the first seal splits. A travelling pulse trips the second.
+const breakLines=[[2538,2835,1],[6298,6510,-1],[11522,11820,1]].map(([p,q,side])=>{
+ const cap=mark(p,9*side),port=mark(q,side*55),duct=[];
+ for(let a=0;a<=35;a++)duct.push(mark(mix(p,q,a/35),side*79));
+ const floor=[];
+ for(let d=p-120;d<q+322;d+=9)floor.push(mark(d));
+ return {p,q,side,cap,port,duct,floor}
+});
+function strikeCoupling(b,t,index,burst,contact){
+ const o=breakLines[index].cap;
+ if(Math.abs(b.x-o.x)>28||Math.abs(b.y-o.y)>28)return;
+ // The cap drops below the floor when the shear pins let go.
+ const r=15*(1-smooth((t-burst.t)/.16));
+ if(r<.1)return;
+ const d=hyp(b.x-o.x,b.y-o.y);if(d>=r+R)return;
+ const nx=(b.x-o.x)/(d||1),ny=(b.y-o.y)/(d||1),speed=-b.vx*nx-b.vy*ny;
+ contact(b,o.x+nx*r,o.y+ny*r,nx,ny,R+r-d,0,0,.68);
+ if(t>=burst.t||speed<22)return;
+ burst.level=Math.min(1,burst.level+Math.min(1,(speed+16)/230));
+ burst.hits.push({t,id:b.id,speed,level:burst.level});
+ if(burst.level<1)return;
+ burst.t=t;burst.source=b.id;
+ burst.chain=t+(breakLines[index].q-o.p)/235;
+}
+// Both the bright front and the wet floor use this expanding envelope.
+function washDepth(p,at,age){
+ if(age<=0||age>=6.4)return 0;
+ const d=p-at,width=d>0?322:119;
+ const reach=Math.min(width,age*(d>0?250:110));
+ return smooth((reach-Math.abs(d))/62)*smooth((6.4-age)/2.6)
+}
+function washFlow(b,t,index,burst){
+ const {p,q,side}=breakLines[index],n=b.n*side;
+ const first=t-burst.t,second=t-burst.chain;
+ const a=washDepth(b.p,p,first),z=washDepth(b.p,q,second),depth=Math.max(a,z);
+ if(depth<=0)return;
+ let along=(455+151*Math.cos(b.p*.03-3*t))*depth;
+ let cross=side*depth*(252*Math.sin(b.p*.027+2.6*t)-n*5);
+ // Fresh water jets shear across the lane. The strip behind each moving
+ // wave stays slippery for longer than the jet itself.
+ for(let k=0;k<2;k++){
+  const age=k?second:first;
+  if(age<=0||age>4.8)continue;
+  const u=55-n,dx=b.p-(k?q:p)-u*.53;
+  const jet=smooth(age/.13)*smooth((4.8-age)/2.4)*sq(clamp(1-sq(dx/(25+.24*u))));
+  along+=780*jet;cross-=side*1650*jet
+ }
+ return {depth,along,cross}
+}
+function applyWash(b,t,index,burst,drag){
+ if(t<=burst.t||t>=burst.chain+6.4)return;
+ const u=washFlow(b,t,index,burst);if(!u)return;
+ // Recover part of the existing floor drag, without removing inertia.
+ const slip=drag*.34*u.depth;
+ b.vx+=DT*(b.dx*u.along-b.dy*u.cross+slip*b.vx);
+ b.vy+=DT*(b.dy*u.along+b.dx*u.cross+slip*b.vy);
+ burst.pushed++
+}
+
 function simulate(seed){
  let rnd=randomizer(seed),t=0;
- const race={seed,minis:[],supply:null,laps:[],wet:[[],[],[]],events:[],frames:[],finish:[],splits:[],overtakes:0,contacts:0,hits:Array(devices.length).fill(0),boosts:0,maxError:0};
+ const race={seed,garden:initGroves(seed),minis:[],supply:null,laps:[],wet:[[],[],[]],events:[],frames:[],finish:[],splits:[],overtakes:0,contacts:0,hits:Array(devices.length).fill(0),boosts:0,maxError:0};
  for(let o of [...devices,...pads])o.phase=rnd()*TAU;
+ race.bursts=breakLines.map(()=>({t:Infinity,chain:Infinity,level:0,hits:[],source:-1,pushed:0}));
  race.phases=[...devices,...pads].map(o=>o.phase);
  let order=[],teamIdx=[0,0,0,0];
  for(let i=0;i<5;i++){
@@ -547,7 +701,32 @@ function simulate(seed){
    else if(u< -57&&t-b.flash>.12){event(b,0,x,y,-u);b.flash=t}
   }
  }
+ const branches=groves.map(()=>null);
+ function brush(b){
+  for(let j=sec.index*4;j<sec.index*4+4;j++){
+   const state=branches[j];if(!state)continue;
+   const o=groves[j],dx=b.x-o.x,dy=b.y-o.y;
+   if(Math.abs(dx)>114||Math.abs(dy)>114)continue;
+   const plant=race.garden.plants[j],u=o.dx,v=o.dy,sg=o.side;
+   for(let k=0;k<5;k++){
+    const [a,d,c,f,r]=state.now[k],old=state.prev[k];
+    const X=b.x-o.x,Y=b.y-o.y,x=X*u+Y*v-a,y=(Y*u-X*v)*sg-d;
+    const l=c-a,h=f-d,den=l*l+h*h;
+    if(k&&den<.00001)continue;
+    const q=den?clamp((x*l+y*h)/den):0,A=x-l*q,D=y-h*q;
+    const d2=A*A+D*D;
+    if(d2>=sq(r+R))continue;
+    const len=Math.sqrt(d2)||.001,nx=(A*u-D*sg*v)/len,ny=(A*v+D*sg*u)/len;
+    const du=mix(a-old[0],c-old[2],q)/DT,dv=sg*mix(d-old[1],f-old[3],q)/DT;
+    const vx=du*u-dv*v,vy=du*v+dv*u;
+    const force=-((b.vx-vx)*nx+(b.vy-vy)*ny);
+    if(force>16&&t-(plant.hits.at(-1)?.t??-1)>.085)plant.hits.push({t,id:b.id,k,force});
+    contact(b,b.x-nx*(len-r),b.y-ny*(len-r),nx,ny,R+r-len,vx,vy,.80,24+35*state.charge)
+   }
+  }
+ }
  function resolve(b){
+  brush(b);
   for(const w of wallGrid[cell(b.x,b.y)]){
    const u=clamp((b.x-w.x)*w.dx+(b.y-w.y)*w.dy,0,w.l),x=w.x+u*w.dx,y=w.y+u*w.dy,nx=b.x-x,ny=b.y-y,d=nx*nx+ny*ny;
    if(d<R*R){
@@ -557,6 +736,7 @@ function simulate(seed){
   }
  }
  function machinery(b,impulse){
+  strikeCoupling(b,t,sec.index,race.bursts[sec.index],contact);
   for(const o of deviceGrid[cell(b.x,b.y)]){
    let x=b.x-o.x,y=b.y-o.y;
    if(o.type==='rain')continue;
@@ -595,6 +775,7 @@ function simulate(seed){
   if(Math.abs(n)>41)drift-=Math.sign(n)*18*(Math.abs(n)-41);
   if(t<.8)drift+=170*Math.cos(b.ang);
   b.vx+=DT*(dx*thrust-dy*drift-accel*b.vx);b.vy+=DT*(dy*thrust+dx*drift-accel*b.vy);
+  if(p>breakLines[sec.index].p-140&&p<breakLines[sec.index].q+280)applyWash(b,t,sec.index,race.bursts[sec.index],accel);
   if(t>=b.cool){
    let on=-1;
    for(const o of padGrid[cell(b.x,b.y)]){
@@ -614,11 +795,12 @@ function simulate(seed){
   for(let i=b.wet;i<3;i++){
    const w=water[i];
    if(p>=w.p&&p<w.p+55){
-    b.wet++;race.wet[i].push(t);race.hits[w.id]++;event(b,2,b.x,b.y,0,i);b.vx+=dx*58;b.vy+=dy*58
+    b.wet++;race.wet[i].push(t);race.garden.drinks[b.id/5|0].push(t);race.hits[w.id]++;event(b,2,b.x,b.y,0,i);b.vx+=dx*58;b.vy+=dy*58
    }else break
   }
   const speed2=b.vx*b.vx+b.vy*b.vy;
   if(speed2>510*510){let k=510/Math.sqrt(speed2);b.vx*=k;b.vy*=k}
+  b.oldX=b.x;b.oldY=b.y;
   b.x+=b.vx*DT;b.y+=b.vy*DT;
   machinery(b,true);resolve(b);
  }
@@ -673,12 +855,14 @@ function simulate(seed){
    // Trigger only as the pack approaches, keeping the same growth clocks on seek.
    for(let k=0;k<beds.length;k++)if(race.supply.sprout[k]===Infinity&&B.some(b=>!b.done&&b.p>=beds[k]-540))race.supply.sprout[k]=t;
   }
+  growthTick(race.garden,sec,B,t,branches);
   for(let o of devices)pose(o,t,race);
   for(const b of B)move(b);
   for(let iter=0;iter<2;iter++){
    pairs();
    for(const b of B)if(!b.done){machinery(b,false);resolve(b)}
   }
+  harvestDew(race.garden,B,t,sec.index);
   for(const b of B)if(!b.done){
    let before=b.p;
    locate(b.x,b.y,b);
@@ -1245,6 +1429,8 @@ function flowAfterFinish(m,end){
    live.push({id:e.id,at:e.t,x:-cx,y:e.y-cy,vx:e.vx??220,vy:e.vy??0})
   }
   if(!live.length&&k<=m.duration*90)continue;
+  const scale=clamp((t-m.crownAt)/1.55);
+  const reef=REEF+78*smooth(scale),edgeSpeed=78*6*scale*(1-scale)/1.55;
   for(const b of live){
    const dt=Math.min(t-b.at,DT),[u,v]=poolCurrent(b.x,b.y,t);
    b.vx+=(u-b.vx)*3.6*dt;b.vy+=(v-b.vy)*3.6*dt;
@@ -1264,9 +1450,9 @@ function flowAfterFinish(m,end){
    }
    for(const a of live){
     const d=hyp(a.x,a.y)||.001;
-    if(d<REEF+r){
-     const nx=a.x/d,ny=a.y/d,w=Math.min(0,a.vx*nx+a.vy*ny);
-     a.x=nx*(REEF+r);a.y=ny*(REEF+r);a.vx-=1.8*w*nx;a.vy-=1.8*w*ny
+    if(d<reef+r){
+     const nx=a.x/d,ny=a.y/d,w=Math.min(0,a.vx*nx+a.vy*ny-edgeSpeed);
+     a.x=nx*(reef+r);a.y=ny*(reef+r);a.vx-=1.8*w*nx;a.vy-=1.8*w*ny
     }
     // A round-cornered tank with a one-way inlet, exactly matching its rails.
     const corner=92,ax=cx-corner,ay=POOL_H/2-corner;
@@ -1315,6 +1501,7 @@ function tournament(seed){
  chapters.push({kind:'clinch',start:lock,end:show,prior:last.prior,i:2});
  chapters.push({kind:'results',start:show,end:show+END,prior:total,i:2});
  r.duration=show+END;r.sheet=sheet;r.scores=total;r.chapters=chapters;
+ m.crownAt=clinch.t+CLIP*SLOW+.68;
  flowAfterFinish(m,clinch.t+CLIP*SLOW+END+.1);
  return r
 }
@@ -1768,6 +1955,120 @@ function makeAssets(){
 }
 
 const palette={1.5:['#44faff','#085c8e','#dafaff'],2:['#ffb844','#993128','#fff2a6'],3:['#ff5cce','#982680','#fff1fe']};
+// The tiny garden in the timing strip follows the same water ledger as the
+// full-scale plants. Race time is frozen while the shuttle is in a side room.
+function plantBadge(team,x,t){
+ const {count,water,last}=gardenLevel(race.garden,team,t);
+ const a=clamp(water/30),col=colors[team],pulse=1-smooth((t-last)/.72);
+ local(x+10,47);
+ if(pulse>0)glow(1,-8,38,col,pulse*.72);
+ const h=7+24*a,arm=smooth((water-2)/6),arm2=smooth((water-7)/9);
+ for(const [stroke,w] of [['#0b1026',12],['#64d89c',9],['#1bad75',5]]){
+  if(arm>.01)line([0,-6,-12*arm,-6,-12*arm,-6-arm*(6+a*6)],stroke,w*.77);
+  if(arm2>.01)line([0,-9,12*arm2,-9,12*arm2,-9-arm2*(7+a*7)],stroke,w*.78);
+  line([0,2,0,-h],stroke,w)
+ }
+ line([-2,0,-2,-h+1],'#dcff99',1.6);
+ if(water>10)blossom(0,-h-3,1+6*smooth((water-10)/12),col);
+ ball(team*5,0,9,12.4);
+ label(teamName[team],22,-18,20,col,'Title','left');
+ drop(29,9,8,ic);
+ label(count,42,10,17,pulse>.25?white:'#b8eaff','Score','left');back()
+}
+function dewWell(p,e,t){
+ const age=t-e.t;
+ if(age>.62)return;
+ const live=age<0,team=live?-1:e.id/5|0,hue=live?'#7fffff':colors[team];
+ local(p.x,p.y);
+ if(live){
+  const k=sin(t*4+p.p*.023+p.y*.10);
+  glow(0,0,23,hue,.28+.12*k);
+  circle(0,0,11,'#0a245690','#96fffab0',1.3);
+  drop(0,.35,8.8+.8*k,'#4eeaff');
+  spark(6,-7,3+k,white)
+ }else{
+  let u=age/.62;
+  c.globalAlpha=1-smooth(u);
+  circle(0,0,11+26*u,null,hue,3.4*(1-u));
+  for(let j=0;j<6;j++){
+   let d=12+27*u,r=TAU*j/6+u;
+   circle(d*cos(r),d*sin(r),3.7*(1-u),j%2?hue:ic)
+  }
+  local(0,-16-26*u);
+  box(-23,-12,46,24,10,'#100c2b',hue,1.8);
+  drop(-11,0,7,hue);label('+1',7,1,16,white);back()
+ }
+ back()
+}
+function cactusLimb(parts,r){
+ const x=parts[0],y=parts[1],u=parts.at(-2),v=parts.at(-1);
+ line(parts,'#0a1024',2*r+4);
+ line(parts,'#93df83',2*r);
+ line(parts,'#196846',2*r-3);
+ line(parts,'#39ad56',2*r-6);
+ local(-r*.3,-.6);line(parts,'#9dde54',r*.47);back();
+ local(.72*r,0);line(parts,'#18523d',r*.24);back();
+ line(parts,'#70d25e',r*.33);
+ for(let d=4;d<Math.abs(v-y);d+=10){
+  const a=v+d;
+  circle(u-r*.33,a,1.42,'#f7ffbe');circle(u+r*.46,a+3,1.3,'#ffee9d');
+  if((d%20)<10){line([u-r+1,a,u-r-2,a-2],'#ffda8a',1.45);line([u+r-1,a+3,u+r+2,a+1],'#ffda8a',1.45)}
+ }
+}
+function drawGrove(o,t){
+ const data=race.garden.plants[o.index],pose=cactusShape(o,race.garden,t);
+ const {team,count,last,tip,reach,age,limb,charge}=pose,col=colors[team];
+ const d=data.hits;
+ let i=d.length-1;while(i>=0&&d[i].t>t)i--;
+ const touch=i>=0?1-smooth((t-d[i].t)/.36):0;
+ const start=smooth(age/.52)*(1-smooth((age-2.06)/.58));
+ const flash=Math.max(touch,start*.54,1-smooth((t-last)/.59));
+ local(o.x,o.y,o.a);c.scale(1,o.side);
+ // Team collar is outside the rail, behind the actual moving stalks.
+ glow(0,94,52,col,.27+flash*.35);
+ line([-36,83,36,83],'#0f092b',20);line([-35,83,35,83],col,8);
+ for(let j of [-1,1]){mechanical(j*33,84,9,col);circle(33*j,84,3,col)}
+ for(let k of [1,3]){
+  const a=limb[k],b=limb[k+1];
+  if(Math.abs(a[2])<3)continue;
+  cactusLimb([a[0],a[1],a[2],a[3],b[2],b[3]],b[4]);
+  if(charge>.36)blossom(b[2],b[3],6.6*smooth((charge-.36)/.28),col)
+ }
+ if(reach>0)glow(0,tip,39,col,.20+.54*touch);
+ cactusLimb([0,99,0,tip],13.5);
+ if(count>=4){
+  const open=smooth(age/1.48);
+  for(let k=0;k<6;k++){
+   const a=TAU*k/6+.4;
+   circle(9*open*cos(a),tip+9*open*sin(a),4.2*open,'#173e3c')
+  }
+  blossom(0,tip,5.5+6.1*open+touch*2.1,col)
+ }
+ if(touch>0){
+  c.save();c.globalAlpha*=touch;
+  for(let j=0;j<7;j++){
+   const a=j*TAU/7,d=15+(1-touch)*23;
+   spark(cos(a)*d,tip+sin(a)*d,2.3+3*touch,j%2?col:white)
+  }
+  c.restore()
+ }
+ back();
+ const spot=markAtBase(o);
+ local(spot.x,spot.y);
+ box(-28,-15,56,30,10,'#0c0724',col,2.5);
+ drop(-15,0,8.6,col);label(count,7,.6,18,white,'Score');
+ if(start>0&&o.index!==10&&o.index!==8){
+  c.globalAlpha*=start;
+  const side=spot.y-o.y>0?1:-1;
+  const y=side*29;
+  box(-41,y-11,82,22,7,'#150c2bf1',col,1.2);
+  label('GROWING',0,y,15,white)
+ }
+ back()
+}
+function markAtBase(o){
+ return {x:o.x-98*o.side*o.dy,y:o.y+98*o.side*o.dx}
+}
 function drawPad(o,t,hit){
  const [gl,lo,hi]=palette[o.m],pulse=.5+.5*sin(t*4+o.id);
  local(o.x,o.y,o.a);
@@ -2088,6 +2389,128 @@ function currentEvents(t){
  while(lo<hi){let k=(lo+hi)>>1;if(a[k].t<t-1.22)lo=k+1;else hi=k}
  let j=lo;while(j<a.length&&a[j].t<=t)j++;return a.slice(lo,j)
 }
+// Water strips are drawn along the same channel coordinates used by washFlow.
+function washBed(i,t){
+ const burst=race.bursts[i],{p,q,floor}=breakLines[i];
+ if(t<=burst.t||t>=burst.chain+6.4)return;
+ c.save();c.beginPath();
+ for(const ring of rings){c.moveTo(ring[0],ring[1]);for(let k=2;k<ring.length;k+=2)c.lineTo(ring[k],ring[k+1]);c.closePath()}
+ c.clip('evenodd');
+ const edges=[[],[]];
+ for(let k=0;k<floor.length;k++){
+  const o=floor[k],d=Math.max(washDepth(o.p,p,t-burst.t),washDepth(o.p,q,t-burst.chain));
+  if(d<.001)continue;
+  const width=58*d**.55;
+  // Use shared cross-sections around bends, preventing gaps in the outer bank.
+  const left=floor[Math.max(0,k-1)],right=floor[Math.min(floor.length-1,k+1)];
+  const bank=[];
+  for(const [v,s] of [[left,-1],[right,-1],[right,1],[left,1]]){
+   bank.push(mix(o.x,v.x,.565)-s*width*mix(o.dy,v.dy,.565),
+    mix(o.y,v.y,.565)+s*width*mix(o.dx,v.dx,.565))
+  }
+  c.globalAlpha=.87*Math.sqrt(d);
+  poly(bank,grad(o.x+o.dy*width,o.y-o.dx*width,o.x-o.dy*width,o.y+o.dx*width,'#67ffff','#0e81d6','#084198','#0f8bd5','#71faff'));
+  c.globalAlpha=1;
+  local(o.x,o.y,o.a);
+  for(let j=0;j<2;j++){
+   const n=(j?1:-1)*(width+2.2*sin(t*7+k*.48+3*j)+1.3*sin(t*4-k*2));
+   edges[j].push(o.x-o.dy*n,o.y+o.dx*n)
+  }
+  for(let m=0;m<3;m++){
+   const n=width*(.89*sin(6.72*k+4.41*m)+.06*cos(4*t+k));
+   const v=(t*3+.721*k+.83*m)%1;
+   c.globalAlpha=.6*d*sin(v*Math.PI);
+   line([-11+18*v,n,11*v+5,n+2*sin(k+t*4)],m?'#b0fdff':'#78dfff',m?1.2:2);
+   if((k+m)%3===1)circle(3,n+6,1.8,ic)
+  }
+  if(k%4===0){
+   for(let n of [-31,0,31]){
+    if(Math.abs(n)>width-6)continue;
+    const v=washFlow({p:o.p,n},t,i,burst);
+    if(v){c.globalAlpha=.68*d;chevron(0,n,Math.atan2(v.cross,455+v.along),11,white,3.2)}
+   }
+  }
+  back()
+ }
+ for(const edge of edges)if(edge.length>2){
+  line(edge,'#2ecaff84',9);line(edge,'#acfaffad',3);
+  c.setLineDash([8,14,2,6]);c.lineDashOffset=-t*117;line(edge,'#ecffffef',3.5);c.setLineDash([])
+ }
+ back()
+}
+function drawCoupling(i,t){
+ const {p,q,side,cap,duct,port}=breakLines[i],b=race.bursts[i];
+ const dt=t-b.t,age=t-b.chain,first=dt>=0,linked=age>=0;
+ const arrived=b.hits.filter(e=>e.t<=t),last=arrived.at(-1),load=last?.level||0;
+ const color=first?ic:load>.6?'#ff9961':'#ffc86a';
+ const origin=mark(p,side*55);
+ const path=[origin.x,origin.y,...duct.flatMap(v=>[v.x,v.y]),port.x,port.y];
+ line(path,'#0a0620',23);line(path,'#c78371',19);line(path,'#633955',15);
+ line(path,'#22143a',12);line(path,first?'#17b9ff':'#2572a6',7);
+ for(let j=0;j<36;j+=7)mechanical(duct[j].x,duct[j].y,11,j===35&&linked?white:color);
+ for(let j=0;j<7;j++){
+  const u=(Math.max(0,t)*.55+j/7)%1,k=Math.floor(u*35);
+  const x=mix(duct[k].x,duct[k+1].x,u*35-k),y=mix(duct[k].y,duct[k+1].y,u*35-k);
+  circle(x,y,2.3,ic)
+ }
+ if(first&&!linked){
+  const r=dt/(b.chain-b.t),k=Math.min(34,Math.floor(35*r));
+  const x=mix(duct[k].x,duct[k+1].x,35*r-k),y=mix(duct[k].y,duct[k+1].y,35*r-k);
+  glow(x,y,36,'#23efff',.94);circle(x,y,9,white,'#58e5ff',3)
+ }
+ // A recessed link remains after the exposed head shears off.
+ line([cap.x,cap.y,origin.x,origin.y],'#110829',18);
+ line([cap.x,cap.y,origin.x,origin.y],'#89619b',13);
+ line([cap.x,cap.y,origin.x,origin.y],first?'#45e8ff':'#324266',7);
+ circle(cap.x,cap.y,15,'#16112f','#805285',2);
+ const r=15*(1-smooth(dt/.16));
+ if(r>.1){
+  if(last&&t-last.t<.28)glow(cap.x,cap.y,62,sun,1-(t-last.t)/.28);
+  local(cap.x,cap.y);c.scale(r/15,r/15);
+  circle(0,0,15,grad(-8,-13,5,14,'#ffe7aa','#ef7051','#7a2943'),'#1a0d2f',2);
+  circle(0,0,11,'#23133d','#ffe5a2',1.3);
+  drop(0,0,8,color);arc(0,0,17,-1.57,-1.57+TAU*load,'#fcf5b0',3.5);back()
+ }
+ for(let n=0;n<2;n++){
+  const source=n?port:origin,a=n?age:dt,active=a>=0;
+  local(source.x,source.y,source.a);c.scale(1,-side);
+  box(-18,-15,36,27,5,grad(-18,0,18,0,'#904867','#ff9754','#ffcd89','#b44850'),'#110922',3);
+  for(let k of [-1,1])rect(12*k-3,-13,5,23,'#ffe6a9');
+  if(!active){
+   box(-14,-7,28,19,4,'#2f244b','#ffc276',1.5);
+   for(let s=-1;s<=1;s++)line([8*s-3,6,8*s+3,-2],sun,2.5)
+  }else{
+   poly([-16,-5,-8,0,-4,-7,3,4,9,-3,16,3,16,14,-16,14],'#190f31',ic,1.8);
+   const jet=smooth(a/.13)*smooth((4.8-a)/2.4);
+   if(jet>0){
+    c.globalAlpha=.73*jet;
+    poly([-11,4,11,4,96,112,19,112],grad(0,0,34,112,'#f0ffff','#51f2ffaf','#266def00'));
+    for(let j=0;j<25;j++){
+     const z=(a*(1.48+.12*(j%5))+j*.418)%1;
+     const x=z*59+(7+24*z)*sin(16.651*j),y=109*z;
+     line([x,y,x-5,y-8],j%3?ic:white,1.7);
+     circle(x,y,1.1+2.9*(1-z),white)
+    }
+   }
+   if(a<.68){
+    const z=a/.68;c.globalAlpha=1-z;
+    circle(0,0,8+z*79,null,'#8bfaff',6*(1-z));
+    for(let j=0;j<19;j++){
+     const h=j*.87,r=(34+(j*31)%70)*z;
+     spark(r*cos(h),r*sin(h),6*(1-z),j%3?white:sun)
+    }
+   }
+  }
+  back()
+ }
+ const plate=duct[18],u=first?(linked?(age>=6.4?'DRAINED':'CHAIN FLOOD'):'PIPE BURST'):'PRESSURE  '+Math.round(load*100)+'%';
+ const hue=first?linked?ic:sun:color;
+ local(plate.x,plate.y);
+ box(-61,-13,122,26,7,'#170e32ed',hue,1.8);
+ label(u,0,.5,16,hue);
+ back()
+}
+
 function world(f,t,lap,V=getCamera(t),drift=null){
  const events=currentEvents(t).filter(e=>e.t>lap.start);
  const visible=(o,r=113)=>o.x>V.x-r&&o.x<V.x+V.w+r&&o.y>V.y-r&&o.y<V.y+V.h+r;
@@ -2103,6 +2526,7 @@ function world(f,t,lap,V=getCamera(t),drift=null){
   for(let k=0;k<W;k+=155)if(k>sx-50&&k<sx+sw+50)plant(k,MAP+74,43,k,1)
  }
  const live=race.ids.filter(i=>lap.landed[i]>t&&(lap.index===0||lap.launched[i]<=t)&&visible({x:f[i*3],y:f[i*3+1]},66));
+ for(let j=0;j<3;j++)if(visible(breakLines[j].cap,740))washBed(j,t);
  const moment=frame(t-.085);
  for(let o of arrows){
   if(!visible(o,50))continue;
@@ -2114,11 +2538,15 @@ function world(f,t,lap,V=getCamera(t),drift=null){
    chevron(o.x,o.y,o.a,o.size+q*2,'#fff3ff',4.6);c.globalAlpha=1
   }
  }
+ for(let j=0;j<dewSites.length;j++){
+  const p=dewSites[j];if(visible(p,65))dewWell(p,race.garden.sites[j],t)
+ }
  const highlights=new Map();
  for(let e of events)if(e.k===1||e.k===3)highlights.set(e.k*1000+e.who,clamp(1-(t-e.t)/.34));
  for(let o of pads)if(visible(o,55))drawPad(o,Math.max(0,t),highlights.get(1000+o.id)||0);
  for(let o of devices)if(visible(o,195))drawMachine(o,Math.max(0,t),highlights.get(3000+o.id)||0);
  plants.forEach((o,i)=>{if(visible(o,400))drawPlant(o,i,t)});
+ for(const o of groves)if(visible(o,153))drawGrove(o,t);
  for(let j=0;j<2;j++){
   const o=mark(sectors[j]);if(!visible(o,130))continue;
   const active=lap.index===j;
@@ -2132,6 +2560,7 @@ function world(f,t,lap,V=getCamera(t),drift=null){
   local(0,0,-Math.PI/2);label(active?'LOCK 0'+(j+1):'OUTLET',0,0,21,neon);back();
   back()
  }
+ for(let j=0;j<3;j++)if(visible(breakLines[j].cap,540))drawCoupling(j,t);
  paintEffects(events,t+(drift||0));
  if(t>0){
   const trails=Array.from({length:8},(_,i)=>frame(t-i*.2/7));
@@ -2669,6 +3098,82 @@ function drawPin(m,t,f){
 // Flood Escape • three pressure zones lead to the retracting spillway.
 // Downstream of the checkered line, the exact same marbles keep their momentum.
 // The checkered lane opens directly into the circulation tank.
+// Opening of the winning cactus. The moment comes from the replay clock,
+// so even the petals and the airborne seed dust reset on a backward seek.
+function victoryBloom(x,y,team,age,r,full=false){
+ if(age<=0)return;
+ const [shade,mid,tint,edge]=[
+  ['#7d1348','#e92048','#ff8271','#ffe4bc'],
+  ['#2e206e','#1862ed','#42d2ff','#d6faff'],
+  ['#a04514','#ffa71d','#ffed55','#ffffd6'],
+  ['#065452','#00b86f','#83ff9b','#f4ffb8']
+ ][team],hue=colors[team];
+ const bloom=smooth(age/1.47),pulse=1+.017*sin(2*age)+.068*sin(Math.PI*bloom);
+ local(x,y);c.scale(r/140,r/140);
+ glow(0,0,210,hue,.36*bloom);
+ if(full){
+  const wave=clamp((age-.49)/2.1);
+  if(wave>0&&wave<1){
+   c.save();c.globalAlpha*=sin(wave*Math.PI);
+   circle(0,0,70+wave*203,null,edge,3.6);
+   circle(0,0,67+wave*189,null,hue,2);back()
+  }
+  for(let n=0;n<54;n++){
+   const u=(age*.32+n*.633)%1,a=n*2.4+.24*age+u*.47,d=55+bloom*(60+119*u);
+   const k=(2.3+n%5)*sin(u*Math.PI)*bloom;
+   if(n%4===0)spark(cos(a)*d,sin(a)*d,k*1.72,n%3?edge:sun);
+   else circle(cos(a)*d,sin(a)*d,k*.53,n%3?hue:sun)
+  }
+ }
+ c.scale(pulse,pulse);
+ c.rotate(.033*sin(age*1.3));
+ // Outer sepals, two cupped whorls of petals and an inner crown.
+ for(let tier=full?0:1;tier<4;tier++){
+  const n=[9,12,10,8][tier],len=[151,137,106,70][tier],width=[23,34,31,25][tier];
+  const leafy=tier===0;
+  for(let j=0;j<n;j++){
+   const d=sin(4.43*j+1.6*tier),u=smooth((age-.182*tier-.13*d)/(1.17-.085*tier));
+   const lift=(.12*smooth(age/.28)+.88*u)*(1+.035*d+.025*sin(j*4+age*2));
+   if(lift<.008)continue;
+   const a=TAU*(j+.025*d)/n+tier*1.29+.41*(1-u);
+   local(0,0,a);c.scale((.4+.6*u)*lift*width/35,len*lift/130);
+   c.beginPath();c.moveTo(0,2);
+   c.bezierCurveTo(-25,-24,-46,-79,-14,-113);
+   c.quadraticCurveTo(-3,-124,6,-130);
+   c.bezierCurveTo(6,-113,37,-106,31,-67);
+   c.quadraticCurveTo(27,-36,0,2);
+   c.closePath();
+   const petal=leafy?grad(0,-130,0,0,'#c2fb70','#199e63','#084863'):
+    grad(-7,-130,9,0,edge,tier>1?tint:hue,mid,shade,'#301234');
+   fillStroke(petal,leafy?'#183e44':tier===1?'#30133e':shade,tier===1?3.9:2.9);
+   c.beginPath();c.moveTo(6,-127);c.bezierCurveTo(-8,-116,-24,-84,-10,-53);
+   c.quadraticCurveTo(-11,-96,6,-127);fillStroke('#ffffff71');
+   c.beginPath();c.moveTo(6,-126);c.bezierCurveTo(2,-103,31,-97,28,-69);
+   c.bezierCurveTo(23,-82,7,-94,6,-126);fillStroke(leafy?'#024c5e5e':shade+'77');
+   c.beginPath();c.moveTo(.5,-17);c.quadraticCurveTo(-5,-51,8,-93);
+   fillStroke(null,'#fffbe375',2.8);
+   if(!leafy){
+    c.beginPath();c.moveTo(-1,-40);c.quadraticCurveTo(-6,-57,-10,-69);
+    c.moveTo(1,-26);c.quadraticCurveTo(5,-53,15,-65);
+    fillStroke(null,'#fff9dc5c',1.8);
+    circle(-15,-91,3.4,(j+tier)%2?'#ffffffa8':'#ffffe4ad')
+   }
+   back()
+  }
+ }
+ const core=smooth(age/.98);
+ c.scale(core,core);
+ circle(0,0,32,rad(-6,-8,42,'#fff1bf','#ff8b38',shade),'#7e3242',2);
+ for(let j=0;j<16;j++){
+  const a=TAU*j/16+.15,h=34+7*sin(j*4+age*.82);
+  line([9*cos(a),9*sin(a),h*cos(a),h*sin(a)],'#ffdc78',2.5);
+  circle(h*cos(a),h*sin(a),4.45,'#fff1a1','#a44923',1.4)
+ }
+ circle(0,0,19,rad(-6,-9,31,'#fffefa','#ffe144','#ee6818'),'#ad3a23',2.1);
+ for(let j=0;j<7;j++)circle(11*cos(j*TAU/7),11*sin(j*TAU/7),2.8,'#fff9ba');
+ spark(-5,-6,8,white);
+ back()
+}
 function garden(m,t,count,slot){
  const live=count<20&&t<m.duration,col=live?ic:mint;
  local(floodGoal,420);
@@ -2712,7 +3217,10 @@ function garden(m,t,count,slot){
   circle(64*cos(a),64*sin(a),2,j<count*.6?mint:'#834983')
  }
  for(let j=0;j<5;j++)arc(0,0,REEF+6,t*.84+j*TAU/5,t*.84+j*TAU/5+.74,'#a3ffffba',3);
- c.drawImage(botany[2][+(count>0)],-64,-64,128,128);back();
+ c.drawImage(botany[2][+(count>0)],-64,-64,128,128);
+ const crownedAt=t-m.crownAt+.68;
+ if(crownedAt>.68)victoryBloom(0,-14+14*smooth((crownedAt-.68)/.8),race.finalOrder[0],crownedAt-.68,137,true);
+ back();
  for(const e of m.finish){
   const age=t-e.t;
   if(age<0||age>.63)continue;
@@ -3002,8 +3510,9 @@ function topLine(q,pts,t){
    poly([x-9,8,x+184,8,x+166,77,x-25,77],grad(x,8,x,78,hue+'00',hue+'29'));
    line([x-19,77,x+166,77],hue,3)
   }
-  ball(m*5,x+8,Y,16);label(teamName[m],x+31,43,21,hue,'Title','left');
-  label(clock<=START?'–':pts[m],x+164,Y,30,white,'Score','right')
+  const fieldTime=isRace?t:isGame?race.laps[j].end:race.time;
+  plantBadge(m,x,fieldTime);
+  label(clock<=START?'–':pts[m],x+169,Y,29,white,'Score','right');
  }
  line([1241,16,1228,68],'#533571',2);
  if(isRace){
@@ -3041,7 +3550,13 @@ function raceStrip(q,r,t,f){
    label(water?vals[j].toFixed(1)+' L':vals[j],x+9,Y+25,19,white,'Score')
   }
  }
- const left=q.i?724:142,right=1498,lo=q.i?sectors[q.i-1]:0,hi=lap.target;
+ if(!q.i){
+  const elapsed=t-lap.start;
+  const title=elapsed<5?'COLLECT DEW TO GROW YOUR CACTUS':elapsed<13?'GROWING ARMS DEFLECT ALL TEAMS':'DEW';
+  drop(156,Y+24,10,ic);
+  label(title,175,Y+25,19,ic,'Title','left')
+ }
+ const left=q.i?724:mix(500,282,smooth((t-lap.start-13)/.7)),right=1498,lo=q.i?sectors[q.i-1]:0,hi=lap.target;
  line([left,Y+25,right,Y+25],'#49335f',5);
  for(let i of r.order.slice().reverse()){
   let x=mix(left,right,clamp((f[i*3+2]-lo)/(hi-lo))),y=Y+13+Math.floor(i/5)*7.5;
@@ -3610,6 +4125,7 @@ function spotlight(h,t,x,y,z,win){
  glow(257,136,223,col,.14);
  for(let j=0;j<3;j++)chevron(44+j*18,51,0,12,sun,5);
  wideText('TITLE CLINCHED',109,52,24,3,sun);
+ victoryBloom(481,53,win,t,36);
  label(teamName[win]+' WINS!', 36,132,78,col,'Title','left',true);
  line([35,198,509,198],'#9a7abc72',2);
  label(teamName[win]+(h.kind==='secured'?' BEFORE FLOOD':' AT CLINCH'),36,242,25,lilac,'Title','left');
@@ -3654,7 +4170,8 @@ function standings(age,scores,bonus,done,count){
  box(526,61,273,56,11,'#100a22cb',done?'#9470c1':mint,1.7);
  circle(552,89,6.5,done?sun:mint);label(hdr,574,90,24,white,'Title','left');
  label(count+' / 20 ESCAPED',663,149,24,done?lilac:mint,'Score');
- c.drawImage(botany[win%3][1],803,12,184,184);
+ c.drawImage(botany[0][1],805,30,177,177);
+ victoryBloom(896,61,win,age+.15,53);
  line([34,215,969,215],'#a777dc9a',1.6);
  const titles=['DEW','HEIST','PASS','PINBALL','BLOOM','ESCAPE'];
  label('RANK',74,252,20,lilac);label('TEAM',178,252,20,lilac);
