@@ -66,7 +66,7 @@ window.JJ_CATALOG = {
       "id": "orbit-breaker",
       "cat": "temp",
       "title": "ORBIT BREAKER",
-      "desc": "네 팀이 구슬로 위성을 만들어 6분간 우주 정거장을 지켜요. 적을 격추하고 남은 파편이 아군 위성을 부술 수도, 다른 팀의 새 위성이 될 수도 있어요.",
+      "desc": "네 팀이 구슬로 위성을 만들어 6분간 우주 정거장을 지켜요. 회수한 파편으로 만든 구슬은 일식, 테슬라 코일, UFO를 지나며 최대 2배로 강화돼요.",
       "tags": [
         "오비트 브레이커",
         "오빗 브레이커",
@@ -91,14 +91,19 @@ window.JJ_CATALOG = {
         "orbit breaker",
         "보랏빛",
         "바이올렛",
-        "보라색"
+        "보라색",
+        "오버차지",
+        "OVERCHARGE",
+        "일식",
+        "테슬라 코일",
+        "UFO"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Orbit-Breaker.html",
       "addedTime": "22:56:05",
-      "updated": "2026-12-24",
-      "updatedTime": "23:31:58"
+      "updated": "2026-12-25",
+      "updatedTime": "00:00:21"
     },
     {
       "id": "prism-rush",

@@ -807,7 +807,7 @@ function makeBoards(seed, colors) {
   return {step,draw,save:()=>JSON.parse(JSON.stringify(s)),restore:data=>s=JSON.parse(JSON.stringify(data))};
 }
 
-// Orbital foundry. Serial feed, timed contact presses and a mechanical distributor.
+// Orbital foundry. Serial feed, eclipse, Tesla and UFO charge stations and a mechanical distributor.
 // All geometry in local canvas units. Rendering never changes the simulation.
 function makeRefinery(seed,colors){
   const PI=Math.PI,T=PI*2,cos=Math.cos,sin=Math.sin, speed=220, end=1718;
@@ -840,6 +840,8 @@ function makeRefinery(seed,colors){
       if(x<621&&b.x>=621)s.heat=t;
       if(contacts&&!b.bonus)for(let hit=0;hit<3;hit++)if((contacts&(1<<hit))&&Math.abs(b.x-gates[hit])<26){
         b.bonus=true;
+        // Keep the winning device and instant in the simulation snapshot.
+        b.gate=hit;b.chargedAt=t;b.contactX=b.x;
         s.hits[hit]=t;
       }
       if(x<1420&&b.x>=1420)b.out=route(t);
@@ -876,10 +878,11 @@ function makeRefinery(seed,colors){
   function label(str,x,y,size,k,align='left'){
     c.font='bold '+size+'px Rajdhani,sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillStyle=k;c.fillText(str,x,y);
   }
-  function glow(x,y,r,k){
+  function glow(x,y,r,k,opacity=1){
+    const oldAlpha=c.globalAlpha;c.globalAlpha=oldAlpha*Math.min(1,Math.max(0,opacity));
     let g=c.createRadialGradient(x,y,0,x,y,r);
     g.addColorStop(0,k+'af');g.addColorStop(.32,k+'61');g.addColorStop(1,k+'00');
-    rect(x-r,y-r,2*r,2*r,g);
+    rect(x-r,y-r,2*r,2*r,g);c.globalAlpha=oldAlpha;
   }
   function pin(x,y){dot(x,y,3,'#0c071d');dot(x,y,2,'#9982b8');line(x-1,y+1,x+1,y-1,'#352549');}
   function plate(x,y,w,h){
@@ -957,15 +960,22 @@ function makeRefinery(seed,colors){
       rect(x,34,26,59,grad(0,34,0,59,['#29172b','#753128','#ec5817','#ffbd39']));
       rect(x+4,38,17,46,'#381321ab');rect(x+9,42,6,33,'#ffa72768');
     }
+    // Continuous violet housing. Each opening is aligned with its actual gate.
+    rect(794,30,546,64,grad(794,30,0,64,['#341c57','#110728','#221039']));
+    for(let j=0;j<86;j++){
+      const x=803+(j*173)%527,y=32+(j*j*11+13*j)%58;
+      rect(x,y,j%6?1:2,1.4,j%4?'#b587f775':'#ebcafe92');
+    }
+    for(let x of [796,998,1157,1338]){
+      rect(x-2,30,4,61,'#0a0416');rect(x-1,31,2,59,'#6b4697');
+      for(let y of [34,87])pin(x,y);
+    }
+    rect(806,119,525,21,'#170b2e');
     for(let i=0;i<3;i++){
-      const x=gates[i];
-      rect(x-34,45,68,49,'#261342');
-      for(let j=-27;j<30;j+=9)rect(x+j,44,3,49,'#462468');
-      stripes(x-35,117,70,8);
-      for(let d of [-1,1]){
-        rect(x+d*40-4,36,9,57,'#120a25');
-        rect(x+d*40-2,37,3,54,'#775792');
-      }
+      const x=gates[i],col=chargeColors[i];
+      rect(x-26,91,52,2,col);
+      for(const d of [-1,1])rect(x+d*26-1,85,2,8,col);
+      for(let k=-1;k<=1;k++)arrow(x-78+k*10,79,'#8052ad');
     }
     for(let w of [26,22,18,16])for(let i=0;i<4;i++)path(i,w,({26:'#0e071d',22:'#715594',18:'#2a1842',16:'#100a26'})[w]);
     for(let i=0;i<4;i++){
@@ -992,10 +1002,6 @@ function makeRefinery(seed,colors){
     for(let x of [522,594,666,738]){
       poly([x-19,44,x+19,44,x+11,56,x-11,56],'#180e25');
       rect(x-13,51,26,4,'#ff7e26');rect(x-9,53,18,4,'#ffdf72');
-    }
-    for(let x of gates){
-      plate(x-41,32,82,14);rect(x-39,44,78,1,'#d2a3ff');pin(x-35,39);pin(x+35,39);
-      rect(x-27,36,54,6,'#110922');rect(x-25,37,50,3,'#f7b245');
     }
   }
   function init(){
@@ -1041,6 +1047,182 @@ function makeRefinery(seed,colors){
     }
     c.globalAlpha=1;
   }
+  function drawEclipse(t) {
+    c.save();
+    c.beginPath(); c.rect(798,30,198,64); c.clip();
+    const turn=2*PI;
+    const arc=(x,y,rx,ry,tilt,from,to,color,w)=>{
+      c.beginPath(); c.ellipse(x,y,rx,ry,tilt,from,to);
+      c.strokeStyle=color; c.lineWidth=w; c.stroke();
+    };
+      const i=0,x=gates[0],y=51,d=depth(0,t);
+      const pulse=Math.max(0,Math.min(1,(d-.77)/.14)), flare=pulse*pulse;
+      const tilt=.16;
+      c.save();c.translate(x,y);c.scale(.88,.80);
+      // Thin elliptical copper and violet rails carrying the orbiting jewels.
+      arc(0,0,77,15,tilt,0,turn,'#9b70e087',1.1);
+      arc(0,0,65,19,-tilt,0,turn,'#dcadff50',.9);
+      for(let j=0;j<2;j++){
+        let q=1.58*t+j*PI+i*1.93, a=77*cos(q),b=15*sin(q);
+        let u=a*cos(tilt)-b*sin(tilt),v=b*cos(tilt)+a*sin(tilt);
+        glow(u,v,9,'#ba70ff',.8);dot(u,v,3.1,'#332047');dot(u,v,2.5,'#daaeff',1);
+        dot(u,v,1.25,'#ffebfc');
+      }
+      glow(0,0,47,'#aa3bff',.42+.38*d);
+      for(let side of [-1,1]){
+        let A=side===1?0:PI;
+        arc(0,0,29,29,0,A-.92,A+.92,'#b986f9',1.3);
+        arc(0,0,32,32,0,A-.6,A+.6,'#7b55ad',2);
+        for(let n=-2;n<3;n++){
+          let q=A+n*.29;
+          line(29*cos(q),29*sin(q),32*cos(q),32*sin(q),'#e1b7ff',1);
+        }
+      }
+      if(flare>0){
+        c.save();c.globalAlpha=flare;
+        poly([-5,12,5,12,16,49,-16,49],grad(0,14,0,35,['#ef65ff99','#ff963e75','#ffd78321']));
+        glow(0,36,25,'#ff8a25',.93);
+        line(0,14,0,49,'#ffa73b',6);line(0,14,0,49,'#fffbd4',2.5);
+        for(let j of [-1,1])line(j*5,16,j*10,49,'#ffe0a2',1);
+        glow(0,47,17,'#ffbe46',1);
+        c.restore();
+      }
+      // A scalloped chromosphere and two counter-rotating layers of flame.
+      glow(0,0,34+8*flare,'#ff7326',.8);
+      for(let n=0;n<36;n++){
+        let a=turn*n/36+t*.31, h=21.5+(2.5+5*flare)*(.54+.46*sin(7*a+4*t+i)+.25*cos(n*2.8-t*6));
+        poly([18*cos(a-.11),18*sin(a-.11),h*cos(a+.07),h*sin(a+.07),18*cos(a+.11),18*sin(a+.11)],n%3?'#ff782eba':'#ffcf65cd');
+      }
+      for(let n=0;n<8;n++){
+        let a=n*turn/8-.42*t, r=21.4+1.6*cos(t*4+n);
+        arc(0,0,r,r,0,a,a+.33,'#ffc570',1.1);
+      }
+      const sun=c.createRadialGradient(-5,-6,1,0,0,20);
+      sun.addColorStop(0,'#fffbe6');sun.addColorStop(.53,'#ffde68');
+      sun.addColorStop(.87,'#ffa22e');sun.addColorStop(1,'#ff661e');
+      dot(0,0,19.8,sun);dot(0,0,19.6,'#fff2b4',1.6);
+      for(let j=0;j<3;j++){
+        const a=t*.6+2.07*j;arc(0,0,16,16,0,a,a+1.15,'#ffffceab',1.2);
+      }
+      const m=46*(1-d),v=-4*(1-d);
+      const moon=c.createRadialGradient(m+5,v+3,1,m,v,18.5);
+      moon.addColorStop(0,'#08031b');moon.addColorStop(.67,'#170837');moon.addColorStop(.91,'#46216c');moon.addColorStop(1,'#9462c9');
+      dot(m,v,18.3,moon);dot(m,v,18.2,'#d2aaff',1.1);
+      arc(m,v,15.6,15.6,0,3.53,4.81,'#ad7cf395',1.2);
+      if(flare>.02){
+        c.save();c.globalAlpha=flare;
+        let a=-.93+.25*sin(t*6);
+        const X=19*cos(a),Y=19*sin(a);
+        glow(X,Y,14,'#fff1a4');
+        poly([X-11,Y,X-2,Y-1.5,X,Y-9,X+2,Y-1.5,X+11,Y,X+2,Y+1.5,X,Y+9,X-2,Y+1.5],'#fffdeb');
+        c.restore();
+      }
+      c.restore();
+    c.restore();
+  }
+  function drawTesla(t){
+    const i=1,x=gates[1],p=depth(i,t),v='#69f6ff';
+    c.save();c.translate(x,30);c.scale(1.12,.78);
+    rect(-36,0,72,7,'#0b0519');rect(-34,0,68,5,'#a68fdd');
+    for(let d of [-1,1]){
+     let z=d*22;
+     poly([z-11,4,z+11,4,z+8,14,z-8,14],grad(z,4,0,10,['#6c4c9a','#221142']),'');
+     rect(z-3,11,6,21,'#969ac4');
+     for(let j=0;j<5;j++){rect(z-9,11+4*j,18,3,grad(z-9,0,18,0,['#512bb4','#a76cff','#fff','#814adc']));rect(z-7,11+4*j,14,1,v)}
+     dot(z,34,7,'#130c32');dot(z,34,5,v);dot(z,34,2.7,'#ffffff');glow(z,34,17,v,.6);
+    }
+    for(let d of [-1,1]){
+     let px=22*d,py=34;
+     for(let m=1;m<=10;m++){
+       let u=m/10,x1=d*22*(1-u)+(m===10?0:sin(Math.floor(t*29)*.97+m*19+d)*5.7);
+       let y1=34+u*(6+23*p)+(m===10?0:sin(Math.floor(t*29)*2+m*9+d)*3.7);
+       line(px,py,x1,y1,'#552fff',4.5);line(px,py,x1,y1,v,1.9);line(px,py,x1,y1,'#ffffff',.7);px=x1;py=y1;
+     }
+    }
+    if(p>.75){glow(0,65,26,v,(p-.75)*3.5);line(0,60,0,78,v,3)}
+    c.restore()
+  }
+  function lift(dt){return dt>=0&&dt<.30 ? 17*sin(PI*dt/.30)**2 : 0;}
+  function drawUfo(t){
+    const x=gates[2],dt=t-s.hits[2],p=depth(2,t);
+    const group=dt>=0&&dt<.62?s.marbles.filter(b=>b.gate===2&&b.chargedAt===s.hits[2]):[];
+    const n=group.length;
+    const offset=n?group.reduce((a,b)=>a+b.contactX-x,0)/n:0;
+    const active=n>0&&dt<.30;
+    // Ramp into the capture and return smoothly, with the beam following its target.
+    let drift=0;
+    if(n){
+      const enter=ease(Math.min(1,dt/.075));
+      const exit=ease(Math.max(0,Math.min(1,(dt-.19)/.40)));
+      drift=enter*(1-exit)*(offset+speed*Math.min(.25,dt));
+    }
+    const X=x+drift,Y=44+1.7*sin(t*3+2);
+    const z=n===1 ? colors[group[0].team] : '#67ffe1';
+    if(active||p>.22){
+      c.save();c.globalAlpha=active?.95:.67*p;
+      const end=active?group.reduce((a,b)=>a+b.x,0)/n:x;
+      const spread=n>1?33:active?17:26;
+      poly([X-10,Y+6,X+10,Y+6,end+spread,93,end-spread,93],grad(X,Y,0,52,[z+'e5',z+'64',z+'14']));
+      for(let d of [-1,1])line(X+10*d,Y+6,end+spread*d,93,z+'ce',1.45);
+      for(let j=0;j<3;j++){
+        const f=(t*2.6+j/3)%1;
+        c.strokeStyle=z+'cc';c.lineWidth=1.4;c.beginPath();
+        c.ellipse(end+f*(X-end),92-f*(86-Y),spread+(10-spread)*f,2,0,0,T);c.stroke();
+      }
+      for(const b of group)line(X,Y+6,b.x,82-lift(dt),'#edfffa',1.5);
+      c.restore();
+    }
+     c.save();c.translate(X,Y);c.scale(1.12,.86);glow(0,0,34,'#57fdcc',.5);
+     dot(0,-2,14,'#321756');dot(0,-2,12,grad(0,-13,0,19,['#e3fffb','#62efda','#2363b4']));
+     dot(-4,-9,2.6,'#ffffff');
+     poly([-32,3,-16,-5,16,-5,32,3,21,9,-21,9],'#130722',3);
+     poly([-32,3,-16,-5,16,-5,32,3,21,9,-21,9],grad(0,-5,0,14,['#fff','#b68dec','#7646a4','#3c2068']));
+     rect(-27,2,54,4,'#171334');
+     for(let j=0;j<6;j++)dot(-24+((j*8+t*18)%48),4,1.6,j%2?'#fdfcff':'#35ffad');
+     rect(-12,8,24,3,z);glow(0,8,17,z,.74);c.restore()
+  }
+  const chargeColors=['#ffd46e','#70f5ff','#70ffce'];
+  const chargeNames=['ECLIPSE','TESLA','UFO'];
+  function drawChargeLine(t){
+    c.save();c.beginPath();c.rect(796,30,550,65);c.clip();
+    drawEclipse(t);drawTesla(t);drawUfo(t);
+    for(const b of s.marbles){
+      if(!b.bonus)continue;
+      const dt=t-b.chargedAt;if(dt<0||dt>.33)continue;
+      const x=b.contactX,h=b.gate,color=chargeColors[h];
+      c.save();c.globalAlpha=1-dt/.33;
+      if(h===0){
+        poly([gates[0]-4,66,gates[0]+4,66,x+11,83,x-11,83],'#ffd35f83');
+        line(gates[0],66,x,82,'#fff09d',2.5);
+      }else if(h===1){
+        for(const d of [-1,1]){
+          const origin=gates[1]+d*24;
+          const bend=(origin+x)*.5+d*5*sin(dt*81);
+          line(origin,57,bend,69,'#5ffaff',3);line(bend,69,x,81,'#dcffff',2);
+        }
+      }
+      glow(x,81,29,color);sparks(x,81,dt);c.restore();
+    }
+    c.restore();
+  }
+  function drawChargeLabels(t){
+    for(let i=0;i<3;i++){
+      const x=gates[i],dt=t-s.hits[i],col=chargeColors[i],recent=dt>=0&&dt<.65;
+      const val=depth(i,t);
+      rect(x-74,119,148,21,recent?'#57344e':'#221338');
+      for(const d of [-1,1])for(let j=0;j<5;j++){
+        const active=recent||val*5>j;
+        rect(x+(44+j*6)*d-2,125,4,9,active?col:'#563f70');
+      }
+      label(chargeNames[i],x,130,16,recent?'#fff29d':col,'center');
+      if(recent){
+        const xx=x+(i===2?-55:55),yy=58-dt*20;
+        c.save();c.globalAlpha=Math.min(1,(.65-dt)*6);
+        rect(xx-17,yy-12,34,23,'#160822f5');rect(xx-17,yy+10,34,2,'#ffc83f');
+        label('×2',xx,yy,22,'#ffdd68','center');c.restore();
+      }
+    }
+  }
   function draw(ctx){
     c=ctx;if(!base)init();
     const t=s.t,active=route(t);
@@ -1054,7 +1236,7 @@ function makeRefinery(seed,colors){
       rect(7,37,48,21,'#180c30');rect(8,38,2,19,colors[s.q[0]]);
       label('+'+s.q.length,31,48,17,'#f3d5ff','center');
     }
-    for(const x of [211,226,241,438,453,811,826,841,991,1006,1149,1164,1310,1325]){
+    for(const x of [211,226,241,438,453]){
       arrow(x,69,'#c484ff83');
       if((x-220*t+1e5)%150<35)arrow(x,69,'#f6ddff');
     }
@@ -1097,18 +1279,7 @@ function makeRefinery(seed,colors){
     poly([11,-3,33,-3,33,-6,42,0,33,6,33,3,11,3],'#fffeea');
     dot(0,0,17,'#9176bf');dot(0,0,15,ink[active]);dot(0,0,11,'#291746');
     c.restore();
-    for(let i=0;i<3;i++){
-      const x=gates[i],u=depth(i,t),y=56+29*u,dt=t-s.hits[i];
-      for(let a of [x-15,x+8]){
-        rect(a,41,7,y-44,'#b291d3');rect(a+1,42,2,y-46,'#f4e7ff');
-      }
-      plate(x-29,y-12,58,14);stripes(x-26,y-10,50,6,dt<.38?'#fff4c3':'#f1ad51');
-      rect(x-28,y+1,56,3,dt<.38?'#fff3be':'#d5813c');
-      if(dt<.5){
-        glow(x,78,39,'#ffad19');sparks(x,78,dt);
-        label('×2',x+48,60-dt*33,23,'#ffdb66','center');
-      }
-    }
+    drawChargeLine(t);
     for(const b of s.marbles){
       let x=b.x,y=82,k=colors[b.team];
       if(x<348){
@@ -1130,7 +1301,8 @@ function makeRefinery(seed,colors){
         }
       }else{
         if(b.out>=0)y=yAt(x,b.out);
-        for(let i=0;i<3;i++)if(Math.abs(x-gates[i])<26)y+=5*Math.max(0,(depth(i,t)-.66)*3);
+        // The saucer lifts and releases every marble in its pulse, even two at once.
+        if(b.gate===2)y-=lift(t-b.chargedAt);
         if(b.bonus){
           dot(x,y,13.8,'#ffca32',2.2);
           for(let j=0;j<4;j++){const a=t*4+j*PI/2;dot(x+14*cos(a),y+14*sin(a),2,'#fff4ae');}
@@ -1145,6 +1317,7 @@ function makeRefinery(seed,colors){
     }
     sparks(349,78,t-s.crunch);
     c.drawImage(cover,0,0);
+    drawChargeLabels(t);
     c.restore();c=null;
   }
   return {add(team){s.q.push(team);},step,draw,save(){return copy(s);},restore(data){s=copy(data);}};
@@ -1940,7 +2113,7 @@ function helpCard(){
  ['02','위협 발생','오른쪽 구슬이 잠금을 깨면 폐위성, 외계선, 타이탄이 추가돼요. 매분 구슬이 한꺼번에 쏟아져요.','적은 30초마다 건조 비중이 큰 공격 무기에 적응해요. 저항 고리가 있는 적은 해당 피해를 46% 줄여요.'],
  ['03','파편 충돌','적과 위성의 잔해가 서로 부딪히며 쪼개져요. 파편이 30개 이상이면 연쇄 충돌 위험이 커져요.','연쇄 충돌 중에는 충격 피해가 커지고, 파편이 16개 이하로 줄면 해제돼요.'],
  ['04','궤도 회수','다른 팀이 만든 파편도 회수할 수 있어요. 일반 회수는 7점, 다른 색의 파편은 10점이에요.','자기 팀 회수선으로 4개를 모을 때마다 하단 공장에 광석이 1개 투입돼요.'],
- ['05','재활용','압착 타이밍이 맞으면 보상이 2배가 돼요. 분류기가 공격력, 사거리, 연사 속도, 추가 건조를 결정해요.','점수에는 회수 외에도 적에게 준 피해, 격추, 위성 건조와 수리, 강화 실적이 반영돼요.']
+ ['05','재활용','일식 → 테슬라 → UFO 순으로 통과해요. 타이밍이 맞은 구슬은 한 번만 2배로 강화돼요.','분류기는 공격력·사거리·연사·건조를 결정해요. 피해량, 격추, 회수, 건조, 수리, 강화가 점수에 반영돼요.']
  ];
  for(let i=0;i<5;i++){
   const r=rows[i],y=339+i*101;
