@@ -105,7 +105,7 @@ window.JJ_CATALOG = {
       "href": "temp/Violet-Shift.html",
       "addedTime": "18:55:03",
       "updated": "2026-12-24",
-      "updatedTime": "21:02:15"
+      "updatedTime": "21:03:18"
     },
     {
       "id": "gravity-mill",
