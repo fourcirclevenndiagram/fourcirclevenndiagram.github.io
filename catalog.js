@@ -63,6 +63,38 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "violet-shift",
+      "cat": "temp",
+      "title": "Violet Shift",
+      "desc": "중력 레이스를 마친 구슬 960개가 전차 16대로 합체해 보랏빛 성채를 공략해요. 성벽을 뚫은 포탄은 앞줄에서 출발! 네온 트랙의 여섯 구간을 달리며 마지막 역전을 노려요.",
+      "tags": [
+        "바이올렛 시프트",
+        "바이올렛 쉬프트",
+        "보라색",
+        "구슬",
+        "마블레이스",
+        "중력",
+        "전차",
+        "탱크",
+        "공성전",
+        "탑다운",
+        "가속",
+        "드리프트",
+        "관전",
+        "물리",
+        "C++",
+        "WebAssembly",
+        "Gravity Mill",
+        "Iron Cathedral",
+        "Neon Overdrive",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-24",
+      "href": "temp/Violet-Shift.html",
+      "addedTime": "18:55:03"
+    },
+    {
       "id": "gravity-mill",
       "cat": "temp",
       "title": "Gravity Mill",
