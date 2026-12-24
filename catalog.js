@@ -66,7 +66,7 @@ window.JJ_CATALOG = {
       "id": "violet-shift",
       "cat": "temp",
       "title": "Violet Shift",
-      "desc": "중력 레이스를 마친 구슬 960개가 전차 16대로 합체해 보랏빛 성채를 공략해요. 성벽을 뚫은 포탄은 앞줄에서 출발! 네온 트랙의 여섯 구간을 달리며 마지막 역전을 노려요.",
+      "desc": "중력 레이스와 전차 공성전을 거친 구슬 960개가 네온 트랙을 질주해요. 먼저 완주할수록 점령력이 강해집니다. 91칸의 육각 전장에서 수정탑 6개와 중앙 왕관을 차지할 팀은?",
       "tags": [
         "바이올렛 시프트",
         "바이올렛 쉬프트",
@@ -87,12 +87,21 @@ window.JJ_CATALOG = {
         "Gravity Mill",
         "Iron Cathedral",
         "Neon Overdrive",
-        "marble race"
+        "marble race",
+        "Hex Dominion",
+        "헥스 도미니언",
+        "육각형",
+        "타일",
+        "점령전",
+        "왕관",
+        "수정탑"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Violet-Shift.html",
-      "addedTime": "18:55:03"
+      "addedTime": "18:55:03",
+      "updated": "2026-12-24",
+      "updatedTime": "20:07:57"
     },
     {
       "id": "gravity-mill",
