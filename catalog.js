@@ -104,7 +104,7 @@ window.JJ_CATALOG = {
       "id": "prism-rush",
       "cat": "temp",
       "title": "PRISM RUSH",
-      "desc": "네 팀의 구슬 960개가 회전 날개와 쌍둥이 소용돌이를 뚫고 5개 구간을 달려요. 어느 팀의 60번째 구슬이 먼저 결승선을 넘을까요?",
+      "desc": "네 팀의 구슬 960개가 5개 구간을 달려요. 4구간 OVERCHARGE에서는 구슬이 직접 터빈을 돌려 축전포와 레일건을 가동해요. 연쇄 방전을 뚫고 구슬 60개를 먼저 골인시킬 팀은?",
       "tags": [
         "프리즘 러시",
         "프리즘 러쉬",
@@ -123,12 +123,20 @@ window.JJ_CATALOG = {
         "Rust",
         "WebAssembly",
         "WebGL",
-        "marble race"
+        "marble race",
+        "OVERCHARGE",
+        "오버차지",
+        "발전소",
+        "축전포",
+        "레일건",
+        "테슬라 코일"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Prism-Rush.html",
-      "addedTime": "22:32:27"
+      "addedTime": "22:32:27",
+      "updated": "2026-12-24",
+      "updatedTime": "23:53:47"
     },
     {
       "id": "violet-shift",
