@@ -63,6 +63,36 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "prism-rush",
+      "cat": "temp",
+      "title": "PRISM RUSH",
+      "desc": "네 팀의 구슬 960개가 회전 날개와 쌍둥이 소용돌이를 뚫고 5개 구간을 달려요. 어느 팀의 60번째 구슬이 먼저 결승선을 넘을까요?",
+      "tags": [
+        "프리즘 러시",
+        "프리즘 러쉬",
+        "프리즘러시",
+        "마블레이스",
+        "구슬",
+        "관전",
+        "탑다운",
+        "물리",
+        "핀볼",
+        "회전 날개",
+        "소용돌이",
+        "범퍼",
+        "부스터",
+        "슬로모션",
+        "Rust",
+        "WebAssembly",
+        "WebGL",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-24",
+      "href": "temp/Prism-Rush.html",
+      "addedTime": "22:32:27"
+    },
+    {
       "id": "violet-shift",
       "cat": "temp",
       "title": "Violet Shift",
