@@ -155,7 +155,7 @@ window.JJ_CATALOG = {
       "id": "violet-shift",
       "cat": "temp",
       "title": "Violet Shift",
-      "desc": "구슬 960개가 중력 레이스와 공성전, 탑다운 레이스, 점령전, 대홍수를 거쳐 우주로 향해요. 6스테이지에서는 살아남은 타일을 연료로 써서 일곱 행성 사이를 날아 왕관 관문에 도전합니다.",
+      "desc": "구슬 960개가 중력 레이스에서 출발해 전차, 점령전, 대홍수와 행성 레이스를 거쳐요. 7스테이지에서 기계 군주의 장갑과 코어를 깨고, 왕관 저장소를 먼저 100% 채운 팀이 최종 우승합니다.",
       "tags": [
         "바이올렛 시프트",
         "바이올렛 쉬프트",
@@ -201,14 +201,20 @@ window.JJ_CATALOG = {
         "행성 중력",
         "블랙홀",
         "스윙바이",
-        "위성"
+        "위성",
+        "Crown of Eternity",
+        "Violet Sovereign",
+        "왕관의 최종전",
+        "기계 군주",
+        "최종 보스",
+        "중력 반전"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Violet-Shift.html",
       "addedTime": "18:55:03",
       "updated": "2026-12-25",
-      "updatedTime": "02:51:55"
+      "updatedTime": "03:35:19"
     },
     {
       "id": "gravity-mill",
