@@ -88,12 +88,17 @@ window.JJ_CATALOG = {
         "4팀",
         "C++",
         "WebAssembly",
-        "orbit breaker"
+        "orbit breaker",
+        "보랏빛",
+        "바이올렛",
+        "보라색"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Orbit-Breaker.html",
-      "addedTime": "22:56:05"
+      "addedTime": "22:56:05",
+      "updated": "2026-12-24",
+      "updatedTime": "23:31:18"
     },
     {
       "id": "prism-rush",
