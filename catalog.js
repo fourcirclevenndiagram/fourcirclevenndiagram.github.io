@@ -109,7 +109,7 @@ window.JJ_CATALOG = {
       "id": "prism-rush",
       "cat": "temp",
       "title": "PRISM RUSH",
-      "desc": "구슬 960개가 피스톤을 눌러 12연장 발사관과 초대형 공기대포를 쏴요. LAUNCH BAY에서 모은 공압은 충돌·회전 에너지, OVERCHARGE의 전력과 함께 마지막 부스터를 가동해요. 구슬 60개를 먼저 골인시킬 팀은?",
+      "desc": "960개 구슬이 피스톤을 누르고, 범퍼를 키우고, 쌍성을 합쳐 초신성을 터뜨립니다. OVERCHARGE에서 생산한 전력까지 모아 마지막 리미터를 해제합니다. 네 팀 중 60번째 구슬이 가장 먼저 골인하는 팀이 우승합니다.",
       "tags": [
         "프리즘 러시",
         "프리즘 러쉬",
@@ -142,14 +142,20 @@ window.JJ_CATALOG = {
         "12연장 발사관",
         "공기대포",
         "역풍",
-        "에너지 연동"
+        "에너지 연동",
+        "PINBALL GRID",
+        "TWIN ORBITS",
+        "OVERDRIVE",
+        "슈퍼 잭팟",
+        "초신성",
+        "16기통"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Prism-Rush.html",
       "addedTime": "22:32:27",
       "updated": "2026-12-25",
-      "updatedTime": "02:50:00"
+      "updatedTime": "08:24:54"
     },
     {
       "id": "violet-shift",
