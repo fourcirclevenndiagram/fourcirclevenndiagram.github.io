@@ -63,6 +63,34 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "gravity-mill",
+      "cat": "temp",
+      "title": "Gravity Mill",
+      "desc": "네 팀의 구슬 960개가 시계탑을 굴러 내려가요. 쌍둥이 터빈과 흔들다리를 지나 결승선까지! 중력을 바꿔 가며 8개 구간에서 어느 팀이 가장 많은 점수를 모으는지 지켜보세요.",
+      "tags": [
+        "그래비티 밀",
+        "그라비티 밀",
+        "중력",
+        "시계탑",
+        "구슬",
+        "마블레이스",
+        "관전",
+        "물리",
+        "터빈",
+        "회전 날개",
+        "경사로",
+        "핀볼",
+        "C++",
+        "WebAssembly",
+        "gravity mill",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-24",
+      "href": "temp/Gravity-Mill.html",
+      "addedTime": "17:49:17"
+    },
+    {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
