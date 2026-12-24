@@ -109,7 +109,7 @@ window.JJ_CATALOG = {
       "id": "prism-rush",
       "cat": "temp",
       "title": "PRISM RUSH",
-      "desc": "네 팀의 구슬 960개가 5개 구간을 달려요. 4구간 OVERCHARGE에서는 구슬이 직접 터빈을 돌려 축전포와 레일건을 가동해요. 연쇄 방전을 뚫고 구슬 60개를 먼저 골인시킬 팀은?",
+      "desc": "구슬 960개가 피스톤을 눌러 12연장 발사관과 초대형 공기대포를 쏴요. LAUNCH BAY에서 모은 공압은 충돌·회전 에너지, OVERCHARGE의 전력과 함께 마지막 부스터를 가동해요. 구슬 60개를 먼저 골인시킬 팀은?",
       "tags": [
         "프리즘 러시",
         "프리즘 러쉬",
@@ -134,14 +134,22 @@ window.JJ_CATALOG = {
         "발전소",
         "축전포",
         "레일건",
-        "테슬라 코일"
+        "테슬라 코일",
+        "LAUNCH BAY",
+        "런치 베이",
+        "공압",
+        "피스톤",
+        "12연장 발사관",
+        "공기대포",
+        "역풍",
+        "에너지 연동"
       ],
       "group": "마블레이스",
       "added": "2026-12-24",
       "href": "temp/Prism-Rush.html",
       "addedTime": "22:32:27",
-      "updated": "2026-12-24",
-      "updatedTime": "23:54:21"
+      "updated": "2026-12-25",
+      "updatedTime": "02:49:22"
     },
     {
       "id": "violet-shift",
