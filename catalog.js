@@ -391,8 +391,8 @@ window.JJ_CATALOG = {
       "added": "2026-12-21",
       "href": "temp/Cactus-Rush.html",
       "addedTime": "22:39:19",
-      "updated": "2026-12-24",
-      "updatedTime": "08:08:00"
+      "updated": "2026-12-25",
+      "updatedTime": "08:41:48"
     },
     {
       "id": "hex-vs-star",
