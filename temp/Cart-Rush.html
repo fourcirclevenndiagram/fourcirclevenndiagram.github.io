@@ -28,7 +28,7 @@ button:focus-visible,[role=slider]:focus-visible{outline:2px solid #d7ff4b;outli
 </head>
 <body>
 <main>
-<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press T for the bonus spotlight. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
+<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press T for the bonus spotlight. Press J for the busiest checkout. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
 <nav aria-label="Replay controls"></nav>
 </main>
 <script>
@@ -3565,6 +3565,70 @@ function duoArt(meta,s,t,M){
 }
 
 
+// One register per lane. The four fields use the same team order as the header.
+function scanDisplay(v,t,close){
+ const elapsed=t-close,open=elapsed<0,peak=max(...v.counts);
+ const latest=max(...v.at),age=t-latest,light=clamp(1-age/.42);
+ if(open){
+   // Four quarters of the beam respond independently to simultaneous passes.
+   for(let i=0;i<4;i++){
+     const strength=clamp(1-(t-v.at[i])/.35);
+     if(!strength)continue;
+     const x=-51+26*i;
+     c.save();c.globalAlpha=strength;
+     glow(x+12,365,39,COL[i],.9);
+     line(x,365,x+23,365,COL[i],10);line(x,365,x+23,365,snow,2.5);c.restore()
+   }
+ }
+ // A ticker stays over the solid housing and leaves the belt clear.
+ const fade=1-ease(elapsed/.27);
+ if(fade>0){
+   place(92,435);c.globalAlpha*=fade;
+   rect(-40,-43,80,86,10,'#120921','#b69ae7',2);
+   for(let i=0;i<4;i++){
+     const x=i%2?19:-19,y=i<2?-20:20,lit=clamp(1-(t-v.at[i])/.65);
+     const hue=COL[i];
+     rect(x-17,y-18,34,36,6,lit>.35?hue:hue+'25',hue+'a9',1.4);
+     txt(v.counts[i],x,y,23,lit>.35?ink:hue,'center','Board',30)
+   }
+   c.restore()
+ }
+ if(open){
+   if(light>0){
+     c.save();c.globalAlpha=light;
+     for(let i=0;i<4;i++)if(v.at[i]===latest){
+       const cx=92+(i%2?19:-19),cy=435+(i<2?-20:20);
+       glow(cx,cy,33,COL[i],.5)
+     }
+     c.restore()
+   }
+   return
+ }
+ // Print the actual totals only after the register closes.
+ const feed=ease(elapsed/.46);
+ rect(-54,221,108,18,6,'#100622','#9d81bd',2);
+ rect(-49,227,98,7,3,'#050311');
+ if(feed<=0)return;
+ c.save();c.beginPath();c.rect(-51,231,102,241);c.clip();
+ c.translate(0,231-232*(1-feed));
+ c.beginPath();c.moveTo(-49,0);c.lineTo(49,0);c.lineTo(49,223);
+ for(let j=0;j<7;j++){c.lineTo(42-14*j,230);c.lineTo(35-14*j,223)}
+ c.closePath();fill(shade(0,0,0,228,'#beaacc','#fff9e9','#f5ebff','#fffaf0'));
+ txt('CLOSED',0,18,20,'#574365','center','Board',83);
+ txt(v.total+' SCANS',0,46,24,'#241633','center','Board',87);
+ for(let x=-41;x<42;x+=9)line(x,63,x+4,63,'#897391',1.5);
+ for(let i=0;i<4;i++){
+   const y=85+32*i,high=peak>0&&v.counts[i]===peak;
+   if(high)rect(-44,y-15,88,30,5,'#26163b');
+   orb(i,0,-29,y,10);
+   rect(-12,y-4,22,8,3,high?'#56456d':'#cdc0d4');
+   if(v.counts[i])rect(-12,y-4,22*v.counts[i]/peak,8,3,COL[i]);
+   txt(v.counts[i],40,y,23,high?snow:ink,'right','Board',28)
+ }
+ for(let x=-39;x<=39;x+=5)line(x,204,x,214,ink,x%3===0?3:1.4);
+ c.restore()
+}
+
 function jamArt(meta,s,t,M){
  const {lanes,phase}=meta, mint='#61ffd9', amber='#ffb954', purple='#c590ff', dark='#10072b', pink='#ff639b';
  const open=lanes.filter(l=>l.close>t),next=min(...open.map(l=>l.close));
@@ -3720,6 +3784,7 @@ function jamArt(meta,s,t,M){
      if(jam)glow(off,365,55,pink,.76);
      loot(off,364,f[2],.82,sin(t*36)*.07)
    }
+   scanDisplay(M.tills[i],t,l.close);
    c.restore()
  }
  // The spare end column is a barcode receipt printer.
@@ -4367,6 +4432,21 @@ function selectSwing(records){
  return {...best,at}
 }
 // END LIVE BONUS MODEL
+// Review the busiest two-second span without changing the simulation.
+function jumpRush(){
+ leavePhoto(false);
+ bonusMenu=guide=drag=false;hint=null;hover='';dirty=true;last=0;
+ if(!ready){stepTo={rush:true};return}
+ let peak=-1,at=0;
+ for(const d of data)if(d.game.kind===5){
+   const a=d.game.flashes;
+   for(let i=0,j=0;i<a.length;i++){
+     while(a[i][0]-a[j][0]>2)j++;
+     if(i-j>peak){peak=i-j;at=d.start+d.game.begin+max(0,a[j][0]-1.5)}
+   }
+ }
+ seekTo(at);paused=false
+}
 function jumpSwing(){
  leavePhoto(false);
  bonusMenu=guide=drag=false;hint=null;hover='';last=0;dirty=true;
@@ -4516,33 +4596,86 @@ function miniReplay(G,t){
    }
    return {x:tr[0][0],y:tr[0][1],id,rot:buf[index+2]/10430.378,num:b.num,team:b.team,trail:tr}
  });
- const scores=[0,0,0,0],lit=[-20,-20,-20,-20],recent=[];
- const count=[0,0,0,0];
- for(const e of G.flashes){
-   if(e[0]>T+1e-8)break;
-   const i=e[3];scores[i]+=e[4];
-   if(k===3&&e[0]===0){count[i]=4+round(G.points[i]/10);continue}
-   count[i]+=Math.sign(e[4]);
-   lit[i]=e[0];
-   if(T-e[0]<.71)recent.push(e)
- }
- const m={id:G.id,round:G.round,duration:G.duration,ranks:G.ranks,points:G.points,balls,scores,lit,recent,count};
+ const m={id:G.id,round:G.round,duration:G.duration,ranks:G.ranks,points:G.points,balls,...signalsAt(G,T)};
  return {m,state,T}
 }
+// Scoring presentation only. Each label gets a fixed slot for its full lifetime.
+// Reads are indexed by simulation time, so seeking never invents or repeats a scan.
+const signalIndex=new WeakMap();
+function buildSignals(G){
+ const snapshots=[],slots=[],life=.71;
+ const scores=[0,0,0,0],lit=[-20,-20,-20,-20],count=[0,0,0,0];
+ const tills=G.kind===5?Array.from({length:8},()=>({counts:[0,0,0,0],at:[-20,-20,-20,-20],total:0})):null;
+ const snap=(time,tag)=>({time,tag,scores:scores.slice(),lit:lit.slice(),count:count.slice(),tills:tills&&tills.slice()});
+ snapshots.push(snap(-1,null));
+ // Keep physical awards independent. Reserve space before a new label appears.
+ for(const e of G.flashes){
+   const [at,x,y,i,n]=e;
+   scores[i]+=n;
+   if(G.kind===3&&at===0){
+     count[i]=4+round(G.points[i]/10);snapshots.push(snap(at,null));continue
+   }
+   lit[i]=at;count[i]+=Math.sign(n);
+   let tag=null;
+   if(tills){
+     const lane=round((x-316)/184),prev=tills[lane];
+     const v={counts:prev.counts.slice(),at:prev.at.slice(),total:prev.total+n};
+     v.counts[i]+=n;v.at[i]=at;tills[lane]=v;
+     tag={e,lane}
+   }else{
+     while(slots.length&&slots[0].e[0]<=at-life-1e-7)slots.shift();
+     const sx=clamp(x,48,1872),sy=clamp(y-48,G.kind===7?83:45,G.kind===7?709:752);
+     let best=Infinity;
+     for(let ring=0;ring<=22;ring++){
+       for(let dx=-ring;dx<=ring;dx++)for(let dy=-ring;dy<=ring;dy++){
+         if(max(abs(dx),abs(dy))!==ring)continue;
+         const u=sx+dx*88,v=sy+dy*60;
+         if(u<48||u>1872||v<(G.kind===7?83:45)||v>(G.kind===7?709:752))continue;
+         const cost=(u-x)**2+(v-y+48)**2+(abs(v-y)<35&&abs(u-x)<61?13000:0);
+         if(cost>=best||slots.some(b=>abs(u-b.u)<85&&abs(v-b.v)<58))continue;
+         best=cost;tag={e,u,v}
+       }
+       if(tag)break
+     }
+     if(tag)slots.push(tag)
+   }
+   snapshots.push(snap(at,tag))
+ }
+ signalIndex.set(G,snapshots);return snapshots
+}
+function signalsAt(G,t){
+ const rows=signalIndex.get(G)||buildSignals(G);
+ let lo=0,hi=rows.length;
+ while(lo+1<hi){
+   const j=(lo+hi)>>1;
+   if(rows[j].time<=t+1e-8)lo=j;else hi=j
+ }
+ const {scores,lit,count,tills}=rows[lo],recent=[];
+ for(let j=lo;j>0&&t-rows[j].time<.71;j--)if(rows[j].tag)recent.push(rows[j].tag);
+ return {scores,lit,count,tills,recent}
+}
 function miniLights(M,k,t){
- for(const [at,x,y,i,n] of M.recent){
-   const age=(t-at)/.71,hue=COL[i],vx=clamp(x+cos(at*23)*age*38,43,1870),vy=clamp(y,74,733)-60*age;
-   place(vx,vy);
-   c.globalAlpha=clamp((1-age)*2.4);
-   if(age<.58){
+ const tags=M.recent;
+ // A compact spark marks the original physical event. On belts it hits the beam.
+ for(const {e:[at,x,y,i],u,v} of tags){
+   const age=clamp((t-at)/.71),hue=COL[i],py=k===5?365:y;
+   c.save();c.globalAlpha=clamp((1-age)*2.4);
+   if(k!==5)line(x,y,u,v-12*age,hue+'b5',2);
+   if(age<.52){
      for(let j=0;j<5;j++){
-       let u=TAU*j/5+.7,z=28+83*age;
-       star(z*cos(u),z*sin(u),8*(1-age),j%2?hue:'#ffefae',4,.3,u+age)
+       const a=TAU*j/5+.7,z=15+(k===5?53:86)*age;
+       star(x+cos(a)*z,py+sin(a)*z,8*(1-age),j%2?hue:'#ffefa8',4,.34,a+age)
      }
    }
-   const value=(n<0?'-':'+')+money(k,abs(n));
-   rect(-34,-19,68,38,8,'#11082af2',hue,2);
-   txt(value,0,0,28,n<0?'#ff999d':snow,'center','Board',60);
+   c.restore()
+ }
+ if(k===5)return;
+ for(const {e:[at,,,i,n],u,v} of tags){
+   const age=clamp((t-at)/.71),hue=COL[i];
+   place(u,v-12*age);c.globalAlpha*=clamp((1-age)*2.4);
+   rect(-38,-19,76,38,9,'#11082af7',hue,2);
+   rect(-34,-14,6,28,3,hue);
+   txt((n<0?'-':'+')+money(k,abs(n)),5,0,27,n<0?'#ff999d':snow,'center','Board',56);
    c.restore()
  }
 }
@@ -4660,6 +4793,8 @@ for(const card of pickCards)for(const btn of card.buttons){
  addJump(btn,card.title+' after aisle '+(btn.id+1),()=>pickBonus(btn.id))
 }
 addJump({x:1720,y:38,w:102,h:92},'Close bonus replay',()=>act('bonus'));
+const rushLink={x:789,y:48,w:421,h:69};
+addJump(rushLink,'Checkout rush',jumpRush);
 const swingLink={x:1235,y:48,w:457,h:69};
 addJump(swingLink,'Bonus spotlight',jumpSwing);
 const photoLink={x:103,y:876,w:572,h:69};
@@ -4680,7 +4815,11 @@ function bonusPicker(){
  rect(0,0,W,988,0,'#09031fee');
  rect(57,24,1806,935,36,shade(0,25,0,941,'#2b1953','#170e30','#160c2f'),'#9778cf',3);
  txt('BONUS REPLAY',109,82,60,snow,'left','Italic');
- txt('Keys 1–8 select a game.',569,82,26,'#d7c9f7','left','Display',540);
+ txt('Keys 1–8',586,82,27,'#d7c9f7','left','Display',166);
+ rect(rushLink.x,rushLink.y,rushLink.w,rushLink.h,14,shade(0,48,0,117,'#423267','#271d45'),'#c8a4ff',2);
+ for(let i=0;i<9;i++)line(812+4*i,67,812+4*i,97,'#e1c7ff',i%3?1.4:3);
+ txt('CHECKOUT RUSH',870,83,33,'#ecdfff','left','Italic',235);
+ rect(1122,62,64,40,9,ink);txt('J',1154,83,24,'#dec2ff','center','Board');
  rect(swingLink.x,swingLink.y,swingLink.w,swingLink.h,14,shade(0,48,0,117,'#364967','#20213c'),'#70fada',2);
  chev(1264,82,14,'#70fada',5);chev(1280,82,14,'#70fada',5);
  txt('BONUS SPOTLIGHT',1310,83,33,'#a1ffe9','left','Italic',275);
@@ -5662,7 +5801,8 @@ function receive(d){
  if(d.game)for(let i=0;i<4;i++){d.sum[i]+=d.game.bonus[i];d.bonusTotal[i]+=d.game.bonus[i]}
  data.push(d);ready=data.length===COUNT;
  if(stepTo!==null){
-   if(stepTo.swing&&ready){stepTo=null;jumpSwing()}
+   if(stepTo.rush&&ready){stepTo=null;jumpRush()}
+   else if(stepTo.swing&&ready){stepTo=null;jumpSwing()}
    else if(stepTo.photo&&ready){stepTo=null;showPhoto()}
    else if(stepTo.bonus!==undefined&&data[stepTo.bonus]){const entry=data[stepTo.bonus];player=entry.start+entry.run+.55;stepTo=null}
    else if(stepTo.id!==undefined&&data[stepTo.id]){player=data[stepTo.id].start;stepTo=null}
@@ -5780,10 +5920,11 @@ screen.onclick=e=>{if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'&&bonusMenu){act('bonus');return}
+ if(e.code==='KeyJ'){e.preventDefault();if(!e.repeat)jumpRush();return}
  if(e.code==='KeyT'){
    e.preventDefault();if(!e.repeat)jumpSwing();return
  }
- if(e.code==='Escape'&&!guide&&stepTo?.swing){stepTo=null;dirty=true;return}
+ if(e.code==='Escape'&&!guide&&(stepTo?.swing||stepTo?.rush)){stepTo=null;dirty=true;return}
  if(e.code==='KeyH'||(e.code==='Escape'&&!guide&&(photo||stepTo?.photo))){
    e.preventDefault();if(!e.repeat)showPhoto();return
  }
@@ -5832,6 +5973,7 @@ async function boot(){
  else if(query.get('replay')==='receipt')jumpEnding(true);
  else if(query.get('replay')==='photo')showPhoto();
  else if(query.get('replay')==='swing')jumpSwing();
+ else if(query.get('replay')==='rush')jumpRush();
  render();requestAnimationFrame(frame)
 }
 boot();
