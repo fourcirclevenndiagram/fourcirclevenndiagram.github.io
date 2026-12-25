@@ -63,6 +63,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "fatebound-rts",
+      "cat": "temp",
+      "title": "운명의 전장 · FATEBOUND",
+      "desc": "80×80 전장에서 네 왕국이 성소를 놓고 싸워요. 구슬이 병력과 건설, 연구와 방침, 계절과 재해를 결정합니다. 어느 왕국이 먼저 명성 1,000점을 모을까요?",
+      "tags": [
+        "페이트바운드",
+        "운명의 전장",
+        "RTS",
+        "실시간 전략",
+        "자동 전투",
+        "플링코",
+        "구슬",
+        "물리 장치",
+        "관전",
+        "4팀",
+        "왕국",
+        "공성전",
+        "사계절",
+        "천재지변",
+        "C++"
+      ],
+      "group": "전략 시뮬레이션",
+      "added": "2026-12-26",
+      "href": "temp/Fatebound-RTS.html",
+      "addedTime": "08:53:03"
+    },
+    {
       "id": "snowball-siege",
       "cat": "temp",
       "title": "SNOWBALL SIEGE",
