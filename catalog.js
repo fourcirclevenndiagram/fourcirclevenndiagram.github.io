@@ -340,7 +340,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개의 전용 코스를 달립니다. 도색 소용돌이와 역류 분쇄기, 속도가 바뀌는 포장 벨트를 지나 깨어나는 몬스터까지! 미니게임 8종의 보상은 다음 레이스로 이어집니다.",
+      "desc": "4팀 20개 구슬이 8개 전용 코스와 미니게임 8종을 달립니다. 스위치를 치면 게이트와 부스터가 연쇄 작동하고, 폐기물로 만든 수지가 분사기와 포장 벨트를 강화합니다. 관절 손상은 최종 보스까지 이어집니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -393,14 +393,19 @@ window.JJ_CATALOG = {
         "충격파",
         "Pulse Warning",
         "8개 전용 맵",
-        "Chain Reaction"
+        "Chain Reaction",
+        "장치 연쇄 작동",
+        "폐기물",
+        "재활용 수지",
+        "공장 자원",
+        "Factory"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "06:32:37"
+      "updatedTime": "07:03:09"
     },
     {
       "id": "consensus-war",

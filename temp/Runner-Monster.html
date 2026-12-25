@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-chain-phase="2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -505,6 +505,10 @@ function moveDevice(d,t){
   d.slipRate=old*Math.exp(-2.25*STEP);
   if(d.hinge){a=ang+phase+1.35*sin(k*1.8);w=2.43*rate*cos(k*1.8);d.drive=w}
   d.offsetAngle=(d.offsetAngle||0)+(old-d.slipRate)/2.25;
+  if(t>=d.reverseAt&&t<d.reverseEnd){
+   const rev=-2*d.drive*ease((t-d.reverseAt)/.32)*ease((d.reverseEnd-t)/.4);
+   d.offsetAngle+=rev*STEP;w+=rev
+  }
   a+=d.offsetAngle;w+=d.slipRate;rod(d.r);r=13;break}
  case 'gear':a+=(d.idx%2?1:-1)*k*2.4;w=(d.idx%2?1:-1)*rate*2.4;break;
  case 'gate':{
@@ -512,7 +516,7 @@ function moveDevice(d,t){
   let act=ease(wear/.43)*ease((3.65-wear)/.56);if(d.keyTime!=null){let dt=t-d.keyTime;act=max(act,ease(dt/.38)*ease((4-dt)/.48))}
   l=d.way*89*mix(.5+.5*sin(k*1.38+phase),1,act);x-=v*l;y+=u*l;d.midX=x;d.midY=y;rod(d.r);r=13;break}
  case 'jaw':case 'nipper':case 'piston':{
-  let jaw=d.type==='jaw',nip=d.type==='nipper',ext=jaw?(d.awake?94+74*awakening():149):nip?138:166;
+  let jaw=d.type==='jaw',nip=d.type==='nipper',ext=jaw?(d.awake?(94+74*awakening())*(1-.22*cup.plant.limbs[d.side<0?0:1]):149):nip?138:166;
   let f=.5+.5*sin(k*(jaw?2.95:nip?2.8:2.18)+phase);if(jaw&&!d.awake)f*=ease((time-(unlocks[4]??time))/1.1);
   l=-d.side*(21+ext*(nip?f*f:ease(f)));x-=v*l;y+=u*l;d.midX=x;d.midY=y;
   let len=jaw?93:d.r;bx=x-v*d.side*len;by=y+u*d.side*len;r=jaw?d.r*.43:nip?21:32;
@@ -554,7 +558,9 @@ function impact(b,x,y,nx,ny,pen,vx,vy,e,drag,d){
     b.cells--;b.pulseUntil=time+.52;b.pulsePower=1140+min(750,-dot*1.8);
     b.boost=1;burst(b,b.x,b.y,inks[b.ti],1.04,'boost');signal(b,'RECOIL DRIVE',b.s)
    }
-   if(d&&d.type==='socket'&&dot< -96){
+   if(d&&d.type!=='shell')plantHit(b,d,-dot);
+   if(d?.type==='socket'&&dot< -96&&d.relay!=null)sendPulse(d,b);
+   else if(d&&d.type==='socket'&&dot< -96){
     const gate=items.find(f=>f.type==='gate'&&f.s>d.s&&f.s<d.s+800);
     if(gate&&time-gate.touch>5.2)gate.touch=time;
    }
@@ -616,7 +622,7 @@ function pair(a,b){
  let ix=-.918*d*nx+ny*slide,iy=-.918*d*ny-nx*slide;
  a.vx+=ix;a.vy+=iy;b.vx-=ix;b.vy-=iy;a.spin+=.62*slide/R;b.spin+=.62*slide/R;
  if(d< -64){
-  stats.pairs++;
+  stats.pairs++;if(!a.inBay&&!b.inBay)cup.plant.heat+=min(.03,-d*.000075);
   if(a.hitTime<time-.045){a.hitTime=b.hitTime=time;a.flash=b.flash=.4;burst(a,(a.x+b.x)*.5,(a.y+b.y)*.5,'#fff8cf',clamp(-d/200,.5,1.5))}
  }
 }
@@ -631,7 +637,8 @@ function trackForce(b,p,dt){
   const f=polarity(z,time),fade=ease((184-abs(x))/58),release=1-ease((b.stuck-.42)/.8);
   let a=0,c=0;
   if(z.type==='pool'){
-   const r=hypot(x,y),wet=clamp(1-r/172);
+   const r=hypot(x,y),wet=clamp(1-r/172)*(1-.72*dryness());
+   cup.plant.heat+=wet*dt*(.36+.003*abs(v));
    a=wet*(-z.side*y*13-u*1.7);c=wet*(z.side*x*18-v*1.4)
   }else if(z.type==='mill'){
    // A return eddy runs round the crusher. The intake clutch lets go
@@ -641,7 +648,13 @@ function trackForce(b,p,dt){
    c=gain*((z.side*x*328/d-v)*8.5-y*2)
   }else if(z.type==='belt'){
    let dir=Math.sign(y)||1;
-   a=(365+210*dir*f-u)*6.5;c=(dir*83-y)*8-v*1.6
+   if(b.beltStation!==z.index&&abs(x)<161){
+    const group=1<<floor(z.index/3);
+    b.beltStation=z.index;b.packed=!(b.packMask&group)&&spendResin(b,'belts');
+    if(b.packed){b.packMask|=group;b.resinTo=time+.84}
+   }
+   const torque=b.beltStation===z.index&&b.packed?118:0;
+   a=(365+210*dir*f+torque-u)*6.5;c=(dir*83-y)*8-v*1.6
   }else if(z.type==='coil'){
    c=1420*f*cos(x*.008)-3*y
   }else{
@@ -721,6 +734,7 @@ function propel(b,dt){
      const c=cup.links[d.link];c.hits++;c.flash=time;
      cup.lastCross={at:time,from:c.source,to:b.ti};
     }
+    if(d.relay!=null)relayContact(d,b);
     if(d.m===3&&d.n===0)stats.short++;
    }
   }else if(b.lastPad===i&&hypot(dx,dy)>78)b.lastPad=-1;
@@ -762,9 +776,119 @@ function closeContact(b){
   if(abs(b.n+p.n)<=61){c.at=time;c.source=b.ti}
  }
 }
+// Factory state lives entirely in the cup checkpoint. No render time, real clock,
+// or UI callback can supply material, fire a relay, or apply an impulse.
+function newPlant(){
+ return {scrap:0,energy:12,heat:24,wear:0,offline:0,limbs:[0,0,0,0],
+  stock:[0,0,0,0],earned:[0,0,0,0],spent:[0,0,0,0],recycled:0,added:0,
+  trips:0,jets:0,belts:0,relays:0,drives:0,opened:0,charged:0,
+  note:null,chain:null,history:[],routes:[]}
+}
+function factoryNote(label,ti=-1,hold=1.7){
+ const p=cup.plant;
+ if(p.note&&p.note.until>time&&p.note.hold>hold)return;
+ p.note={label,ti,hold,until:time+hold}
+}
+function addScrap(n){const p=cup.plant;p.scrap+=n;p.added+=n}
+function grind(ti,n){
+ const p=cup.plant;
+ n=min(p.scrap,n);if(!n)return;
+ p.scrap-=n;p.recycled+=n;p.energy=min(100,p.energy+1.15*n);
+ p.stock[ti]+=n;p.earned[ti]+=n;p.heat+=n*.35;
+ factoryNote('SCRAP  +'+n+' RESIN',ti)
+}
+function spendResin(b,kind){
+ const p=cup.plant,t=b.ti;
+ if(p.stock[t]<1||p.energy<1||p.offline>time)return false;
+ p.energy-=.85;p.stock[t]--;p.spent[t]++;p[kind]++;p.heat+=.84;
+ factoryNote(kind==='jets'?'RESIN JET +':'BELT DRIVE +',t);
+ return true
+}
+function plantHit(b,d,speed){
+ if(b.end!=null||speed<90||time<(d.impactAt??-5)+.28)return;
+ d.impactAt=time;
+ const p=cup.plant;
+ p.heat+=min(.72,speed*.00115);
+ if(d.type==='nipper'||d.type==='socket'&&route===0){
+  addScrap(1);factoryNote('CUT  +1 SCRAP',b.ti,1.16)
+ }
+ if(d.type==='rotor'||d.type==='gear'){
+  p.energy=min(100,p.energy+.24);
+  if(route===3&&d.type==='gear')grind(b.ti,1)
+ }
+}
+function wirePlant(){
+ const p=cup.plant;
+ p.chain=null;p.routes=[];
+ for(const gate of items.filter(d=>d.type==='gate')){
+  const src=items.find(d=>d.type==='socket'&&abs(gate.s-d.s-410)<.01);
+  const lane=areas.find(q=>gate.s>=q.l&&gate.s<q.h);
+  const outs=pads.filter(d=>d.s>=lane.l&&d.s<=lane.h&&d.n!==0);
+  const motor=items.filter(d=>d.type==='rotor'&&d.s>lane.h&&!d.hinge).sort((a,b)=>a.s-b.s)[0];
+  const k=p.routes.length;
+  src.relay=k;gate.relay=k;
+  for(let d of outs){d.relay=k;d.normal=d.m}
+  p.routes.push({src:src.idx,gate:gate.idx,outs:outs.map(d=>d.id),end:lane.h,
+    motor:motor&&motor.s-lane.h<3400?motor.idx:-1,step:0,at:-20,ti:-1,until:-20,hit:-20})
+ }
+}
+function sendPulse(d,b){
+ const p=cup.plant,q=p.routes[d.relay];
+ if(!q||q.step||time<q.at+5.2)return;
+ q.at=time;q.ti=b.ti;q.step=1;q.hit=-20;q.paid=false;q.until=time+3.5;
+ p.relays++;p.chain=q;
+}
+function relayContact(d,b){
+ const p=cup.plant,q=p.routes[d.relay];
+ if(!q||q.step!==3||!q.paid)return;
+ q.step=4;q.hit=time;q.catcher=b.ti;p.drives++;p.chain=q;p.heat+=2.3;
+ const motor=items[q.motor];
+ if(motor){
+  // Reversing clutch, followed by a gradual return to motor speed.
+  motor.reverseAt=time+max(.25,(motor.s-d.s)/405-.7);
+  motor.reverseEnd=motor.reverseAt+4.8-p.wear*.08;
+ }
+}
+function factoryTick(dt){
+ const p=cup.plant;
+ p.energy=max(0,p.energy-.045*dt);
+ p.heat=max(22,p.heat-(time<p.offline?5.5:.215)*dt);
+ if(p.heat>=86&&time>=p.offline){
+  p.heat=min(100,p.heat);p.offline=time+6;p.trips++;addScrap(3);
+  p.wear=min(20,p.wear+1);factoryNote('THERMAL TRIP  +3 SCRAP',-1,3)
+ }
+ for(const q of p.routes){
+  if(!q.step)continue;
+  const gate=items[q.gate],age=time-q.at;
+  if(time>=q.until){
+   for(let id of q.outs)pads[id].m=pads[id].normal;
+   q.step=0;continue
+  }
+  if(q.step===1&&age>=.15){
+   gate.touch=time;q.step=2;p.opened++
+  }
+  if(q.step===2&&age>.45&&abs((gate.midY-gate.cy)*gate.u-(gate.midX-gate.cx)*gate.v)>52){
+   q.step=3;q.lit=time;
+   if(time>=p.offline&&p.energy>=3){
+    q.paid=true;p.energy-=3;p.heat+=2.7;p.charged++;
+    for(let id of q.outs)pads[id].m=3
+   }
+  }
+ }
+}
+function logPlant(){
+ const p=cup.plant;
+ p.history.push({scrap:p.scrap,energy:p.energy,heat:p.heat,damage:damageLevel(),
+  resin:p.stock.slice(),chains:p.drives,limbs:p.limbs.slice()})
+}
+function damageLevel(){
+ const p=cup.plant;return min(100,p.wear+round(20*p.limbs.reduce((a,b)=>a+b,0)))
+}
+function dryness(){return ease((cup.plant.heat-32)/41)}
+
 function raceStep(){
  if(done!=null)return;
- let dt=STEP;time+=dt;
+ let dt=STEP;time+=dt;if(time>=0)factoryTick(dt);
  for(let d of items){d.hit=max(0,d.hit-3.25*dt);moveDevice(d,time)}
  for(let d of pads)d.hit=max(0,d.hit-2.6*dt);
  if(time<0)return;
@@ -887,7 +1011,7 @@ const NipperGame=(()=>{
   // Impact shocks load the cutter spring; the blades still close over time.
   d.trigger-=min(d.heat,dt*1.9);d.heat=max(0,d.heat-dt*1.9);
   if(d.snap<0&&t>=d.trigger){
-   d.snap=t;m.cutCount++;
+   d.snap=t;m.cutCount++;addScrap(1);
    d.vx=115*d.kick;d.vy=-s*(126+22*sin(d.wave));d.w=(3.8+.55*cos(d.wave))*d.kick*s;
   }
   const age=t-d.snap;
@@ -1470,7 +1594,7 @@ const PaintGame=(()=>{
    }
    if(load){
     load.last=b.ti;load.until=t+.36;
-    if(t-p.refill>.28){p.refill=t;pop=max(pop,32);m.reloads++;b.boost=.78}
+    if(t-p.refill>.28){p.refill=t;pop=max(pop,32);m.reloads++;cup.plant.heat+=.08;b.boost=.78}
     p.charge=1;
    }
    if(dv>115&&p.charge>.1)pop=max(pop,25+min(17,dv*.055));
@@ -1723,7 +1847,7 @@ const CrusherGame=(()=>{
    let a=processed(p),i=p.owner;
    m.material[i]+=a-p.paid;p.paid=a;m.scores[i]=floor((m.material[i]+.0001)/100);
    if(a>=shape.area-.0001){
-    m.pops.push({y:p.y,t,ti:i,amount:shape.area/100});m.crushed++;p.dead=true;
+    m.pops.push({y:p.y,t,ti:i,amount:shape.area/100});m.crushed++;p.dead=true;grind(i,4);
    }
   }
  }
@@ -2021,7 +2145,12 @@ const JointGame=(()=>{
   m.cool[b.i]=t+.16;
   let damage=min(core?42:d.hp,round(min(840,-vn)*(core?.058:.061)));
   m.scores[b.ti]+=damage;d.hit=t;d.ti=b.ti;
-  if(!core)d.hp-=damage;
+  if(!core){
+   d.hp-=damage;
+   const i=m.limbs.indexOf(d);
+   cup.plant.limbs[i]=(1-d.hp/d.full)*(.72+.28*clamp(1-m.t/m.duration));
+   if(!d.hp){addScrap(2);factoryNote((d.arm?'CLAW':'VENT')+' LINK BROKEN',b.ti,2.7)}
+  }
   let broken=!core&&!d.hp;
   if(broken){
    m.broken++;if(m.broken===4)m.coreStart=t;
@@ -2753,7 +2882,8 @@ const RebelGame=(()=>{
   c.x+=c.vx*dt;c.y+=c.vy*dt;c.a=.105*sin(2.54*o)+.04*sin(t*17)*(1-free);
   for(let d of m.claws){
    const s=d.side,u=o*2.24+s*.91;
-   const reach=mix(229+66*cos(u*2),189+18*cos(o*3+s),wind);
+   const fault=cup.plant.limbs[s<0?0:1];
+   const reach=mix(229+66*cos(u*2),189+18*cos(o*3+s),wind)*(1-.21*fault);
    const sweep=mix(166*sin(u),103+46*sin(2*o+s),wind);
    const dx=s*mix(208,reach*scale,free),dy=mix(95,sweep*scale,free);
    d.r=52*scale*(1-m.open);
@@ -2764,7 +2894,7 @@ const RebelGame=(()=>{
   for(const w of m.wings){
    w.x=c.x+w.side*72*scale;w.y=c.y-60*scale;
    w.a=atan2(-.22+.45*cos(2.36*o+w.side),w.side);
-   w.force=m.phase===2?wind*ease((32-t)*2)*(.5+.5*sin(3.8*o+w.side*1.37)):0;
+   w.force=m.phase===2?(1-.32*cup.plant.limbs[w.side<0?2:3])*wind*ease((32-t)*2)*(.5+.5*sin(3.8*o+w.side*1.37)):0;
   }
   m.pulse=m.free?max(0,cos((t-firstWave)*TAU/wavePeriod))**10:0;
  }
@@ -2947,11 +3077,11 @@ function setupRace(){
   }
   return d;
  });
- setupCrossCharge();
+ setupCrossCharge();wirePlant();
 }
 function startCup(k,legacy=null){
  bindTrack(0);
- cup={legacy,seed:k>>>0,frame:0,round:0,ox:0,oy:0,start:0,chapters:[0],races:[],bonuses:[],totals:[0,0,0,0],perks:[],zones:[],alerts:[],activated:[0,0,0,0],marks:[],legLead:0};
+ cup={plant:newPlant(),legacy,seed:k>>>0,frame:0,round:0,ox:0,oy:0,start:0,chapters:[0],races:[],bonuses:[],totals:[0,0,0,0],perks:[],zones:[],alerts:[],activated:[0,0,0,0],marks:[],legLead:0};
  items=factoryItems.map(x=>({...x}));pads=factoryPads.map(x=>({...x}));
  bay=null;showResult=0;cam={x:1012,y:435,z:.849};initRace(k);setupRace();
  if(legacy){
@@ -3009,7 +3139,7 @@ function bankGame(){
  let pts=raw.map((v,i)=>prizes[order.indexOf(i)]);
  let grant=j===1?m.fitted.map(a=>[...a]):raw.map((v,i)=>(j===2?[5,4,2,1]:[4,3,2,1])[order.indexOf(i)]);
  let row={raw,order,pts,grant,total:m.total||0,escapes:m.escaped?.length,cuts:m.cutCount,steals:m.steals,crushed:m.crushed,ejected:m.ejected,broken:m.broken,breaks:m.breaks,perfect:m.perfect,good:m.good,miss:m.miss,accuracy:m.accuracy?.slice(),correct:m.correct?.slice(),attempts:m.attempts?.slice(),breaker:m.breaker};
- cup.bonuses.push(row);
+ cup.bonuses.push(row);logPlant();
  pts.forEach((v,i)=>cup.totals[i]+=v);
 }
 function pipeDrive(b,dt){
@@ -3169,7 +3299,7 @@ function runNewRewards(b,p,dt){
    z.pulses.push({ti:b.ti,t:time,n:b.n});
    signal(b,r===4?'RESIN JET':'DECAL LOCK',z.s);
    burst(b,b.x,b.y,inks[b.ti],1,'boost');
-   if(r===4){b.burstTo=time+.5;b.vx+=p.u*112;b.vy+=p.v*112}
+   if(r===4){b.resin=spendResin(b,'jets');if(b.resin)b.resinTo=time+.67;b.burstTo=time+.5;b.vx+=p.u*112;b.vy+=p.v*112}
    else b.lockTo=time+2.2;
   }
   if(r===6&&ds>4&&time<b.lockTo){
@@ -3181,7 +3311,7 @@ function runNewRewards(b,p,dt){
   }
  }
  if(r===4&&b.burstTo>time){
-  let dv=dt*(890+830*sin((b.burstTo-time)*TAU));
+  let dv=dt*(b.resin?1.38:1)*(890+830*sin((b.burstTo-time)*TAU));
   b.vx+=p.u*dv;b.vy+=p.v*dv;b.boost=max(b.boost,.8)
  }
 }
@@ -4242,12 +4372,16 @@ function trackFX(){
    soft(0,0,172,col+'6d');
    g.scale(1,z.side);
    for(let j=0;j<3;j++){
-    const a=t*(mill?2.15:1.35)+j*TAU/3;
+    const a=t*(mill?2.15:1.35)-(!mill?.6*dryness():0)+j*TAU/3;
     for(let k=0;k<12;k++){
      let h=a+k*.17,r=66+k*7;
      arc(0,0,r,h,h+.19,k%2||!mill?col+'90':light+'8a',mill?8:13);
     }
     seat(0,0,a+2.13);seat(145,0,PI/2);chevron(0,0,14,col);restore();restore()
+   }
+   if(!mill){
+    const dry=dryness();
+    for(let j=0;j<20;j++)arc(0,0,159,j*PI/10,j*PI/10+.21,j/20<dry?orange:mint,5)
    }
    if(mill)for(let j=0;j<32;j++)arc(0,0,160,j*PI/16,j*PI/16+.104,col+'98',7)
   }else if(z.type==='belt'){
@@ -4323,6 +4457,109 @@ function flowArrows(){
   restore()
  }
 }
+function relayTrace(){
+ const plant=cup.plant;
+ for(const q of plant.routes){
+  const d=items[q.src],gate=items[q.gate],active=q.step>0,col=active?inks[q.ti]:'#a48ade';
+  if(!visible(gate,1010))continue;
+  const first=[d.cx,d.cy];
+  for(let j=1;j<12;j++){
+   const f=j/12,v=pt(mix(d.s,gate.s,f),d.n*(1-f)+sin(f*PI)*49*Math.sign(d.n));
+   first.push(v.x,v.y)
+  }
+  first.push(gate.midX,gate.midY);
+  function cable(points,live,c){
+   wire(points,'#120b29c4',9);wire(points,live?c:'#574581',4);
+   seat(0,0);g.setLineDash(live?[12,25]:[6,19]);g.lineDashOffset=live?-time*208:0;
+   wire(points,live?light:'#a390d2',live?3:2);restore()
+  }
+  cable(first,active,col);
+  for(const id of q.outs){
+   const pad=pads[id],y=pad.n,dx=pad.s-gate.s;
+   seat(gate.cx,gate.cy,gate.a);
+   const dy=(gate.midY-gate.cy)*gate.u-(gate.midX-gate.cx)*gate.v;
+   cable([0,dy,0,y*.62,24,y*.77,dx-33,y*.77,dx,y*.91,dx,y],q.step>=3&&q.paid,orange);
+   if(q.paid&&active){
+    soft(dx,y,110,'#ffb34a85');
+    for(let j of [-1,1])wire([dx-54,j*39+y,dx+54,j*39+y],col,4)
+   }
+   restore()
+  }
+  seat(d.cx,d.cy);
+  for(let j=0;j<4;j++)arc(0,0,d.r+11,j*PI/2+.1,(j+1)*PI/2-.1,j<q.step?col:'#8164b3',5);
+  restore()
+ }
+ for(let m of items)if(m.reverseAt&&time<m.reverseEnd&&time>=m.reverseAt-.8&&visible(m,180)){
+  const age=time-m.reverseAt;
+  circ(m.cx,m.cy,m.r+14,null,'#ff9569aa',3);
+  seat(m.cx,m.cy,-time*2.8);
+  for(let j=0;j<3;j++)arc(0,0,m.r+14,j*TAU/3,j*TAU/3+.8,age>0?orange:mint,8);
+  restore()
+ }
+}
+const meterColors=['#e3baff','#56ffd9','#ffbd57','#ff7589'];
+function plantMetrics(){
+ let p=cup.plant;return [p.scrap,floor(p.energy),round(p.heat),damageLevel()]
+}
+function factoryHUD(){
+ if(done||bay||time<0)return;
+ const p=cup.plant,q=p.chain,blink=q&&q.step&&time-q.at<3.5;
+ const a=blink?inks[q.ti]:time<p.offline?'#ff8a56':'#9e84df';
+ let alpha=1;
+ for(const b of balls){
+  const x=800+(b.x-cam.x)*cam.z,y=427+(b.y-cam.y)*cam.z;
+  if(x>1178&&y<259&&y>70)alpha=min(alpha,.19)
+ }
+ seat(1216,110);g.globalAlpha=alpha;
+ plate(0,0,358,126,12,'#100a26f5',a,1.8);
+ plate(0,0,358,32,9,lin(0,0,355,0,a+'54','#1f143a'));
+ labels('FACTORY',14,17,18,light,'Title','left',1.7);
+ labels('CHAIN  '+String(p.drives).padStart(2,'0'),343,17,18,mint,'Title','right',1.2);
+ const values=plantMetrics();
+ for(let j=0;j<4;j++){
+  let x=12+j*85,c=meterColors[j];
+  labels(['SCRAP','ENERGY','HEAT','DMG'][j],x+37,47,15,c,'Title','center',.9);
+  labels(values[j]+['','','°','%'][j],x+37,69,23,light,'Title','center');
+  rect(x+3,83,68,4,'#4a3a67');rect(x+3,83,68*min(1,values[j]/100),4,c);
+ }
+ if(blink){
+  let names=['SWITCH','GATE',q.step<3||q.paid?'3× PAD':'IDLE',q.motor<0?'HIT':'REV'];
+  for(let k=0;k<4;k++){
+   const x=48+k*88;
+   labels(names[k],x,106,17,k<q.step?(k===3?inks[q.catcher]:light):'#9686b7','Title','center');
+   if(k<3)chevron(x+44,106,6,k+1<q.step?a:'#51466d')
+  }
+ }else if(time<p.offline){
+  labels('COOLING   /   RELAY PAUSE   '+Math.ceil(p.offline-time)+'s',179,106,18,orange,'Title','center',.55)
+ }else if(p.note&&time<p.note.until){
+  labels(p.note.label,179,106,18,inks[p.note.ti]||mint,'Title','center',.6)
+ }else if(route>=3&&route<=6){
+  labels('RESIN',16,106,17,lav,'Title');
+  for(let i=0;i<4;i++){
+   const x=93+i*67;circ(x,106,6,inks[i]);labels(p.stock[i],x+14,106,18,light,'Title')
+  }
+ }else{
+  let v=['CUTS FEED THE CRUSHER','IMPACTS CHARGE THE GRID','PAINT DRY   '+round(dryness()*100)+'%','','','','','JOINT WEAR   /   CLAWS & VENTS'][route];
+  labels(v,179,106,16,lav,'Title','center',.78)
+ }
+ restore()
+}
+function plantStrip(){
+ const p=cup.plant,vals=plantMetrics();
+ plate(46,549,1508,43,10,'#171032','#49376e',2);
+ for(let i=0;i<4;i++){
+  const x=68+197*i;
+  labels(['SCRAP','ENERGY','HEAT','DAMAGE'][i],x,571,19,meterColors[i],'Title','left',.68);
+  labels(vals[i]+['','','°','%'][i],x+159,571,25,light,'Title','right');
+  rect(x+174,557,2,27,'#57457b')
+ }
+ labels('RESIN',862,571,20,lav,'Title','left',1);
+ for(let i=0;i<4;i++){
+  const x=971+92*i;sphere(i,0,x,570,12);labels(p.stock[i],x+19,571,22,light,'Title')
+ }
+ labels('CHAINS   '+p.drives,1526,571,22,mint,'Title','right',.8)
+}
+
 function crossRunners(){
  for(const c of cup.links){
   const p=pads[c.target],origin=pt(c.start);
@@ -4545,6 +4782,10 @@ function drawBalls(){
   g.globalAlpha=[1,.95,.98,.925,.97][b.id];
   sphere(b.ti,b.id,b.x,b.y,R);g.globalAlpha=1;
   if((cup.round>=4||cup.round===0&&cup.legacy)&&!bay&&b.end==null)rewardHalo(b);
+  if(time<b.resinTo&&!bay){
+   arc(b.x,b.y,26,time*8,time*8+4,mint,3);
+   arc(b.x,b.y,29,time*8+PI,time*8+PI+2,light,2)
+  }
   if(b.shield&&!bay&&b.end==null){
    arc(b.x,b.y,22,time*4,time*4+5.35,inks[b.ti],2.5);
    arc(b.x,b.y,24,time*4+1,time*4+3.4,'#ffffffa6',1.3)
@@ -5036,14 +5277,14 @@ function drawRebel(m,list){
    let room=(w.y+317)/q;
    let limit=max(.78-Math.asin(clamp(room/278)),1.16-Math.asin(clamp(room/180)));
    seat(w.x+k*o*145,w.y+18*o);g.scale(k*q,q);g.rotate(max(tilt,limit)+o*.34);
-   creature('wing',82,-74,250,1,u);hinge(0,0,20,u?light:mint);
+   creature('wing',82,-74,250,1,u);hinge(0,0,20,cup.plant.limbs[w.side<0?2:3]>.4?'#ff784d':u?light:mint);
    if(u){g.globalAlpha*=u;soft(120,-105,130,'#51fbff88')}
    restore()
   }
   for(let d of m.claws){
    let x=b.x+d.side*77*s,y=b.y+5*s,
        X=x+.52*(d.x-x),Y=y+(d.y-y)*.52-52*s;
-   piston(x,y,X,Y);piston(X,Y,d.x,d.y);hinge(X,Y,25*s,accent);
+   piston(x,y,X,Y);piston(X,Y,d.x,d.y);hinge(X,Y,25*s,cup.plant.limbs[d.side<0?0:1]>.4?'#ff784d':accent);
    hinge(x,y,34*s,mint)
   }
   restore();
@@ -5495,7 +5736,7 @@ function duelTags(){
    seat(x,y);g.globalAlpha=1-f;circ(0,0,R*cam.z+4+f*24,null,c,3);restore()
   }
  }
- drawDuel()
+ drawDuel();factoryHUD()
 }
 function viewport(){
  rect(0,0,1600,900,black);
@@ -5512,7 +5753,7 @@ function viewport(){
    }
  }
  seat(800,427);g.scale(cam.z,cam.z);g.translate(-cam.x,-cam.y);
- background();trackFX();flowArrows();modules();crossRunners();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
+ background();trackFX();flowArrows();modules();crossRunners();relayTrace();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
  rect(0,90,1600,80,vertical(90,80,'#09042094','#09042000'));
  rect(0,707,1600,58,vertical(707,58,'#0d072400','#0d07248f'));
 }
@@ -5554,7 +5795,14 @@ function banners(){
    seat(800,704+16*(1-alpha));g.globalAlpha=alpha;
    plate(-380,-36,760,72,12,'#100923ec',theme[1],2);
    labels('0'+(route+1)+'   /   '+theme[0],0,-13,24,theme[1],'Title','center',2);
-   labels(theme[5],0,14,19,light,'Wide','center');restore()
+   labels(['Hit a socket to open a gate and power both side lanes.',
+  'A powered lane can reverse the next rotor.',
+  'Heat dries the paint and weakens the whirlpools.',
+  'Grind scrap into resin for your team.',
+  'Stored resin adds thrust to your launch jets.',
+  'Watch the field reverse as the poles switch.',
+  'Resin powers an extra burst on the belts.',
+  'Damaged joints weaken the claws and wing vents.'][route],0,14,19,light,'Wide','center');restore()
   }
   if(partAge<2.4){
    let alpha=ease(partAge/.17)*ease((2.4-partAge)/.37);
@@ -5597,25 +5845,26 @@ function baseMap(){
   for(let i=19;i>=0;i--){let b=rank[i];sphere(b.ti,b.id,b.x,b.y,65)}
   restore()
  }
- if(cup.round===0&&cup.legacy){rewardBar(7,cup.legacy);return}
+ g.translate(0,36);if(cup.round===0&&cup.legacy){rewardBar(7,cup.legacy);return}
  if(cup.round>0){rewardBar(cup.round-1,cup.bonuses.at(-1));return}
- labels('MONSTER ASSEMBLY',47,625,27,lav,'Title','left',1.2);
+ labels('MONSTER ASSEMBLY',47,615,27,lav,'Title','left',1.2);
  for(let i=0;i<5;i++){
-  let x=104+i*156,n=unlocks.length;seat(x,704);
+  let x=104+i*156,n=unlocks.length;seat(x,681);
   if(i>=n)g.globalAlpha=.37;
-  creature(parts[i],0,0,95);labels(partNames[i].toUpperCase(),0,64,19,i>=n?lav:mint,'Title','center');restore()
+  creature(parts[i],0,0,84);labels(partNames[i].toUpperCase(),0,51,19,i>=n?lav:mint,'Title','center');restore()
  }
- creature('beast',954,692,207,unlocks.length/5,.65);
- labels('TEAM SCORING',1100,625,27,lav,'Title','left',1.2);
- labels('1st earns 20 points. Each place earns',1100,676,21,light,'Wide');
- labels('one point less. All five finishes count.',1100,714,21,light,'Wide');
- labels('Mini-games add 18 / 12 / 7 / 3 pts.',1100,752,21,mint,'Wide')
+ creature('beast',954,675,159,unlocks.length/5,.65);
+ labels('TEAM SCORING',1100,615,27,lav,'Title','left',1.2);
+ labels('1st earns 20 points. Each place earns',1100,659,21,light,'Wide');
+ labels('one point less. All five finishes count.',1100,697,21,light,'Wide');
+ labels('Mini-games add 18 / 12 / 7 / 3 pts.',1100,735,21,mint,'Wide')
 }
 function viewChapter(){return done!=null?FINAL_INDEX:cup.round*2+(bay?1:0)}
 function layoutMap(){
  if(done!=null){bonusHistory();return}
  if(bay){miniMap();return}
- g.save();g.translate(0,8);g.scale(1,.93);baseMap();g.restore()
+ g.save();g.translate(0,8);g.scale(1,.94);baseMap();g.restore();
+ plantStrip()
 }
 function header(){
  rect(0,0,1600,90,vertical(0,88,'#1b113a','#100b24'));rect(0,88,1600,3,'#7850ca');
