@@ -63,6 +63,38 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "moto-move",
+      "cat": "temp",
+      "title": "MOTO MOVE",
+      "desc": "네 팀이 트럭 4대로 오토바이와 설비를 옮깁니다. 플링코로 운송 경로와 작업량을 정하고, 신사옥에서 시운전을 마친 오토바이 30대를 먼저 출고하면 승리합니다.",
+      "tags": [
+        "모토 무브",
+        "모토무브",
+        "모토웍스",
+        "사옥 이전",
+        "오토바이",
+        "바이크",
+        "트럭",
+        "플링코",
+        "정비",
+        "조립",
+        "시운전",
+        "구슬",
+        "마블레이스",
+        "4팀",
+        "관전",
+        "보랏빛",
+        "C++",
+        "WebAssembly",
+        "marble race",
+        "motorcycle"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-25",
+      "href": "temp/Moto-Move.html",
+      "addedTime": "16:10:17"
+    },
+    {
       "id": "elevator-rush",
       "cat": "temp",
       "title": "ELEVATOR RUSH",
