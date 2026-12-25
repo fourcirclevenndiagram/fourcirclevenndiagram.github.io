@@ -1033,6 +1033,10 @@ function simulate(seed,flow=true){
    }
   }
  }
+ // Use the same spatial candidates and contact order on all three solver
+ // passes. Sample each moving device only on its first visit this tick.
+ // Keep the stamp local to this race so replays cannot reuse stale poses.
+ const posedAt=new Float64Array(devices.length);
  function machinery(b,impulse){
   strikeCoupling(b,t,sec.index,race.bursts[sec.index],contact,air.pressure);
   for(const o of deviceGrid[cell(b.x,b.y)]){
@@ -1044,6 +1048,9 @@ function simulate(seed,flow=true){
      b.vx+=f*(-10.6*y*spin-4.9*x);b.vy+=f*(10.6*x*spin-4.9*y);race.hits[o.id]++
     }
     continue;
+   }
+   if(posedAt[o.id]!==t){
+    pose(o,t,race,air);posedAt[o.id]=t
    }
    if(impulse&&o.type==='jet'&&o.str>.001){
     const c=raceCos(o.angle),s=raceSin(o.angle),u=x*c+y*s;
@@ -1062,7 +1069,9 @@ function simulate(seed,flow=true){
  }
  function move(b){
   if(b.done)return;
-  locate(b.x,b.y,b);const {dx,dy,n,p}=b;
+  // Initial placement and the end of each solver step already project
+  // the final coordinates onto the track. Locks change velocity only.
+  const {dx,dy,n,p}=b;
   if(p>b.peak+12){b.peak=p;b.last=t;b.blocked=0}
   const stuck=t-b.last;
   // A transverse oscillation in a backed-up channel releases dead-center contacts.
@@ -1169,7 +1178,6 @@ function simulate(seed,flow=true){
   }
   air=skyAt(race.sky,t+sec.offset);
   growthTick(race.garden,sec,B,t,branches);
-  for(let o of devices)pose(o,t,race,air);
   for(const b of B)move(b);
   for(let iter=0;iter<2;iter++){
    pairs();
