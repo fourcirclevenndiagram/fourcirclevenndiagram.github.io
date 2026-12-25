@@ -2560,6 +2560,14 @@ const BoxArtGame=(()=>{
 
 ;
 // The frame, detached armor, core and claws share the marbles' play space.
+const firstWave=2.85,wavePeriod=2.83;
+function waveClock(m){
+ if(m.deadAt>=0||m.locked)return null;
+ const peak=firstWave+max(0,Math.ceil((m.t-firstWave)/wavePeriod))*wavePeriod;
+ if(m.free&&m.pulse>.5)return {firing:true,left:0,power:m.pulse};
+ if(peak-m.t>.95)return null;
+ return {firing:false,left:peak-m.t,power:clamp(1-(peak-m.t)/.95)}
+}
 const RebelGame=(()=>{
  function random(m){
   m.seedR=(Math.imul(1664525,m.seedR)+1013904223)>>>0;
@@ -2642,7 +2650,7 @@ const RebelGame=(()=>{
    w.a=atan2(-.22+.45*cos(2.36*o+w.side),w.side);
    w.force=m.phase===2?wind*ease((32-t)*2)*(.5+.5*sin(3.8*o+w.side*1.37)):0;
   }
-  m.pulse=m.free?max(0,cos((t-2.85)*TAU/2.83))**10:0;
+  m.pulse=m.free?max(0,cos((t-firstWave)*TAU/wavePeriod))**10:0;
  }
  // Wind follows the two rotating vent axes and decays at each cone edge.
  function current(m,b,dt){
@@ -4719,6 +4727,27 @@ function drawRebel(m,list){
   }
   restore()
  }
+ // Draw cues behind both the machine and the marbles. The warning contracts;
+ // outward chevrons appear only at high pressure, never after core break.
+ const wave=waveClock(m);
+ if(wave){
+  const firing=wave.firing,f=wave.power;
+  const r=firing?b.r+162+80*(1-f):b.r+90+139*(1-f);
+  seat(b.x,b.y);
+  g.globalAlpha*=firing?.94:.26+.64*f;
+  for(let i=0;i<16;i++){
+   seat(0,0,TAU*i/16);
+   if(firing){
+    chevron(r,0,16,'#ff7648');chevron(r+16,0,13,'#fff8b0');
+   }else{
+    arc(0,0,r,-.14,.14,'#39182b',10);
+    arc(0,0,r,-.14,.14,'#ffae58',5);
+    wire([r-10,0,r+10,0],light,3)
+   }
+   restore()
+  }
+  restore()
+ }
  if(live&&m.phase===3){
   seat(b.x,b.y,t*.6);
   for(let i=0;i<24;i++){
@@ -5391,7 +5420,14 @@ function header(){
  }
  let status=done?'FINAL':paused?'PAUSED':time<0?'READY':m?m.locked?'AWARD':'BONUS':'LIVE';
  let c=done?orange:paused?'#e4c2ff':m?bayAccents[m.idx]:mint;
- circ(1260,45,5,c);labels(status,1276,45,19,c,'Title','left',1);
+ const wave=m?.idx===7?waveClock(m):null;
+ if(wave){
+  const col=wave.firing?'#ff7353':'#ffbe63';
+  plate(1240,18,139,54,10,'#3a192e',col,1.6);
+  labels(wave.firing?'PULSE!':'PULSE '+(Math.ceil(wave.left*10)/10).toFixed(1)+'s',1309,42,22,wave.firing?light:col,'Title','center',.6);
+  rect(1251,60,117,4,'#633344');rect(1251,60,117*wave.power,4,col);
+  if(paused){rect(1248,26,3,10,light);rect(1254,26,3,10,light)}
+ }else{circ(1260,45,5,c);labels(status,1276,45,19,c,'Title','left',1)}
  let timer=m?max(0,m.duration-m.t):done?time:time-cup.start;
  if(m?.locked)labels(m.idx===7?'NEXT CUP':'RACE 0'+(cup.round+2),1575,45,30,mint,'Title','right');
  else if(m?.idx===7&&m.deadAt<0)labels('PHASE  '+m.phase+' / 4',1573,45,26,light,'Title','right',1);

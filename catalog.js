@@ -313,7 +313,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20구슬의 8연전과 미니게임 8종! 결과 화면의 HEAD TO HEAD에서 1·2위의 점수 차가 어떻게 변했는지 확인하세요. FINISH와 10초 반복 재생으로 접전도 다시 볼 수 있어요.",
+      "desc": "4팀 20구슬이 겨루는 8연전과 미니게임 8종! 보스전에서 주황 링이 좁아지면 충격파를 준비합니다. PULSE와 함께 구슬이 밀려나는 순간을 10초 반복 재생으로 살펴보세요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -362,14 +362,16 @@ window.JJ_CATALOG = {
         "역회전",
         "Clutch Rotor",
         "점수 추이",
-        "Head to Head"
+        "Head to Head",
+        "충격파",
+        "Pulse Warning"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-25",
-      "updatedTime": "16:11:22"
+      "updatedTime": "16:49:22"
     },
     {
       "id": "consensus-war",
