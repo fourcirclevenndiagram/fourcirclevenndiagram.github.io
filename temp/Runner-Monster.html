@@ -573,6 +573,10 @@ function propel(b,dt){
     b.vx+=cos(a)*v;b.vy+=sin(a)*v;d.hit=1;b.boost=1;
     burst(b,b.x,b.y,boostColor(d),1.25,'boost');
     b.cool=.17;b.lastPad=i;stats.boosts++;
+    if(d.link!=null&&cup.links[d.link].lit){
+     const c=cup.links[d.link];c.hits++;c.flash=time;
+     cup.lastCross={at:time,from:c.source,to:b.ti};
+    }
     if(d.m===3&&d.n===0)stats.short++;
    }
   }else if(b.lastPad===i&&hypot(dx,dy)>78)b.lastPad=-1;
@@ -587,12 +591,40 @@ function propel(b,dt){
 function boostColor(p){return p.m===3?'#ffac42':p.m===2?'#43f2fa':'#ee7bff'}
 function sector(s){return s>=breaks[2]?2:s>=breaks[1]?1:0}
 function standings(){return teamStats.slice().sort((a,b)=>b.score-a.score||a.best-b.best||a.last-b.last||a.i-b.i)}
+// A runner carries charge across the divider. Only a forward crossing closes
+// the contact. Keep timers in simulation time for seeking and slow motion.
+const crossDelay=.22,crossHold=1.75;
+function setupCrossCharge(){
+ cup.links=[];cup.lastCross=null;
+ for(const f of fixed)if(!f.branch.double){
+  for(const p of pads)if(p.s>f.s&&p.s<f.end&&abs(p.n)===142){
+   p.m=min(p.m,2);p.link=cup.links.length;
+   cup.links.push({start:f.s,contact:f.s+(p.n>0?83:120),target:p.id,base:p.m,
+    at:-10,source:-1,lit:false,hits:0,flash:-10});
+  }
+ }
+}
+function runCrossCharge(){
+ for(const c of cup.links){
+  const p=pads[c.target],age=time-c.at;
+  c.lit=age>=crossDelay&&age<crossDelay+crossHold;
+  p.m=c.lit?3:c.base;
+ }
+}
+function closeContact(b){
+ for(const c of cup.links){
+  if(b.oldS>=c.contact||b.s<c.contact||time-c.at<crossDelay+crossHold)continue;
+  const p=pads[c.target];
+  if(abs(b.n+p.n)<=61){c.at=time;c.source=b.ti}
+ }
+}
 function raceStep(){
  if(done!=null)return;
  let dt=STEP;time+=dt;
  for(let d of items){d.hit=max(0,d.hit-3.25*dt);moveDevice(d,time)}
  for(let d of pads)d.hit=max(0,d.hit-2.6*dt);
  if(time<0)return;
+ runCrossCharge();
  for(let b of balls){
   b.oldS=b.s;b.flash=max(0,b.flash-4*dt);b.boost=max(0,b.boost-1.84*dt);
   if(!b.inBay)propel(b,dt);
@@ -604,6 +636,7 @@ function raceStep(){
  }
  let crossings=[];
  for(let b of balls){
+  if(b.end==null&&b.s>b.oldS)closeContact(b);
   if(b.end==null&&b.s>=FIN){
    b.end=time-dt*clamp((b.s-FIN)/max(.0001,b.s-b.oldS));crossings.push(b)
   }
@@ -2763,6 +2796,7 @@ function setupRace(){
   }
   return d;
  });
+ setupCrossCharge();
 }
 function startCup(k,legacy=null){
  cup={legacy,seed:k>>>0,frame:0,round:0,ox:0,oy:0,start:0,chapters:[0],races:[],bonuses:[],totals:[0,0,0,0],perks:[],zones:[],alerts:[],activated:[0,0,0,0],marks:[],legLead:0};
@@ -4056,6 +4090,64 @@ function flowArrows(){
   restore()
  }
 }
+function crossRunners(){
+ for(const c of cup.links){
+  const p=pads[c.target],origin=pt(c.start);
+  if(!visible(origin,835))continue;
+  const side=p.n/142,x=c.contact-c.start,y=-p.n,end=p.s-c.start;
+  const age=time-c.at,flow=age<crossDelay+crossHold,ink=flow?inks[c.source]:'#9983df';
+  seat(origin.x,origin.y,origin.a);
+  // Independent sprung contacts, traced along opposite edges of the shell.
+  const rail=[x,y,x,side*25,x+19,side*44,end-20,side*44,end,side*64,end,p.n];
+  wire(rail,'#0e0b28',12);wire(rail,'#504277',8);wire(rail,ink,flow?5:2);
+  if(flow){
+   g.save();g.setLineDash([11,29]);g.lineDashOffset=-age*180;
+   wire(rail,'#ffffffce',2.5);restore();
+   if(!c.lit){
+    let dist=(abs(y)+25+2*27+end-x-39+78)*age/crossDelay;
+    for(let i=2;i<rail.length;i+=2){
+     const a=rail[i-2],b=rail[i-1],u=rail[i]-a,v=rail[i+1]-b,l=hypot(u,v);
+     if(dist<=l){soft(a+u*dist/l,b+v*dist/l,40,ink);circ(a+u*dist/l,b+v*dist/l,8,light);break}
+     dist-=l
+    }
+   }
+  }
+  seat(x,y);
+  if(flow)soft(0,0,89,ink+'85');
+  plate(-19,-61,38,122,8,'#110e2c',ink,2.5);
+  for(const dir of [-1,1]){
+   rect(-12,dir*51-2,24,4,ink);
+   for(let j=1;j<=3;j++)rect(-8,dir*(14+j*8)-2,16,3,flow?light:ink)
+  }
+  // The lightning contact is a switch, not another directional pad.
+  poly([-1,-17,10,-17,3,-4,13,-4,-7,18,-3,4,-13,4],flow?light:mint);
+  restore();
+  if(side>0){
+   const vertical=abs(origin.v)>.5;
+   seat((p.s-c.start)*1.21,0,-origin.a);
+   if(vertical){
+    plate(-44,-26,88,52,7,'#130c2e','#9e7bde',2);
+    labels('CROSS',0,-10,19,mint,'Title','center',1);
+    labels('CHARGE',0,10,19,mint,'Title','center',1);
+   }else{
+    plate(-79,-17,158,34,7,'#130c2e','#9e7bde',2);
+    labels('CROSS CHARGE',0,0,21,mint,'Title','center',1);
+   }
+   restore();
+  }
+  if(c.lit){
+   seat(end,p.n);
+   soft(0,0,97,orange+'80');
+   plate(-60,-37,120,74,13,'#351637',ink,4);
+   rect(-46,39,92,6,black);
+   rect(-46,39,92*clamp(1-(age-crossDelay)/crossHold),6,orange);
+   const t=(time-c.flash)/.39;
+   if(t<1){g.globalAlpha=1-t;circ(0,0,53+52*t,null,light,4);g.globalAlpha=1}
+   restore()
+  }
+  restore();
+ }
+}
 function boosters(){
  for(let p of pads){
   if(!visible(p,88))continue;
@@ -5094,7 +5186,7 @@ function viewport(){
    }
  }
  seat(800,427);g.scale(cam.z,cam.z);g.translate(-cam.x,-cam.y);
- background();flowArrows();modules();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
+ background();flowArrows();modules();crossRunners();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
  rect(0,90,1600,80,vertical(90,80,'#09042094','#09042000'));
  rect(0,707,1600,58,vertical(707,58,'#0d072400','#0d07248f'));
 }
@@ -5268,6 +5360,11 @@ function liveInfo(){
    for(let i=19;i>=0;i--){let b=rank[i];circ(mix(x,xe,clamp((b.s-START)/(FIN-START))),789+(b.ti-1.5)*5,4.8,inks[b.ti],black,1.2)}
    if(a&&time-a.t<2.1){
     labels(teams[a.ti]+'   /   '+a.label,865,789,22,inks[a.ti],'Title','left',.6);
+   }else if(cup.lastCross&&time-cup.lastCross.at<1.55){
+    const h=cup.lastCross;
+    labels('CROSS CHARGE',850,789,19,mint,'Title','left',.5);
+    sphere(h.from,0,1003,788,12);chevron(1031,788,8,light);
+    labels(teams[h.to]+'   3×',1050,789,23,inks[h.to],'Title');
    }else if(r||cup.legacy&&balls.some(b=>b.sparks)){
     labels(rewardNames[r?r-1:7],852,789,17,'#c3afef','Title','left',1);
     for(let i=0;i<4;i++){sphere(i,0,992+i*49,788,10);labels(r===2?cup.perks[i].length:cup.perks[i],1009+i*49,790,20,inks[i],'Title')}

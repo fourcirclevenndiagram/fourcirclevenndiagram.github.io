@@ -254,7 +254,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20구슬의 8연전과 미니게임 8종! P1·P2로 선두 경쟁을 따라가고 지도에서 팀별 선두 시간을 확인해 보세요. 결과 화면의 FINISH로 가장 치열했던 결승을 다시 볼 수 있어요.",
+      "desc": "4팀 20구슬의 8연전과 미니게임 8종! 갈림길에서 번개 스위치를 밟으면 반대편 부스터가 3배로 충전됩니다. P1·P2로 선두 경쟁을 따라가고 FINISH로 접전을 다시 보세요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -292,14 +292,16 @@ window.JJ_CATALOG = {
         "Photo Finish",
         "선두 교체",
         "선두 경쟁",
-        "Lead Change"
+        "Lead Change",
+        "교차 충전",
+        "Cross Charge"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-25",
-      "updatedTime": "12:34:17"
+      "updatedTime": "13:36:57"
     },
     {
       "id": "consensus-war",
