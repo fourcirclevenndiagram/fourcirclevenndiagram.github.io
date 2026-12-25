@@ -392,7 +392,46 @@ function prepareMotion(r,seed){
  for(const d of r.solids)index(d,({C:224,A:170,B:136,S:97,gate:100,bar:106,pin:52,D:57,W:64})[d.k]);
  
 }
+// The best raw result drives one shared floor setting. No team identity,
+ // cumulative score or race rank is consulted by the next aisle's physics.
+function floorLink(G){
+ if(G.id>=COUNT-1)return null;
+ const k=G.kind,score=max(0,...G.totals);
+ const pivot=[220,48,37,55,60,27,5,180][k];
+ const strength=[.62,.78,.94,.52,1,.84,.74,.96][k]*score/(score+pivot);
+ return {from:G.id,k,score,strength,targets:features[G.id+1]}
+}
+// Rate and its analytic integral, in seconds. Reconstruct motion from
+// absolute aisle time; seeking or redrawing can never advance a machine.
+function floorDrive(link,t){
+ if(!link||!link.strength)return {time:t,rate:1};
+ const {k,strength:q}=link;
+ let wave=1,area=t;
+ if(k===1||k===2){
+   // Fast sales bursts; the coin pusher instead has a slow, tall crest.
+   const w=TAU/(k===1?1.45:3.6),a=w*t,lo=k===1?.22:0;
+   wave=lo+(1-lo)*(.5-.5*cos(a));
+   area=lo*t+(1-lo)*(.5*t-.5*sin(a)/w)
+ }else if(k===3){
+   wave=-1;area=-t
+ }else if(k===4){
+   // Two strokes followed by a quiet interval.
+   const u=t%2.8,h=min(u,1.6),w=TAU/.8;
+   wave=u<1.6?.5-.5*cos(h*w):0;
+   area=floor(t/2.8)*.8+.5*h-.5*sin(h*w)/w
+ }else if(k===5){
+   const w=TAU/2.4;
+   wave=-cos(w*t);area=-sin(w*t)/w
+ }else if(k===6){
+   wave=.42+.58*exp(-t/5);area=.42*t+2.9*(1-exp(-t/5))
+ }else if(k===7){
+   const w=TAU/1.8,a=w*t;
+   wave=.25+.75*cos(a);area=.25*t+.75*sin(a)/w
+ }
+ return {time:t+q*area,rate:1+q*wave}
+}
 function move(r,t,physics=false,init=false,apertures=null){
+ const drive=floorDrive(r.link,t);r.drive=drive;
  for(const p of r.pads){
    const z=t*1.93+p.ph,travel=p.motion*cos(z);
    p.angle=p.a+p.sw*sin(z);
@@ -400,9 +439,12 @@ function move(r,t,physics=false,init=false,apertures=null){
  }
  let gi=0;
  for(const d of r.machines){
-  const {x,y,a,k,v,n,c,s}=d,z=t*v+d.phase;
+  const {x,y,a,k,v,n,c,s}=d;
+  const linked=r.link&&r.link.targets.includes(k);
+  const mt=linked?drive.time:t,z=mt*v+d.phase;
+  d.rate=linked?drive.rate:1;d.machineTime=mt;
   if(k==='C'){
-    const m=((t/v+d.phase/TAU)%1+1)%1;
+    const m=((mt/v+d.phase/TAU)%1+1)%1;
     const dist=n*(2*(ease((m-.29)/.285)-ease((m-.772)/.228))-1);
     d.cx=x+c*dist;d.cy=y+s*dist;
     d.rear=1-ease((m-.225)/.077)+ease((m-.602)/.073);
@@ -421,7 +463,7 @@ function move(r,t,physics=false,init=false,apertures=null){
     d.turn=a+.98*sin(z)+.065*sin(2*z);
     if(physics)part(d,0,x+cos(d.turn)*n*.5,y+sin(d.turn)*n*.5,d.turn,n*.5,13);
   }else if(k==='S'){
-    const u=((t/v+d.phase/TAU)%1+1)%1;
+    const u=((mt/v+d.phase/TAU)%1+1)%1;
     d.compression=ease((u-.08)/.56)-ease((u-.64)/.104);
     const tip=42*(1-d.compression);
     if(physics){
@@ -455,7 +497,7 @@ function move(r,t,physics=false,init=false,apertures=null){
  }
 }
 
-// All racing state lives inside this closure. No placement or scoring feedback enters the drive forces.
+// All racing state lives inside this closure. Only shared machines receive the previous bonus signal.
 let balls,room,clock,hits;
 function event(b,color,energy=1,di=-1,pi=-1){
  hits.push([clock,b.x,b.y,color,energy,di,pi,b.id]);
@@ -476,7 +518,7 @@ function devices(b){
    const len=sqrt(D)||.001,nx=rx/len,ny=ry/len;
    const depth=min(6,w-len+.005);b.x+=nx*depth;b.y+=ny*depth;
    const fresh=clock-d.hit>.084;
-   const extra=fresh?(k==='pin'?61:k==='D'?239:k==='A'?85:k==='S'&&i===0?127:0):0;
+   const extra=fresh?(k==='pin'?61:k==='D'?239:k==='A'?85:k==='S'&&i===0?127:0)*d.rate:0;
    let ux=p.vx-p.om*(dy-ny*R),uy=p.vy+p.om*(dx-nx*R);
    if(k==='gate'||k==='C'&&i>1){
      const scale=1+(i%2?-1:1)*j/(p.l||1);
@@ -523,19 +565,19 @@ function drive(b,active){
    if(k==='C'&&abs(u)<67&&abs(v)<44){
      now=d;
      if(b.device!==d){d.count++;event(b,'#5affef',.57,d.index)}
-     const a=d.open>.7?652:174;
+     const a=(d.open>.7?652:174)*d.rate;
      pull=6;ax=pull*a*c+v*47*s;ay=pull*a*s-v*47*c;
-     if(u>21&&d.open>.76&&clock>b.lock){b.vx+=320*c;b.vy+=320*s;b.lock=clock+.5;b.kick=.29;event(b,'#58fcff',1.23,d.index)}
+     if(u>21&&d.open>.76&&clock>b.lock){b.vx+=320*d.rate*c;b.vy+=320*d.rate*s;b.lock=clock+.5;b.kick=.29;event(b,'#58fcff',1.23,d.index)}
    }else if(k==='B'&&abs(u)<104&&abs(v)<37){
      now=d;
      if(b.device!==d){d.count++;event(b,'#74ffeb',.76,d.index)}
-     ax+=c*3480+v*41*s;ay+=s*3480-v*41*c;b.kick=.2
+     ax+=c*3480*d.rate+v*41*s;ay+=s*3480*d.rate-v*41*c;b.kick=.2
    }else if(k==='L'&&abs(u)<60&&abs(v)<39){
      now=d;
      if(b.device!==d){d.count++;event(b,'#ff6a9d',.94,d.index)}
      if(u<0)pull=11;
      else if(clock>b.lock){
-       const kick=clamp(819-(b.vx*c+b.vy*s),0,899);
+       const kick=clamp(819*d.rate-(b.vx*c+b.vy*s),0,899*d.rate);
        b.vx+=c*kick;b.vy+=s*kick;b.kick=.31;b.lock=clock+.57;
        event(b,'#ffafeb',1.5,d.index)
      }
@@ -2008,17 +2050,19 @@ function* makeBonus(record,roster,seed){
 }
 
 function* series(seed,audit){
- let input=lineup(seed);
+ let input=lineup(seed),link=null;
  for(let i=0;i<COUNT;i++){
-   let r=layout(i);yield* fieldSteps(r);prepareMotion(r,seed);
+   let r=layout(i);yield* fieldSteps(r);prepareMotion(r,seed);r.link=link;
    const {state,recording}=yield* simulate(r,input,seed,audit);
    yield* makeBonus(recording,state,seed);
+   recording.link=link;
+   link=recording.nextLink=floorLink(recording.game);
    recording.machineTypes=r.machines.map(d=>d.k);
    input=state;yield recording;
  }
 }
 
-return {bonusTimes,bonusKind,bonusLength,bonusIntro,bonusOutro,gameAisles,duoFlow,returnFlow,collapseFlow,collapseSweep,getRoom,layout,fieldSteps,prepareMotion,move,series,lineup,sample,prng,features,padColors,STEP,FPS,PAN,WRAP,W,H,Y,R,CELL,NX,NY,COUNT,startX,finishX,TAU,TEAM,COL,clamp,mix,ease,rad,tiny}}
+return {floorLink,floorDrive,bonusTimes,bonusKind,bonusLength,bonusIntro,bonusOutro,gameAisles,duoFlow,returnFlow,collapseFlow,collapseSweep,getRoom,layout,fieldSteps,prepareMotion,move,series,lineup,sample,prng,features,padColors,STEP,FPS,PAN,WRAP,W,H,Y,R,CELL,NX,NY,COUNT,startX,finishX,TAU,TEAM,COL,clamp,mix,ease,rad,tiny}}
 const E=raceEngine();
 const {bonusTimes,bonusKind,bonusLength,bonusIntro,bonusOutro,gameAisles,duoFlow,returnFlow,collapseFlow,collapseSweep,getRoom,layout,fieldSteps,prepareMotion,move,series,lineup,sample,prng,features,padColors,STEP,FPS,PAN,WRAP,W,H,Y,R,CELL,NX,NY,COUNT,startX,finishX,TAU,TEAM,COL,clamp,mix,ease,rad,tiny}=E;
 const {abs,min,max,sqrt,hypot,sin,cos,round,floor,ceil,atan2,PI,exp}=Math;
@@ -2738,6 +2782,23 @@ function sign(r,q,t,fin){
  }
  c.restore()
 }
+// Two narrow arcs on linked machines. Their phase follows machine time,
+ // their spread follows output, and white ticks confirm recorded contacts.
+function linkHalo(d,L,t){
+ const {k,rate}=d,x=k==='C'?d.cx:d.x,y=k==='C'?d.cy:d.y;
+ const size=({C:104,W:64,A:45,D:51,B:120,L:75,S:66})[k];
+ const a=d.machineTime*1.95,span=.36+clamp((rate-.45)/1.1)*1.63;
+ const color=bonusHue[L.k],hit=clamp(1-(t-d.hit)/.29);
+ place(x,y);
+ c.globalAlpha*=.66+.34*max(hit,clamp(3.6-t));
+ for(let j=0;j<2;j++){
+   const u=a+j*PI;
+   c.beginPath();c.arc(0,0,size,u,u+span);fill(null,ink,9);fill(null,hit?snow:color,4.5);
+   disk(size*cos(u+span),size*sin(u+span),5.5,color,ink,1.8)
+ }
+ if(hit){c.globalAlpha*=hit;disk(0,0,size+26*(1-hit),null,color,3.5)}
+ c.restore()
+}
 function machine(d,t){
  const {k,x,y,a,n}=d,h=clamp(1-(t-d.hit)/.24);
  if(k==='gate'){drawGate(d);return}
@@ -2760,14 +2821,15 @@ function machine(d,t){
  place(k==='C'?d.cx:x,k==='C'?d.cy:y,k==='A'?d.turn:a);
  if(k==='C')CartArt.basket(c,d.open,h,0,d.rear);
  if(k==='A')GearArt.arm(c,n,h);
- if(k==='B')GearArt.belt(c,t,h);
+ if(k==='B')GearArt.belt(c,d.machineTime,h);
  if(k==='S')GearArt.spring(c,d.compression,h);
- if(k==='L')GearArt.scanner(c,t,h);
- if(k==='D')GearArt.coin(c,t,h);
+ if(k==='L')GearArt.scanner(c,d.machineTime,h);
+ if(k==='D')GearArt.coin(c,d.machineTime,h);
  if(k==='W'){if(d.v<0)c.scale(1,-1);GearArt.caster(c,d.v<0?-d.turn:d.turn,h)}
  c.restore()
 }
 function drawBoard(r,offset,t,lift,record,marbles,fin,opens){
+ r.link=record?.link||null;
  move(r,t,false,false,opens);
  if(!r.board)bake(r);
  place(offset,Y);c.beginPath();c.rect(0,0,W,H);c.clip();c.drawImage(r.board,0,0);
@@ -2785,6 +2847,7 @@ function drawBoard(r,offset,t,lift,record,marbles,fin,opens){
    if(light>.025)floorArrow(a,light*.93);
  }
  for(const p of r.pads)drawBooster(p);
+ if(r.link)for(const d of r.machines)if(r.link.targets.includes(d.k))linkHalo(d,r.link,t);
  for(const d of r.machines)machine(d,t);
  barrier(r,lift);
  for(const q of r.art)sign(r,q,t,fin);
@@ -4585,6 +4648,53 @@ function jumpSwing(){
  seekTo(d.start+d.game.begin+max(0,at-3.25));
  paused=false
 }
+const linkNames=['STRIKE','FLASH SALE','COIN WAVE','HEAVY LOAD','DOUBLE PULSE','STOP & GO','FAST RETURN','AFTERSHOCK'];
+const linkLabels=['STEADY BOOST','FAST BURSTS','SLOW SURGES','SLOWDOWN','PAIRED SURGES','BRAKE / BOOST','FADING BOOST','PULSING SHOCK'];
+const shortMachines={C:'CART',W:'WHEEL',A:'SWING',D:'BUMPER',B:'BELT',L:'SCANNER',S:'SPRING'};
+const linkTargets=L=>[...L.targets].map(k=>shortMachines[k]).join(' + ');
+function linkRange(L){
+ const n=round(100*L.strength);
+ return (L.k===3?'−':L.k===5?'±':'+')+n+'%'
+}
+function linkPreview(d,age){
+ const L=d.nextLink;
+ if(!L)return;
+ const {k,from,score}=L,hue=bonusHue[k];
+ const source=TEAM.filter((_,i)=>d.game.totals[i]===score);
+ const champ=source.length===1?source[0]:'TIE';
+ // Placed outside the award slip so a lead change is never obscured.
+ place(1000,150);
+ c.globalAlpha*=ease(age/.16)*ease((d.len-clock)/.22);
+ rect(-663,-41,1326,82,17,'#100928f7',hue,3);
+ badge(k,-602,0,.68);
+ txt(champ+'  '+money(k,score),-542,2,33,source.length===1?COL[TEAM.indexOf(champ)]:snow,'left','Board',187);
+ chev(-320,0,14,hue,6);chev(-300,0,14,hue,6);
+ txt(linkLabels[k],-253,-17,18,'#d6cbed','left','Display',250);
+ txt(linkNames[k],-255,14,35,hue,'left','Italic',250);
+ rect(12,-27,126,54,10,hue);
+ txt(linkRange(L),75,1,37,ink,'center','Board',114);
+ line(166,-26,166,26,'#65517d',2);
+ txt('NEXT   /   AISLE '+tiny(from+2)+'   /   ALL TEAMS',198,-17,19,hue,'left','Display',424);
+ txt(linkTargets(L),198,14,33,snow,'left','Board',433);
+ c.restore()
+}
+function linkHeader(L,rate,t){
+ const hue=bonusHue[L.k],big=t<4.2;
+ if(big){
+   rect(0,0,385,97,0,'#160d30');
+   badge(L.k,57,48,.72);
+   txt('FROM '+tiny(L.from+1)+'   /   '+money(L.k,L.score)+' BEST',118,26,19,'#e2dafa','left','Display',247);
+   txt(linkNames[L.k],116,63,37,hue,'left','Italic',247)
+ }
+ rect(512,6,364,35,0,'#1c1238');
+ txt(big?linkTargets(L):linkNames[L.k],524,23,22,hue,'left','Board',243);
+ txt(round(100*rate)+'%',866,23,25,snow,'right','Board',84);
+ // Midpoint is normal output. The meter can dip below it during a jam.
+ rect(525,38,341,4,2,'#64558c');
+ const offset=clamp(rate-1,-.8,.8)*211;
+ rect(695+min(0,offset),37,abs(offset),6,2,hue);
+ line(695,35,695,45,snow,2)
+}
 function bonusRecap(d){
  const before=overallRanks(d.afterRace,d.finals),after=overallRanks(d.sum,d.finals);
  const rising=after.findIndex((rank,i)=>rank===1&&before[i]>1);
@@ -4935,7 +5045,7 @@ function bonusScene(d,r,park){
  place(0,Y);if(t>0&&ending<.7)miniLights(m,k,t);c.restore();
  paintBonusHeader(d,t,ending>=0);
  if(intro)bonusPill(d,false);
- else if(ending>=0&&clock<d.len)bonusPill(d,true);
+ else if(ending>=0&&clock<d.len){bonusPill(d,true);linkPreview(d,ending)}
 
 }
 // These are replay links into the current heat. No new random state is generated.
@@ -5496,14 +5606,16 @@ function guideCard(){
  letters('TRACK SIGNALS',260,521,23,acid,3);
  for(let j=0;j<3;j++)drawBooster({power:[1.5,2,3][j],x:310+134*j,y:575,hit:-1,angle:0});
  txt('Follow the arrows. Red edges mean reverse.',260,638,22,snow,'left','Display',472);
- txt('Green gates open a shorter route.',260,675,22,snow);
+ txt('Green gates open a shorter route.',260,673,22,snow);
+ txt('M   Replay the bonus that tuned this aisle.',260,705,21,acid,'left','Display',475);
  letters('REPLAY',260,742,23,acid,3);
  txt('Space   Play / pause     •     ←  →   Skip 5 s',260,786,21,snow,'left','Display',462);
  txt('P / N   Change aisle    •    ,  .   Step one frame',260,817,21,snow,'left','Display',462);
  txt('B   Bonuses    •    H   Photo    •    T   Bonus spotlight',260,848,21,acid,'left','Display',462);
  line(763,240,763,849,'#624789',2);
  letters('MARKET MACHINES',820,252,23,acid,3);
- txt('8 of each',1653,252,22,'#d1bfef','right');
+ txt('Bonus high score tunes the next aisle for all teams.',1653,252,21,'#d1bfef','right','Display',491);
+ txt('Glowing arcs mark linked machines. 100% is normal output.',820,874,22,acid,'left','Display',831);
  for(let j=0;j<7;j++){
   let y=319+82*j;
   place(863,y);c.scale(.84,.84);drawDetail(kinds[j],player);c.restore();
@@ -5839,6 +5951,14 @@ function toggleReview(){
  if(review>=0){reviewSelect(-1);return}
  if(receiptReady())reviewSelect(COUNT-1)
 }
+// Start on the last scoring action. Replay the settled result into its aisle.
+function playLink(source){
+ const id=clamp(source,0,COUNT-2);
+ leavePhoto(false);reviewSelect(-1);guide=bonusMenu=drag=false;
+ hint=null;hover='';dirty=true;last=0;paused=false;
+ if(data[id])seekTo(data[id].start+data[id].game.finish-1.7);
+ else stepTo={link:id}
+}
 function reviewPlay(bonus){
  const d=data[review];if(!d)return;
  reviewSelect(-1);seekTo(d.start+(bonus?d.game.begin-1:0));paused=false
@@ -5863,6 +5983,7 @@ const reviewKeys=Array.from({length:COUNT},(_,j)=>reviewButton(reviewMenu,'Aisle
 reviewButton(reviewMenu,'Back to receipt',1502,51,284,76,toggleReview);
 reviewButton(reviewMenu,'Previous score',126,834,166,92,()=>reviewSelect((review+COUNT-1)%COUNT));
 reviewButton(reviewMenu,'Next score',314,834,166,92,()=>reviewSelect((review+1)%COUNT));
+const linkKey=reviewButton(reviewMenu,'Replay next aisle effect',499,834,328,92,()=>playLink(review));
 reviewButton(reviewMenu,'Watch this race',846,834,445,92,()=>reviewPlay(false));
 reviewButton(reviewMenu,'Watch this bonus',1310,834,476,92,()=>reviewPlay(true));
 function paintReview(){
@@ -5909,7 +6030,9 @@ function paintReview(){
  });
  button(126,834,166,92,'PREV','#402d69');
  button(314,834,166,92,'NEXT','#402d69');
- txt('WINS BREAK TIES',661,882,24,'#d3c3eb','center','Board');
+ linkKey.hidden=!d.nextLink;
+ if(d.nextLink)button(499,834,328,92,'LINK TO '+tiny(d.id+2),bonusHue[d.game.kind],ink);
+ else txt('WINS BREAK TIES',661,882,24,'#d3c3eb','center','Board');
  button(846,834,445,92,'WATCH RACE',acid,ink);
  button(1310,834,476,92,'WATCH BONUS','#78ebff',ink)
 }
@@ -6179,6 +6302,7 @@ function render(){
  drawBalls(marbles,events);
  c.restore();
  header(id,done,scores,gains,wins,arrived);
+ if(d?.link&&!photo&&end<0)linkHeader(d.link,r.drive.rate,t);
  if(photo?.chain)chainHUD(r,t,photo.chain,marbles[photo.chain.id]);
  else if(d&&end<0)finishBanner(d,t);
  if(d?.game&&end>=0)bonusPill(d,false);
@@ -6223,7 +6347,8 @@ function receive(d){
  if(d.game)for(let i=0;i<4;i++){d.sum[i]+=d.game.bonus[i];d.bonusTotal[i]+=d.game.bonus[i]}
  data.push(d);ready=data.length===COUNT;
  if(stepTo!==null){
-   if(stepTo.chain&&ready){stepTo=null;showChain()}
+   if(stepTo.link!==undefined&&data[stepTo.link])playLink(stepTo.link);
+   else if(stepTo.chain&&ready){stepTo=null;showChain()}
    else if(stepTo.rush&&ready){stepTo=null;jumpRush()}
    else if(stepTo.swing&&ready){stepTo=null;jumpSwing()}
    else if(stepTo.photo&&ready){stepTo=null;showPhoto()}
@@ -6365,6 +6490,11 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyC'||(e.code==='Escape'&&!guide&&(photo?.chain||stepTo?.chain))){
    e.preventDefault();if(!e.repeat)showChain();return
  }
+ if(e.code==='KeyM'){
+   e.preventDefault();if(e.repeat)return;
+   const id=locate(player),d=data[id];
+   playLink(review>=0?review:d&&player>=d.start+d.park?id:id-1);return
+ }
  if(e.code==='KeyJ'){e.preventDefault();if(!e.repeat)jumpRush();return}
  if(e.code==='KeyT'){
    e.preventDefault();if(!e.repeat)jumpSwing();return
@@ -6423,6 +6553,10 @@ async function boot(){
    if(stepTo)stepTo.review=id;else reviewSelect(id)
  }
  else if(query.get('replay')==='receipt')jumpEnding(true);
+ else if(query.get('replay')==='link'){
+   const n=Number(query.get('aisle'));
+   playLink(Number.isInteger(n)&&n>0&&n<COUNT?n-1:0)
+ }
  else if(query.get('replay')==='bowling'){
    const id=Number(query.get('aisle'))-1;
    pickBonus(gameAisles[0].includes(id)?id:gameAisles[0][0])
