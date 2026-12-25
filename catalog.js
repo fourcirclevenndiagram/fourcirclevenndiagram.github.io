@@ -63,6 +63,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "domino-overdrive",
+      "cat": "temp",
+      "title": "DOMINO OVERDRIVE",
+      "desc": "960개의 구슬이 30구역을 누빕니다. 공용 회전교가 상대 팀의 저장고를 열 수도 있어요. 발전기 8기를 켜고 중앙 도미노를 먼저 쓰러뜨리세요.",
+      "tags": [
+        "도미노 오버드라이브",
+        "마블레이스",
+        "플링코",
+        "연쇄 반응",
+        "구슬",
+        "발전소",
+        "공용 회전교",
+        "4팀",
+        "관전",
+        "편집",
+        "C++",
+        "WebAssembly",
+        "marble race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-25",
+      "href": "temp/Domino-Overdrive.html",
+      "addedTime": "23:41:44",
+      "updated": "2026-12-25",
+      "updatedTime": "23:41:44"
+    },
+    {
       "id": "moto-move",
       "cat": "temp",
       "title": "MOTO MOVE",
