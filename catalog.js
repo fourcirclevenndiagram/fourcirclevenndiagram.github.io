@@ -63,6 +63,33 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "elevator-rush",
+      "cat": "temp",
+      "title": "ELEVATOR RUSH",
+      "desc": "네 팀이 승강기 12대를 타고 15층 옥상으로 향해요. 플링코로 직행과 완행이 갈리는 사이, 어느 팀이 구슬 30개를 먼저 올릴까요?",
+      "tags": [
+        "엘리베이터 쟁탈전",
+        "엘리베이터 러시",
+        "엘리베이터 러쉬",
+        "승강기",
+        "플링코",
+        "4팀",
+        "옥상",
+        "교차 투표",
+        "마블레이스",
+        "구슬",
+        "관전",
+        "물리",
+        "보랏빛",
+        "C++",
+        "WebAssembly"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-25",
+      "href": "temp/Elevator-Rush.html",
+      "addedTime": "16:07:55"
+    },
+    {
       "id": "orbit-breaker",
       "cat": "temp",
       "title": "ORBIT BREAKER",
