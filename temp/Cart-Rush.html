@@ -28,7 +28,7 @@ button:focus-visible,[role=slider]:focus-visible{outline:2px solid #d7ff4b;outli
 </head>
 <body>
 <main>
-<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
+<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press T for the bonus spotlight. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
 <nav aria-label="Replay controls"></nav>
 </main>
 <script>
@@ -2986,13 +2986,8 @@ function marketArt(meta,s,t,M){
    }
    c.restore()
  },0,2);
- const cartTimes=[-12,-12,-12,-12],counts=[0,0,0,0];
- for(let j=0;j<stock.length;j++){
-   const sold=s[j*6+4],team=round(s[j*6+5]);
-   if(sold<=t&&team>=0){
-    cartTimes[team]=max(cartTimes[team],sold);counts[team]++
-   }
- }
+ // Use the same 120 Hz sale events as the score, even between 30 Hz prop frames.
+ const cartTimes=M.lit,counts=M.count;
  function cart(i){
    const p=ports[i],col=COL[i],pulse=clamp(1-(t-cartTimes[i])/.48);
    place(p.x,p.y);c.scale(p.side,1);
@@ -4327,6 +4322,80 @@ function rankText(G,rank){
  if(G.kind===4)return round(200-(rank-1)*100/19)+'%';
  return ((rank+15)/10).toFixed(1)
 }
+// LIVE BONUS MODEL
+// Use confirmed aisle points plus a provisional award. The race packet is read-only.
+function overallRanks(totals,wins){
+ return totals.map((v,i)=>1+totals.reduce((n,x,j)=>n+Number(x>v||(x===v&&wins[j]>wins[i])),0))
+}
+function bonusProjection(d,scores,settled=false){
+ const active=settled||scores.some(v=>v!==0);
+ const places=scores.map(v=>1+scores.reduce((n,x)=>n+Number(x>v),0));
+ const bonus=places.map(rank=>active?[15,10,6,3][rank-1]:0);
+ const total=d.afterRace.map((v,i)=>v+bonus[i]);
+ const ranks=overallRanks(total,d.finals);
+ return {places,bonus,total,ranks,active}
+}
+// Find a promotion still standing at payout. Prefer a new leader, then a narrow
+// finish. With no promotions, focus on the final scoring play of the closest round.
+function selectSwing(records){
+ let best=null;
+ for(const d of records){
+   const before=overallRanks(d.afterRace,d.finals),after=overallRanks(d.sum,d.finals);
+   const sorted=d.sum.slice().sort((a,b)=>b-a),margin=sorted[0]-sorted[1];
+   for(let i=0;i<4;i++){
+     const gain=before[i]-after[i];
+     if(gain<0)continue;
+     const level=gain>0?(after[i]===1?2:1):0;
+     if(!level&&after[i]!==1)continue;
+     if(!best||level>best.level||level===best.level&&(margin<best.margin||
+       margin===best.margin&&(gain>best.gain||gain===best.gain&&d.id>best.d.id))){
+       best={d,team:i,level,gain,margin,rank:after[i]}
+     }
+   }
+ }
+ if(!best)return null;
+ const events=best.d.game.flashes,scores=[0,0,0,0];
+ let met=false,at=0;
+ for(let j=0;j<events.length;){
+   const time=events[j][0];
+   // A shelf can pay several teams on the same simulation tick.
+   do{const e=events[j++];scores[e[3]]+=e[4]}while(j<events.length&&events[j][0]===time);
+   const now=bonusProjection(best.d,scores).ranks[best.team]<=best.rank;
+   if(!best.level||now&&!met)at=time;
+   met=now
+ }
+ return {...best,at}
+}
+// END LIVE BONUS MODEL
+function jumpSwing(){
+ leavePhoto(false);
+ bonusMenu=guide=drag=false;hint=null;hover='';last=0;dirty=true;
+ if(!ready){stepTo={swing:true};return}
+ const {d,at}=selectSwing(data);
+ seekTo(d.start+d.game.begin+max(0,at-3.25));
+ paused=false
+}
+function bonusRecap(d){
+ const before=overallRanks(d.afterRace,d.finals),after=overallRanks(d.sum,d.finals);
+ const rising=after.findIndex((rank,i)=>rank===1&&before[i]>1);
+ const leaders=after.filter(rank=>rank===1).length;
+ if(rising<0){
+   const tied=new Set(d.game.places).size<4;
+   txt(tied?'Equal game scores earn the same bonus. Ranks show the overall standings.':
+     'Overall ranks include the bonus. Aisle wins break ties.',0,264,24,'#efebfc','center','Display',1140);
+   return
+ }
+ const hue=COL[rising],deficit=max(...d.afterRace)-d.afterRace[rising];
+ const margin=d.sum[rising]-max(...d.sum.filter((_,j)=>j!==rising));
+ const headline=TEAM[rising]+(leaders>1?' JOINS THE LEAD':' TAKES THE LEAD');
+ const summary=(deficit?deficit+' PT DOWN':'LEVEL ON POINTS')+'    /    '+
+   (leaders>1?'TIED FOR FIRST':margin?margin+' PT AHEAD':'AHEAD ON AISLE WINS');
+ rect(-579,227,1158,70,13,'#140c29',hue+'a0',2);
+ chev(-542,262,13,hue,5);chev(-525,262,13,hue,5);
+ txt(headline,-490,263,35,hue,'left','Italic',449);
+ txt(summary,549,263,27,snow,'right','Board',545)
+}
+
 const money=(k,n)=>k===2||k===5||k===6?String(n):'$'+n;
 function bonusPill(d,award){
  const G=d.game,k=G.kind,col=bonusHue[k],age=clock-(award?G.finish:d.run);
@@ -4351,14 +4420,15 @@ function bonusPill(d,award){
  }else{
    txt(G.duration+'s',505,-238,64,col,'center','Italic');
  }
- const labels=award?['TEAM','GAME SCORE','BONUS','TOTAL']:['TEAM',ranked?'FINISH ORDER':'AISLE SCORE','',inputNames[k]];
+ const labels=award?['TEAM','GAME SCORE','BONUS','TOTAL','OVERALL']:['TEAM',ranked?'FINISH ORDER':'AISLE SCORE','',inputNames[k]];
  if(award){
-   [ -513,-170,157,466 ].forEach((x,j)=>letters(labels[j],x,-144,18,'#c2acd9',1.9,j?'center':'left'));
+   [ -514,-206,23,234,442 ].forEach((x,j)=>letters(labels[j],x,-144,18,'#c2acd9',1.9,j?'center':'left'));
  }else{
    letters('TEAM',-502,-144,18,'#c2acd9',1.8);
    letters(labels[1],ranked?-164:-185,-144,18,'#c2acd9',1.8,'center');
    letters(labels[3],347,-144,18,'#c2acd9',1.8,'center');
  }
+ const before=award?overallRanks(d.afterRace,d.finals):null,after=award?overallRanks(d.sum,d.finals):null;
  const order=award?[0,1,2,3].sort((a,b)=>G.places[a]-G.places[b]||a-b):[0,1,2,3];
  order.forEach((i,j)=>{
    const y=-84+85*j,cl=COL[i];
@@ -4367,9 +4437,13 @@ function bonusPill(d,award){
    orb(i,0,-519,y,23);
    txt(TEAM[i],-470,y,39,cl,'left','Italic');
    if(award){
-     txt(money(k,G.totals[i]),-170,y,42,snow,'center','Board');
-     txt('+'+G.bonus[i],157,y,45,col,'center','Italic');
-     txt(String(d.sum[i]),466,y,42,snow,'center','Board');
+     txt(money(k,G.totals[i]),-206,y,40,snow,'center','Board',146);
+     txt('+'+G.bonus[i],23,y,43,col,'center','Italic');
+     txt(String(d.sum[i]),234,y,41,snow,'center','Board',117);
+     const movement=before[i]-after[i],tone=movement>0?'#88ffd0':movement<0?'#ffa3bc':'#baadd3';
+     txt('#'+before[i],381,y,29,'#c7b9d9','center','Board');
+     chev(437,y,10,tone,4);
+     txt('#'+after[i],501,y,36,after[i]===1?'#ffe277':tone,'center','Board');
    }else{
      if(ranked){
        teamFinishes(G,i).forEach((rank,n)=>{
@@ -4387,7 +4461,8 @@ function bonusPill(d,award){
      chev(101,y,12,cl,6);
    }
  });
- txt(award?'Bonus points are included in the team totals. Equal scores share a place.':conversion[k],0,264,25,'#efebfc','center','Display',1170);
+ if(award)bonusRecap(d);
+ else txt(conversion[k],0,264,25,'#efebfc','center','Display',1170);
  c.restore()
 }
 function dock(r){
@@ -4425,7 +4500,7 @@ function miniReplay(G,t){
  const q=a*w,r=min(q+w,G.stage.length-w),state=new Float32Array(w);
  for(let j=0;j<w;j++){
   let x=G.stage[q+j],y=G.stage[r+j],discrete=(
-    (k===0&&j>=16&&(j-16)%7===5)||(k===1&&j%6>=3)||
+    (k===0&&j>=16&&(j-16)%7===5)||(k===1&&j%6>=2)||
     (k===3&&j>=16&&(j-16)%5===3)||(k===4&&(j<G.meta.pads.length*2||j%2===1))||
     (k===6&&j%9>=5)
   );
@@ -4471,29 +4546,46 @@ function miniLights(M,k,t){
    c.restore()
  }
 }
-function ticker(G,M,t){
- const k=G.kind,clr=bonusHue[k];
- const f=clamp(t/G.duration);
+function ticker(d,M,t){
+ const G=d.game,k=G.kind,clr=bonusHue[k],paid=t>=G.duration;
+ const f=clamp(t/G.duration),view=bonusProjection(d,M.scores,paid);
  rect(0,780,W,108,0,shade(0,780,0,888,'#211443','#100a24'));
  line(0,782,W,782,'#765090',4);
  if(f<1)line(0,782,W*(1-f),782,clr,4);
  const tag=k===6?M.scores.reduce((a,b)=>a+b,0)+' / 16 RETURNED':k===7?M.count.reduce((a,b)=>a+b,0)+' / 195 COLLECTED':scoreLabels[k];
- letters(tag,37,814,18,clr,2);
  const note=k===7&&t>G.meta.sweepStart?'Sweep goods into your bay.':k===7&&G.meta.shelves.every(p=>p.fall<=t)?'Push goods into your bay.':tickerNotes[k];
- txt(note,36,851,25,snow,'left','Display',395);
- const best=max(...M.scores);
+ letters(tag,34,805,17,clr,1.7);
+ // This callout is a live comparison with the official leaderboard, never a look ahead.
+ const base=overallRanks(d.afterRace,d.finals);
+ const newTop=view.ranks.findIndex((r,i)=>r===1&&base[i]!==1);
+ if(newTop>=0&&!paid){
+   const margin=view.total[newTop]-max(...view.total.filter((_,i)=>i!==newTop));
+   const tie=view.ranks.filter(r=>r===1).length>1;
+   const label=tie?'PROJECTED TIE FOR FIRST':TEAM[newTop]+(margin?' WOULD LEAD BY '+margin+' PT':' WOULD LEAD ON WINS');
+   const hue=tie?'#ffe277':COL[newTop];
+   chev(40,834,10,hue,4);chev(52,834,10,hue,4);
+   txt(label,74,835,26,hue,'left','Italic',353)
+ }else txt(note,33,834,23,snow,'left','Display',395);
+ const legend=paid?'PAID':view.active?'IF IT ENDS NOW':'AWAITING SCORE';
+ txt(legend,34,866,20,paid?clr:acid,'left','Board',151);
+ txt('BONUS  /  RANK  /  TOTAL',196,866,17,'#d4c7e8','left','Board',231);
  for(let i=0;i<4;i++){
-  const col=COL[i],pulse=clamp(1-(t-M.lit[i])/.46);
-  place(453+362*i,798);
-  const top=M.scores[i]===best&&best>0;
-  rect(0,0,345,77,12,shade(0,0,345,0,col+'32',col+'09'),top?col:col+'5b',top?2.5:1.5);
-  orb(i,0,38,37,21);
-  txt(TEAM[i],73,23,25,col,'left','Italic');
-  const detail=k===7?M.count[i]+(M.count[i]===1?' ITEM':' ITEMS'):k===6?'RETURNED':k===3?M.count[i]+' ON BOARD':k===4?M.count[i]+(M.count[i]===1?' PAIR':' PAIRS'):k===5?'SCANNED':bonusText(G,i);
-  txt(detail,73,52,17,'#d6c6ef','left','Display',146);
-  if(pulse)glow(273,38,71,col,pulse*.37);
-  txt(money(k,M.scores[i]),316,36,44+pulse*5,'#fff','right','Board',119);
-  c.restore()
+   const col=COL[i],pulse=clamp(1-(t-M.lit[i])/.46);
+   const top=view.active&&view.places[i]===1,leader=view.ranks[i]===1;
+   place(449+363*i,792);
+   rect(0,0,348,86,12,shade(0,0,348,0,col+'38',col+'10','#19102f'),top?col:col+'60',top?2.5:1.5);
+   if(pulse)glow(149,35,64,col,pulse*.38);
+   orb(i,0,28,27,16);
+   txt(TEAM[i],54,28,24,col,'left','Italic',76);
+   txt(money(k,M.scores[i]),198,27,34+pulse*4,snow,'right','Board',68);
+   const detail=k===7?M.count[i]+(M.count[i]===1?' ITEM':' ITEMS'):k===6?'RETURNED':k===3?M.count[i]+' ON BOARD':k===4?M.count[i]+(M.count[i]===1?' PAIR':' PAIRS'):k===5?'SCANNED':bonusText(G,i);
+   txt(detail,16,63,19,'#dacfea','left','Display',179);
+   line(212,12,212,74,'#8972aa75',1.7);
+   rect(224,9,54,32,7,top?col:'#3f325d');
+   txt(view.active?'+'+view.bonus[i]:'–',251,25,23,top?ink:snow,'center','Board');
+   txt('#'+view.ranks[i],308,25,25,leader?'#ffe277':'#c8b7e7','center','Board');
+   txt(view.total[i]+' PTS',280,62,28,leader?'#ffe277':snow,'center','Board',113);
+   c.restore()
  }
 }
 // Marbles stay in their own transparent carrier along a curved guide from the collecting
@@ -4531,7 +4623,7 @@ function bonusScene(d,r,park){
  if(shown>0){
    c.save();c.beginPath();c.rect(0,0,W,780);c.clip();
    [bowlingArt,marketArt,coinArt,loadArt,duoArt,jamArt,returnArt,stockArt][k](G.meta,state,T,m);
-   c.restore();ticker(G,m,t);
+   c.restore();ticker(d,m,t);
    if(shown<1)rect(0,0,W,H,0,'rgba(15,7,37,'+(.72*(1-shown))+')');
  }
  const B=intro||exiting?transit(m.balls,park,slide,exiting):m.balls;
@@ -4568,6 +4660,8 @@ for(const card of pickCards)for(const btn of card.buttons){
  addJump(btn,card.title+' after aisle '+(btn.id+1),()=>pickBonus(btn.id))
 }
 addJump({x:1720,y:38,w:102,h:92},'Close bonus replay',()=>act('bonus'));
+const swingLink={x:1235,y:48,w:457,h:69};
+addJump(swingLink,'Bonus spotlight',jumpSwing);
 const photoLink={x:103,y:876,w:572,h:69};
 addJump(photoLink,'Closest photo finish',showPhoto);
 const victoryLink={x:706,y:876,w:524,h:69},receiptLink={x:1250,y:876,w:566,h:69};
@@ -4586,7 +4680,11 @@ function bonusPicker(){
  rect(0,0,W,988,0,'#09031fee');
  rect(57,24,1806,935,36,shade(0,25,0,941,'#2b1953','#170e30','#160c2f'),'#9778cf',3);
  txt('BONUS REPLAY',109,82,60,snow,'left','Italic');
- txt('Keys 1–8 select a game.   H replays the closest finish.',587,86,26,'#d7c9f7','left','Display',1060);
+ txt('Keys 1–8 select a game.',569,82,26,'#d7c9f7','left','Display',540);
+ rect(swingLink.x,swingLink.y,swingLink.w,swingLink.h,14,shade(0,48,0,117,'#364967','#20213c'),'#70fada',2);
+ chev(1264,82,14,'#70fada',5);chev(1280,82,14,'#70fada',5);
+ txt('BONUS SPOTLIGHT',1310,83,33,'#a1ffe9','left','Italic',275);
+ rect(1603,62,64,40,9,ink);txt('T',1635,83,24,'#a1ffe9','center','Board');
  rect(1735,48,70,69,15,'#382353','#9577b7',2);
  txt('×',1770,80,53,snow,'center','Display');
  const curr=locate(player);
@@ -4954,7 +5052,7 @@ function guideCard(){
  letters('REPLAY',260,742,23,acid,3);
  txt('Space   Play / pause     •     ←  →   Skip 5 s',260,786,21,snow,'left','Display',462);
  txt('P / N   Change aisle    •    ,  .   Step one frame',260,817,21,snow,'left','Display',462);
- txt('B   Bonuses    •    1–8   Game    •    H   Photo finish',260,848,21,acid,'left','Display',462);
+ txt('B   Bonuses    •    H   Photo    •    T   Bonus spotlight',260,848,21,acid,'left','Display',462);
  line(763,240,763,849,'#624789',2);
  letters('MARKET MACHINES',820,252,23,acid,3);
  txt('8 of each',1653,252,22,'#d1bfef','right');
@@ -5564,7 +5662,8 @@ function receive(d){
  if(d.game)for(let i=0;i<4;i++){d.sum[i]+=d.game.bonus[i];d.bonusTotal[i]+=d.game.bonus[i]}
  data.push(d);ready=data.length===COUNT;
  if(stepTo!==null){
-   if(stepTo.photo&&ready){stepTo=null;showPhoto()}
+   if(stepTo.swing&&ready){stepTo=null;jumpSwing()}
+   else if(stepTo.photo&&ready){stepTo=null;showPhoto()}
    else if(stepTo.bonus!==undefined&&data[stepTo.bonus]){const entry=data[stepTo.bonus];player=entry.start+entry.run+.55;stepTo=null}
    else if(stepTo.id!==undefined&&data[stepTo.id]){player=data[stepTo.id].start;stepTo=null}
    else if(stepTo.seconds!==undefined&&(stepTo.seconds<=d.end||ready)){setSeekPosition(stepTo.seconds);stepTo=null}
@@ -5681,6 +5780,10 @@ screen.onclick=e=>{if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'&&bonusMenu){act('bonus');return}
+ if(e.code==='KeyT'){
+   e.preventDefault();if(!e.repeat)jumpSwing();return
+ }
+ if(e.code==='Escape'&&!guide&&stepTo?.swing){stepTo=null;dirty=true;return}
  if(e.code==='KeyH'||(e.code==='Escape'&&!guide&&(photo||stepTo?.photo))){
    e.preventDefault();if(!e.repeat)showPhoto();return
  }
@@ -5728,6 +5831,7 @@ async function boot(){
  if(query.get('replay')==='ending')jumpEnding(false);
  else if(query.get('replay')==='receipt')jumpEnding(true);
  else if(query.get('replay')==='photo')showPhoto();
+ else if(query.get('replay')==='swing')jumpSwing();
  render();requestAnimationFrame(frame)
 }
 boot();
