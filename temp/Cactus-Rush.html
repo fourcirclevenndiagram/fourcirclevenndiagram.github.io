@@ -345,6 +345,43 @@ strong{color:#acecff}
  #savedList .watchSaved small{margin-left:0;grid-column:2}
  #savedList .savedRow button:not(.watchSaved){font-size:12px;padding:0 6px}
 }
+/* The review deck occupies the existing controls so the picture stays put. */
+#tools #timer{padding:0 2px;gap:4px;height:100%;border-radius:5px}
+#timer svg{width:15px;stroke:var(--aqua);stroke-width:2.2}
+#timer:hover #now{color:var(--aqua)}
+#tools.reviewing>:not(#play):not(#review){display:none}
+#tools.reviewing{gap:2px;background:linear-gradient(180deg,#21143b,#100b20);border-color:#8856cb}
+#review{display:flex;align-items:center;flex:auto;min-width:0;gap:clamp(1px,.55vw,8px);height:100%}
+#tools.reviewing button{height:100%;padding:0;min-width:clamp(36px,6vw,54px);font-size:13px;gap:4px}
+#tools.reviewing button:disabled{opacity:.34;cursor:default}
+#tools.reviewing button svg{width:21px}
+#review .frameStep{color:var(--aqua);background:#97ffda10;border:1px solid #95f9db40;height:84%}
+#review .frameStep:hover{background:#97ffda26}
+#review .frameStep:active{background:#97ffda3d}
+#review .secondStep{color:#d4bbff}
+#review .reverse{transform:scaleX(-1)}
+#reviewName{color:#cfadff;letter-spacing:.12em;font:italic 700 16px Title,sans-serif;margin:0 8px;white-space:nowrap}
+#dial{position:relative;min-width:0;flex:1;height:100%;touch-action:none;cursor:ew-resize;overflow:hidden;
+ background:linear-gradient(90deg,transparent,#38285988,transparent)}
+#dial:active{cursor:grabbing}
+#dial:focus{outline:none}
+#dial:focus-visible{box-shadow:inset 0 0 0 1px var(--aqua);border-radius:6px}
+#dialTicks{position:absolute;inset:0 0 3px;pointer-events:none;
+ background:linear-gradient(90deg,#e0ceff 2px,transparent 2px) calc(50% + 89px - var(--offset)) 100%/180px 15px repeat-x,
+ linear-gradient(90deg,#c6a4f6 1.5px,transparent 1.5px) calc(50% + 14px - var(--offset)) 100%/30px 10px repeat-x,
+ linear-gradient(90deg,#9f7bcb 1px,transparent 1px) calc(50% + 2px - var(--offset)) 100%/6px 6px repeat-x;
+ mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+#dial:after{content:'';position:absolute;bottom:1px;left:50%;width:2px;height:15px;background:var(--aqua);box-shadow:0 0 6px #63ffbc;transform:translateX(-1px)}
+#fineTime{position:absolute;top:calc(50% - 8px);left:50%;transform:translate(-50%,-50%);color:white;
+ font:700 clamp(12px,1.6vw,17px) Score,monospace;white-space:nowrap;letter-spacing:.04em}
+#fineTime b{color:var(--aqua)}
+#fineTime:after{content:'';display:block;position:absolute;top:100%;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:var(--aqua)}
+@media(max-width:800px),(max-height:440px){#reviewName{display:none}}
+@media(max-width:510px){
+ #tools #timer{gap:2px;padding:0 1px}#timer svg{width:12px}
+ #tools.reviewing{padding:0 2px;gap:0}#tools.reviewing button{min-width:35px;font-size:11px}
+ #review{gap:1px}#tools.reviewing .frameStep svg{width:18px}
+}
 </style>
 <script defer src="/lab-nav.js" data-work="cactus-rush"></script>
 </head>
@@ -354,7 +391,7 @@ strong{color:#acecff}
 <nav id="tools" aria-label="Playback">
 <button id="play" aria-label="Pause" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="glyph" d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button>
 <button id="backward" aria-label="Back ten seconds" title="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.6 8"/><text x="7" y="16" font-size="9" fill="currentColor" stroke="none">10</text></svg></button>
-<div id="timer"><span id="now">00:00</span><span id="duration"></span></div>
+<button id="timer" title="Pause for frame review (, / .)" aria-label="Pause for frame review" aria-controls="review"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6m-3-3v6"/></svg><span id="now">00:00</span><span id="duration"></span></button>
 <div id="timeline"><div class="track"><div id="fill"></div></div><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><output id="bubble"></output><input id="seek" type="range" min="0" max="100" step="0.01" value="0" aria-label="Race timeline"></div>
 <button id="list" title="Jump to a chapter (1–9)" aria-label="Chapters" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 5h2v2H3zm6 1h12M3 11h2v2H3zm6 1h12M3 17h2v2H3zm6 1h12"/></svg></button>
 <button id="speed" title="Playback speed (S)" aria-label="Playback speed">1×</button>
@@ -363,6 +400,17 @@ strong{color:#acecff}
 <button id="fresh" title="New race (N)" aria-label="New race"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1.3 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></svg><span>New race</span></button>
 <button id="info" title="Race guide" aria-label="Race guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg></button>
 <button id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
+<div id="review" role="group" aria-label="Frame review" hidden>
+ <span id="reviewName">FRAME REVIEW</span>
+ <button class="secondStep" id="minusSec" aria-label="Back one second" title="Back one second">−1s</button>
+ <button class="frameStep" id="prevFrame" aria-label="Previous frame" title="Previous frame (,)"><svg class="reverse" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7Z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg></button>
+ <div id="dial" role="slider" aria-label="Drag to review frame by frame" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1" tabindex="0" title="Drag the ruler or use the arrow keys">
+  <div id="dialTicks"></div><span id="fineTime"><span id="fineSec"></span><b id="fineMs"></b></span>
+ </div>
+ <button class="frameStep" id="nextFrame" aria-label="Next frame" title="Next frame (.)"><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7Z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg></button>
+ <button class="secondStep" id="plusSec" aria-label="Forward one second" title="Forward one second">+1s</button>
+ <button id="closeReview" title="Return to timeline (Esc)" aria-label="Close frame review and stay paused"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+</div>
 </nav>
 <div id="wait"><b>CACTUS <em>RUSH</em></b><i></i><small id="loadingText">Preparing six events</small><button hidden id="retryRace">New race</button></div>
 <dialog id="chapters"><button id="doneChapters" aria-label="Close chapters">×</button><h1>CHAPTERS</h1><div id="chapterList"></div></dialog>
@@ -444,6 +492,8 @@ strong{color:#acecff}
 <li><strong>Longest chain</strong> counts distinct marbles in linked impacts within 0.42 seconds of the first hit. The first striker holds the record.</li>
 <li><strong>Most water</strong> counts drops from harvesters and dew pickups collected by one marble.</li></ul>
 <h2>REPLAY</h2>
+<p>Tap the timer to pause for <strong>Frame Review</strong>. Drag the ruler left to advance or right to rewind. The inner buttons step by 1/30 of a second, the outer buttons by one second. The clock shows milliseconds. Use Play to resume or × to keep the picture paused.</p>
+<p>Press comma or period to step backward or forward. While reviewing, use the arrow keys for single frames, Page Up or Page Down for one second and Escape to return to the timeline.</p>
 <p>Gold diamonds on the timeline mark featured moments. Press <strong>[</strong> or <strong>]</strong> to go to the previous or next one in Auto view.</p>
 <p>Drag the timeline to revisit any moment. Open Chapters or press 1–9 to jump. Press 6 for the flood, 7 for the title clinch, 8 for standings or 9 for awards. During races you can follow the field, chase the leader, watch a whole sector or see the map and all 20 positions. The camera follows all 20 marbles along the glass transfer lanes. Water Heist and Cactus Pinball share the east wall with their next sectors. Flood Escape opens on the west side of Bloom Basin.</p>
 <p>Space pauses. Arrow keys skip five seconds. C changes the camera, S changes speed and F toggles fullscreen. New race shuffles the grid and machine timing.</p>
@@ -6104,6 +6154,7 @@ function generate(seed,flow){
 }
 async function fresh(requested=null){
  if(loading&&race)return;
+ closeReview(false);
  loading=true;$('loadingText').textContent='Preparing six events';$('wait').hidden=false;unit.classList.remove('hidebar');
  const code=requested??('F-'+crypto.getRandomValues(new Uint32Array(1))[0]);
  const flow=typeof code==='string',seed=flow?Number(code.slice(2)):code;
@@ -6132,6 +6183,7 @@ async function fresh(requested=null){
  $('wait').hidden=true;statusIcon();draw();wake()
 }
 function statusIcon(){
+ if(running&&!review.hidden)closeReview(false);
  $('glyph').setAttribute('d',running?'M5 3h5v18H5zM14 3h5v18h-5z':'M6 3 21 12 6 21Z');
  $('play').setAttribute('aria-label',running?'Pause':clock>=race.duration?'Replay':'Play')
 }
@@ -6144,6 +6196,7 @@ function draw(){
   $('view').title=inRace?'Camera (C)':'Automatic event camera';
   $('view').setAttribute('aria-label',inRace?'Camera '+types[cam]:'Automatic event camera')
  }
+ if(!review.hidden)syncReview();
  seek.value=clock;$('fill').style.width=clock/race.duration*100+'%';$('now').textContent=fmt(clock);
  seek.setAttribute('aria-valuetext',fmt(clock)+' of '+fmt(race.duration))
 }
@@ -6179,6 +6232,90 @@ function changeSpeed(){
  let speeds=[.25,.5,1,1.5,2,4];speed=speeds[(speeds.indexOf(speed)+1)%speeds.length];
  $('speed').textContent=speed+'×';wake()
 }
+// Review moves along the presentation clock, including the slow-motion shot.
+// The solver and its saved 30 Hz samples are read-only.
+const review=$('review'),dial=$('dial'),tickWidth=6;
+let dragReview=null,reviewRAF=0,reviewBase=0,reviewFrame=0;
+function syncReview(){
+ // Keep an integer frame count relative to the exact point of entry,
+ // so repeated stepping returns to the same side of a scoring boundary.
+ if(clock!==reviewBase+reviewFrame/FPS){reviewBase=clock;reviewFrame=0}
+ const ms=Math.round(clock*1000),stamp=fmt(ms/1000),frac='.'+String(ms%1000).padStart(3,'0');
+ $('fineSec').textContent=stamp;$('fineMs').textContent=frac;
+ dial.setAttribute('aria-valuenow',String(clock));
+ dial.setAttribute('aria-valuetext',stamp+frac);
+ const offset=(clock*FPS%FPS)*tickWidth;
+ $('dialTicks').style.setProperty('--offset',offset+'px');
+ $('minusSec').disabled=$('prevFrame').disabled=clock<=0;
+ $('plusSec').disabled=$('nextFrame').disabled=clock>=race.duration
+}
+function openReview(){
+ if(loading||!race||!review.hidden||scrubbing)return;
+ running=false;statusIcon();wake();
+ review.hidden=false;$('tools').classList.add('reviewing');
+ dial.setAttribute('aria-valuemax',String(race.duration));
+ syncReview();dial.focus({preventScroll:true})
+}
+function stopDrag(){
+ const d=dragReview;dragReview=null;
+ cancelAnimationFrame(reviewRAF);reviewRAF=0;
+ if(d&&dial.hasPointerCapture(d.id))dial.releasePointerCapture(d.id)
+}
+function closeReview(focus){
+ if(review.hidden)return;
+ stopDrag();review.hidden=true;$('tools').classList.remove('reviewing');
+ if(focus)$('timer').focus({preventScroll:true})
+}
+function reviewAt(t){
+ if(loading||review.hidden)return;
+ // Round off cancellation noise after a step back to a time boundary.
+ t=t<1e-9?0:t>race.duration-1e-9?race.duration:t;
+ if(t!==clock)jump(t);else syncReview()
+}
+function stepReview(frames){
+ if(review.hidden)return;
+ stopDrag();reviewFrame+=frames;reviewAt(reviewBase+reviewFrame/FPS)
+}
+$('timer').onclick=openReview;
+$('closeReview').onclick=()=>closeReview(true);
+$('prevFrame').onclick=()=>stepReview(-1);
+$('nextFrame').onclick=()=>stepReview(1);
+$('minusSec').onclick=()=>stepReview(-FPS);
+$('plusSec').onclick=()=>stepReview(FPS);
+dial.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0||dragReview||review.hidden)return;
+ dial.setPointerCapture(e.pointerId);
+ dragReview={id:e.pointerId,x:e.clientX,origin:reviewBase,first:reviewFrame,frames:0,moved:false}
+});
+function seekRuler(d){
+ reviewBase=d.origin;reviewFrame=d.first+d.frames;
+ reviewAt(reviewBase+reviewFrame/FPS)
+}
+function shiftRuler(e){
+ const d=dragReview;if(!d||e.pointerId!==d.id)return;
+ const dx=d.x-e.clientX;
+ if(Math.abs(dx)>=tickWidth/2)d.moved=true;
+ d.frames=Math.round(dx/tickWidth);
+ // Keep up with fast touch input without rendering every intermediate event.
+ if(!reviewRAF)reviewRAF=requestAnimationFrame(()=>{
+  reviewRAF=0;if(d===dragReview)seekRuler(d)
+ })
+}
+dial.addEventListener('pointermove',shiftRuler);
+dial.addEventListener('pointerup',e=>{
+ const d=dragReview;if(!d||e.pointerId!==d.id)return;
+ shiftRuler(e);
+ if(!d.moved){
+  const rect=dial.getBoundingClientRect();
+  d.frames=Math.round((e.clientX-rect.left-rect.width/2)/tickWidth)
+ }
+ stopDrag();seekRuler(d)
+});
+for(const type of ['lostpointercapture','pointercancel'])dial.addEventListener(type,e=>{
+ if(dragReview?.id===e.pointerId)stopDrag()
+});
+window.addEventListener('blur',stopDrag);
+
 function hint(e){
  if(!race)return;const k=seek.getBoundingClientRect(),u=clamp((e.clientX-k.left)/k.width);
  $('bubble').style.left=100*u+'%';showHint(race.duration*u)
@@ -6206,6 +6343,14 @@ $('tools').addEventListener('pointerdown',wake);
 document.addEventListener('visibilitychange',()=>{latest=performance.now()});
 document.addEventListener('keydown',e=>{
  if(guide.open||desk.open||$('chapters').open||loading||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.key===','||e.key==='.'){
+  e.preventDefault();openReview();stepReview(e.key===','?-1:1);return
+ }
+ if(!review.hidden){
+  if(e.key==='Escape'){e.preventDefault();closeReview(true);return}
+  const frames={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1,PageUp:FPS,PageDown:-FPS}[e.key];
+  if(typeof frames==='number'){e.preventDefault();stepReview(frames);return}
+ }
  if(/^[1-9]$/.test(e.key)){e.preventDefault();goChapter(+e.key-1);return}
  const actions={'[':()=>jumpMoment(-1),']':()=>jumpMoment(1),' ':toggle,ArrowLeft:()=>jump(clock-5),ArrowRight:()=>jump(clock+5),Home:()=>jump(0),End:()=>jump(race.duration),c:camera,r:openDesk,s:changeSpeed,n:()=>fresh(),f:fullscreen,Escape:()=>{unit.classList.remove('full');setup()}};
  const action=actions[e.key.length===1?e.key.toLowerCase():e.key];if(action){e.preventDefault();action()}
