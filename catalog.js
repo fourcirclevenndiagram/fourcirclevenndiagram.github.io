@@ -254,7 +254,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "네 팀의 구슬 20알이 러너 3장을 누비는 7연전! 폐러너 분쇄, 몬스터 관절 파괴, 데칼 부착 등 미니게임 6종의 성적이 다음 레이스의 장치를 바꿔요.",
+      "desc": "네 팀의 구슬 20알이 러너 3장을 누비는 8연전! 미니게임 8종에서 장치를 얻고, 포장한 키트로 마지막 레이스의 벨트를 가동하세요. 탈출한 몬스터의 장갑과 코어를 깨면 다음 컵에 보너스가 이어져요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -278,14 +278,21 @@ window.JJ_CATALOG = {
         "미니게임",
         "Plastic Crusher",
         "Joint Breaker",
-        "Decal Hunter"
+        "Decal Hunter",
+        "박스아트",
+        "포장",
+        "컨베이어",
+        "보스전",
+        "코어",
+        "Box Art",
+        "Monster Rebellion"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
-      "updated": "2026-12-24",
-      "updatedTime": "09:03:40"
+      "updated": "2026-12-25",
+      "updatedTime": "11:44:51"
     },
     {
       "id": "consensus-war",
