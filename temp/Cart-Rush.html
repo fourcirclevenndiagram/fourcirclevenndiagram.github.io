@@ -28,7 +28,7 @@ button:focus-visible,[role=slider]:focus-visible{outline:2px solid #d7ff4b;outli
 </head>
 <body>
 <main>
-<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
+<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
 <nav aria-label="Replay controls"></nav>
 </main>
 <script>
@@ -4410,7 +4410,7 @@ function dock(r){
 function paintBonusHeader(d,t,award){
  const G=d.game,k=G.kind,col=bonusHue[k];
  const history=award?G.bonus:[0,0,0,0];
- header(d.id,20,award?d.sum:d.afterRace,history);
+ header(d.id,20,award?d.sum:d.afterRace,history,d.finals);
  rect(390,0,492,98,0,shade(0,0,0,100,'#20143b','#120b2d','#120b2a'));
  badge(k,452,50,k===7?.83:.9);
  letters((d.id===COUNT-1?'GRAND FINALE':'BONUS')+'   /   AISLE '+tiny(d.id+1),526,27,17,col,2.4);
@@ -4568,11 +4568,14 @@ for(const card of pickCards)for(const btn of card.buttons){
  addJump(btn,card.title+' after aisle '+(btn.id+1),()=>pickBonus(btn.id))
 }
 addJump({x:1720,y:38,w:102,h:92},'Close bonus replay',()=>act('bonus'));
+const photoLink={x:103,y:876,w:572,h:69};
+addJump(photoLink,'Closest photo finish',showPhoto);
 const victoryLink={x:706,y:876,w:524,h:69},receiptLink={x:1250,y:876,w:566,h:69};
 addJump(victoryLink,'Victory parade',()=>jumpEnding(false));
 addJump(receiptLink,'Final receipt',()=>jumpEnding(true));
 // A jump always uses this race's packets, even before the simulation has finished.
 function jumpEnding(receipt){
+ leavePhoto();
  bonusMenu=guide=drag=false;hint=null;hover='';dirty=true;last=0;
  paused=receipt;
  const offset=receipt?PRINTED+.05:0;
@@ -4583,7 +4586,7 @@ function bonusPicker(){
  rect(0,0,W,988,0,'#09031fee');
  rect(57,24,1806,935,36,shade(0,25,0,941,'#2b1953','#170e30','#160c2f'),'#9778cf',3);
  txt('BONUS REPLAY',109,82,60,snow,'left','Italic');
- txt('Choose a round or skip to the ending.   Keys 1–8 select a game.',587,86,26,'#d7c9f7','left','Display',1060);
+ txt('Keys 1–8 select a game.   H replays the closest finish.',587,86,26,'#d7c9f7','left','Display',1060);
  rect(1735,48,70,69,15,'#382353','#9577b7',2);
  txt('×',1770,80,53,snow,'center','Display');
  const curr=locate(player);
@@ -4608,7 +4611,12 @@ function bonusPicker(){
      txt(label,b.x+b.w*.5,b.y+b.h*.5+1,27,color,'center','Board',b.w-30);
    }
  }
- txt('Points by place     +15   /   +10   /   +6   /   +3',109,912,24,acid);
+ rect(photoLink.x,photoLink.y,photoLink.w,photoLink.h,14,shade(0,876,0,945,'#e2ff81',acid),snow,1.5);
+ chequer(153,911,.89);
+ txt('PHOTO FINISH',188,912,35,ink,'left','Italic',238);
+ txt(ready?'AISLE '+tiny(closestFinish().id+1):'CLOSEST',559,911,23,ink,'right','Board');
+ rect(585,890,66,41,9,ink);
+ txt('H',618,911,24,acid,'center','Board');
  for(const [box,label,key] of [[victoryLink,'VICTORY PARADE','V'],[receiptLink,'FINAL RECEIPT','End']]){
    const {x,y,w,h}=box,parade=box===victoryLink,col=parade?'#ffe584':snow;
    rect(x,y,w,h,14,shade(0,y,0,y+h,...(parade?['#64401e','#43233d']:['#422c72','#261946'])),parade?'#ffcd61':'#9372dd',2);
@@ -4624,6 +4632,7 @@ function bonusPicker(){
 }
 
 function pickBonus(id){
+ leavePhoto(false);
  bonusMenu=guide=false;hint=null;hover='';dirty=true;last=0;
  if(data[id])seekTo(data[id].start+data[id].run+.55);
  else stepTo={bonus:id};
@@ -4659,6 +4668,120 @@ const modes=[
 const sliderStart=427,sliderEnd=1300,barWidth=sliderEnd-sliderStart;
 const fullOK=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 const buttons={};
+// A highlight reads the existing finish order and samples the same 60 Hz frames.
+// Never round a gap before comparing it or derive a result from screen pixels.
+const finishGap=d=>d.rank[1][1]-d.rank[0][1];
+function gapLabel(d){
+ const gap=finishGap(d);
+ return gap>0&&gap<.0001?'<0.1 ms':gap<1?(gap*1000).toFixed(1)+' ms':gap.toFixed(4)+' s'
+}
+function closestFinish(){
+ return data.reduce((best,d)=>finishGap(d)<finishGap(best)?d:best)
+}
+let photo=null;
+function leavePhoto(resume=true){
+ if(stepTo?.photo)stepTo=null;
+ if(photo){
+   if(resume)player=photo.returnAt;
+   speed=photo.speed;paused=photo.paused;photo=null
+ }
+ last=0;dirty=true
+}
+function showPhoto(){
+ guide=bonusMenu=drag=false;hint=null;hover='';dirty=true;last=0;
+ if(photo||stepTo?.photo){leavePhoto();return}
+ if(!ready){stepTo={photo:true};return}
+ stepTo=null;
+ const d=closestFinish(),start=d.start+max(d.wait,d.rank[0][1]-.94);
+ const second=d.start+d.rank[1][1];
+ photo={returnAt:player,paused,speed,start,end:min(d.start+d.run,second+.38),
+        capture:second+.015,hold:0,captured:false};
+ player=start;paused=false;speed=.25
+}
+const photoExit=document.createElement('button');
+photoExit.hidden=true;
+photoExit.style.cssText='left:80.52%;top:12.1%;width:16.6%;height:6.2%;bottom:auto;border-radius:14px';
+photoExit.setAttribute('aria-label','Return from photo finish');
+photoExit.setAttribute('aria-keyshortcuts','H Escape');
+photoExit.onclick=()=>{photoExit.blur();leavePhoto()};
+wrapper.appendChild(photoExit);
+
+function finishBanner(d,t){
+ // Only reveal the margin after both marbles have crossed.
+ const age=t-d.rank[1][1];
+ if(age<0||age>2.9||finishGap(d)>.25)return;
+ const a=entries[d.rank[0][0]],b=entries[d.rank[1][0]];
+ c.save();c.globalAlpha=ease(age/.12)*ease((2.9-age)/.2);
+ rect(510,3,369,91,0,shade(0,3,0,94,'#20143b','#120b2d','#120b2a'));
+ letters('PHOTO FINISH',526,26,18,acid,2.4);
+ orb(a.team,a.num,549,64,19);txt('#'+(a.num+1),577,65,24,COL[a.team],'left','Board');
+ orb(b.team,b.num,653,64,19);txt('#'+(b.num+1),681,65,24,COL[b.team],'left','Board');
+ txt(gapLabel(d),863,62,36,snow,'right','Board',128);
+ c.restore()
+}
+function finishCamera(d,r,t,marbles,events,first,apertures){
+ const active=t>=d.rank[1][1];
+ const x=55,y=221,w=1196,h=690,z=2.5,lineX=x+w-245,cy=y+h/2;
+ const accent=active?acid:'#bda9ff';
+ rect(0,Y,W,H,0,shade(0,Y,W,Y+H,'#271646','#120c29','#23143d'));
+ txt('PHOTO FINISH',57,163,59,snow,'left','Italic');
+ rect(441,139,193,48,10,'#413067','#8b71cb',1.5);
+ disk(464,163,7,paused?'#ffe180':'#ff526f');
+ txt(paused?'PAUSED':photo.hold?'FREEZE':'REPLAY',483,164,23,snow,'left','Board');
+ txt(speed+'×',618,164,21,acid,'right','Board',57);
+ txt('Closest finish of all 27 aisles',673,165,28,'#d6c4f8');
+ rect(1546,131,319,66,14,'#382653','#9171bd',2);
+ txt('BACK TO RACE',1569,164,29,snow,'left','Italic',212);
+ rect(1791,144,55,40,9,'#160d29');
+ txt('H',1818,165,24,acid,'center','Board');
+ // The lens is a crop of the real track, including the gate, machines and trails.
+ rect(x-4,y-4,w+8,h+8,26,'#11091f','#9d82cb',3);
+ c.save();rect(x,y,w,h,22,'#120c22');c.clip();
+ c.translate(lineX,cy);c.scale(z,z);c.translate(-finishX,-Y-r.exit);
+ drawBoard(r,0,t,1,d,marbles,first,apertures);
+ line(finishX,Y+r.exit-110,finishX,Y+r.exit+110,'#140e28',2.8);
+ line(finishX,Y+r.exit-110,finishX,Y+r.exit+110,acid,1.2);
+ drawBalls(marbles,events);
+ for(const b of marbles){
+   if(b.x<finishX-410||abs(b.y-r.exit)>156)continue;
+   disk(b.x,Y+b.y,8.4,'#100729df','#ffffffbd',.65);
+   txt(b.num+1,b.x,Y+b.y+.65,11,snow,'center','Board')
+ }
+ c.restore();
+ for(const side of [-1,1]){
+   const p=cy+side*(h/2-9);
+   poly([lineX-17,p,lineX+17,p,lineX,p-side*23],acid,ink,2)
+ }
+ const rx=1290,rw=575;
+ rect(rx,y,rw,h,24,shade(rx,y,rx,y+h,'#37225c','#211438','#19102e'),'#71559b',2);
+ letters('FINISH MARGIN',rx+38,277,21,accent,3);
+ txt(active?gapLabel(d):'—',rx+34,351,88,active?snow:'#7f6b9c','left','Italic',492);
+ line(rx+37,414,rx+rw-37,414,'#725995',2);
+ for(let i=0;i<2;i++){
+   const [id,stamp]=d.rank[i],b=entries[id],v=459+175*i,hit=t>=stamp;
+   const col=hit?COL[b.team]:'#a891c4';
+   letters(i?'SECOND':'FIRST',rx+39,v,19,col,2);
+   if(hit){
+     orb(b.team,b.num,rx+72,v+69,32);
+     txt(TEAM[b.team]+'  #'+(b.num+1),rx+129,v+68,42,snow,'left','Italic',233);
+     txt((stamp-d.wait).toFixed(4)+' s',rx+rw-36,v+70,28,col,'right','Board',148)
+   }else{
+     disk(rx+72,v+69,29,'#211535','#735791',2);
+     txt('Awaiting finish',rx+129,v+68,30,'#ab96cb')
+   }
+   line(rx+37,v+126,rx+rw-37,v+126,'#533e73',2)
+ }
+ txt('Timed from gate release',rx+37,808,22,'#cdb9ed');
+ txt('Marble centers decide the order.',rx+37,852,24,snow,'left','Display',498);
+ const f=clamp((player-photo.start)/(photo.end-photo.start));
+ rect(x,946,w,7,4,'#594073');rect(x,946,w*f,7,4,acid);
+ for(const [,stamp] of d.rank.slice(0,2)){
+   const px=x+w*(d.start+stamp-photo.start)/(photo.end-photo.start);
+   line(px,940,px,958,t>=stamp?snow:'#ac92db',3)
+ }
+ txt(paused?'Resume to continue':'Returns automatically',rx+rw,949,22,'#c9b2e8','right');
+}
+
 function chequer(x,y,s){
  place(x,y);c.scale(s,s);
  line(-13,18,-13,-16,'#dbd6ff',3);
@@ -4675,7 +4798,11 @@ function title(x,y,s=1){
  txt('RUSH',221,9,58,acid,'left','Italic',115);
  c.restore()
 }
-function header(id,finished,pts,history){
+function leaderMask(pts,wins){
+ const lead=max(...pts),best=max(...wins.map((n,i)=>pts[i]===lead?n:-1));
+ return pts.map((v,i)=>lead>0&&v===lead&&wins[i]===best)
+}
+function header(id,finished,pts,history,wins){
  const group=floor(id/9),col=accents[group];
  rect(0,0,W,Y,0,shade(0,0,0,Y,'#20143b','#120b2d','#120b2a'));
  line(0,Y-1,W,Y-1,'#75549e',2);
@@ -4689,9 +4816,9 @@ function header(id,finished,pts,history){
  c.restore();
  letters(areas[group]+'   •   ZONE '+(group+1)+' / 3',524,28,16.5,col,1.25);
  txt(names[id].toUpperCase(),522,62,40,snow,'left','Italic',345);
- const lead=max(...pts);
+ const crowns=leaderMask(pts,wins);
  for(let i=0;i<4;i++){
-   const x=895+i*213,cl=COL[i],top=lead>0&&pts[i]===lead;
+   const x=895+i*213,cl=COL[i],top=crowns[i];
    place(x,12);
    poly([8,0,207,0,198,76,0,76],shade(0,0,0,76,cl+'29',cl+'0b'),cl+(top?'c8':'4d'),1.8);
    poly([8,0,13,0,5,76,0,76],cl);
@@ -4827,7 +4954,7 @@ function guideCard(){
  letters('REPLAY',260,742,23,acid,3);
  txt('Space   Play / pause     •     ←  →   Skip 5 s',260,786,21,snow,'left','Display',462);
  txt('P / N   Change aisle    •    ,  .   Step one frame',260,817,21,snow,'left','Display',462);
- txt('B   Bonus replay     •     1-8   Jump to a bonus game',260,848,21,acid,'left','Display',462);
+ txt('B   Bonuses    •    1–8   Game    •    H   Photo finish',260,848,21,acid,'left','Display',462);
  line(763,240,763,849,'#624789',2);
  letters('MARKET MACHINES',820,252,23,acid,3);
  txt('8 of each',1653,252,22,'#d1bfef','right');
@@ -5386,7 +5513,10 @@ function render(){
  }
  c=g;c.lineCap=c.lineJoin='round';
  c.fillStyle='#0d071d';c.fillRect(0,0,W,1080);
- if(d?.id===COUNT-1 && clock>=d.len){
+ if(photo){
+   finishCamera(d,r,t,marbles,events,first,apertures);
+   header(id,done,scores,gains,wins)
+ }else if(d?.id===COUNT-1 && clock>=d.len){
    const elapsed=clock-d.len;
    if(elapsed<.6)bonusScene(d,r,marbles);
    resultsCard(d.sum,d.finals,elapsed,d.bonusTotal)
@@ -5398,10 +5528,13 @@ function render(){
  if(pan>0){place(W,Y);dock(r);c.restore()}
   drawBalls(marbles,events);
  c.restore();
- header(id,done,scores,gains);
+ header(id,done,scores,gains,wins);
+ if(d&&end<0)finishBanner(d,t);
  if(d?.game&&end>=0)bonusPill(d,false);
 
  }
+ const hideExit=!photo||bonusMenu||guide;
+ if(photoExit.hidden!==hideExit)photoExit.hidden=hideExit;
  if(picker.hidden===bonusMenu){
     picker.hidden=!bonusMenu;
     buttons.bonus.setAttribute('aria-expanded',String(bonusMenu));
@@ -5431,11 +5564,12 @@ function receive(d){
  if(d.game)for(let i=0;i<4;i++){d.sum[i]+=d.game.bonus[i];d.bonusTotal[i]+=d.game.bonus[i]}
  data.push(d);ready=data.length===COUNT;
  if(stepTo!==null){
-   if(stepTo.bonus!==undefined&&data[stepTo.bonus]){const entry=data[stepTo.bonus];player=entry.start+entry.run+.55;stepTo=null}
+   if(stepTo.photo&&ready){stepTo=null;showPhoto()}
+   else if(stepTo.bonus!==undefined&&data[stepTo.bonus]){const entry=data[stepTo.bonus];player=entry.start+entry.run+.55;stepTo=null}
    else if(stepTo.id!==undefined&&data[stepTo.id]){player=data[stepTo.id].start;stepTo=null}
-   else if(stepTo.seconds!==undefined&&(stepTo.seconds<=d.end||ready)){player=min(stepTo.seconds,status());stepTo=null}
+   else if(stepTo.seconds!==undefined&&(stepTo.seconds<=d.end||ready)){setSeekPosition(stepTo.seconds);stepTo=null}
    else if(stepTo.fraction!==undefined&&(stepTo.fraction*status()<=d.end||ready)){
-    player=stepTo.fraction*status();stepTo=null
+    setSeekPosition(stepTo.fraction*status());stepTo=null
    }else if(stepTo.outro!==undefined&&ready){player=d.end+stepTo.outro;stepTo=null;last=0}
  }
  dirty=true;
@@ -5471,16 +5605,28 @@ function buildRace(run){
  }catch(e){fallback()}
 }
 function newRace(number){
+ leavePhoto(false);
  stopWorker();token++;
  seed=number>>>0;data=[];ready=false;player=clock=0;bonusMenu=guide=paused=drag=false;
  entries=lineup(seed);cache.clear();stepTo=null;last=0;failed='';dirty=true;
  buildRace(token)
 }
-function seekTo(t,relative=false){
+// An explicit seek to the last frame holds the receipt. Natural playback still loops.
+function setSeekPosition(t){
+ const duration=status();
+ player=clamp(t,0,duration);
+ if(ready&&player>=duration&&!drag)paused=true
+}
+function seekTo(t,relative=false,frameStep=false){
+ if(photo&&(!frameStep||t<photo.start||t>=photo.end))leavePhoto(false);
+ if(frameStep){
+   paused=true;
+   if(photo){photo.captured=t>=photo.capture;photo.hold=0}
+ }
  stepTo=null;
  const end=data.at(-1)?.end??4.92;
  if(!ready&&t>end){stepTo=relative?{fraction:clamp(t/status())}:{seconds:t}}
- else player=clamp(t,0,status());
+ else setSeekPosition(t);
  bonusMenu=guide=false;dirty=true
 }
 function goTo(id){
@@ -5524,20 +5670,28 @@ for(const [id,l,w,label,hotkey] of modes){
    el.setAttribute('role','slider');el.tabIndex=0;el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','1000');
    el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);drag=true;hint=progressFrom(e);seekTo(hint*status(),true)};
    el.onpointermove=e=>{hint=progressFrom(e);if(drag)seekTo(hint*status(),true);dirty=true};
-   el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{drag=false;hint=null;hover='';last=0;dirty=true};
+   el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{
+     if(!drag)return;
+     drag=false;if(ready&&player>=status())paused=true;
+     hint=null;hover='';last=0;dirty=true
+   };
  }else el.onclick=()=>{act(id);el.blur()}
 }
 screen.onclick=e=>{if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'&&bonusMenu){act('bonus');return}
+ if(e.code==='KeyH'||(e.code==='Escape'&&!guide&&(photo||stepTo?.photo))){
+   e.preventDefault();if(!e.repeat)showPhoto();return
+ }
+ if(e.target===photoExit&&(e.code==='Space'||e.code==='Enter'))return;
  if(bonusMenu&&picker.contains(e.target)&&(e.code==='Space'||e.code==='Enter'))return;
  if(/^(Digit|Numpad)[1-8]$/.test(e.code)){e.preventDefault();if(!e.repeat)findBonus(Number(e.code.slice(-1))-1);return}
  const k=e.code,a={KeyB:'bonus',KeyI:'help',KeyS:'rate',KeyR:'new',KeyF:'full',Space:'play',KeyP:'back',KeyN:'next',Home:'again'}[k];
  if(k==='Escape'&&guide){act('help');return}
  if(a){if(!e.repeat)act(a)}
  else if(k==='ArrowRight'||k==='ArrowLeft')seekTo(player+(k==='ArrowRight'?1:-1)*(e.shiftKey?15:5));
- else if(k==='Period'||k==='Comma'){paused=true;seekTo(player+(k==='Period'?1:-1)/FPS)}
+ else if(k==='Period'||k==='Comma'){seekTo(player+(k==='Period'?1:-1)/FPS,false,true)}
  else if(k==='End'||k==='KeyV'){if(!e.repeat)jumpEnding(k==='End')}
  else return;
  e.preventDefault();
@@ -5546,8 +5700,13 @@ function frame(now){
  const dt=last?clamp((now-last)*.001,0,.145):0;last=now;
  if(!document.hidden){
    if(!drag&&!paused&&!guide&&!bonusMenu&&!stepTo){
-     player+=dt*speed;
-     if(!ready)player=min(player,data.at(-1)?.end??4.93);
+     if(photo&&photo.hold>0)photo.hold=max(0,photo.hold-dt);
+     else player+=dt*speed;
+     if(photo&&!photo.captured&&player>=photo.capture&&player<photo.end){
+       photo.captured=true;player=photo.capture;photo.hold=1.65
+     }
+     if(photo&&player>=photo.end)leavePhoto();
+     else if(!ready)player=min(player,data.at(-1)?.end??4.93);
      else if(player>=status())newRace(randomSeed());
      dirty=true
    }
@@ -5557,7 +5716,7 @@ function frame(now){
      screen.width=round(W*scale);screen.height=round(1080*scale);g.setTransform(scale,0,0,scale,0,0);dirty=true
    }
    if(dirty)render();
-   if(!drag&&(!stepTo||!ready))warm(locate(player)+1)
+   if(!drag&&!photo&&(!stepTo||!ready))warm(locate(player)+1)
  }
  requestAnimationFrame(frame)
 }
@@ -5568,6 +5727,7 @@ async function boot(){
  newRace(q!==null&&/^\d+$/.test(q)?Number(q):randomSeed());
  if(query.get('replay')==='ending')jumpEnding(false);
  else if(query.get('replay')==='receipt')jumpEnding(true);
+ else if(query.get('replay')==='photo')showPhoto();
  render();requestAnimationFrame(frame)
 }
 boot();
