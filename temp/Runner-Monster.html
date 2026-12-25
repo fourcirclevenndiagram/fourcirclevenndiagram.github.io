@@ -620,6 +620,7 @@ function raceStep(){
  let old=rank[0];
  rank.sort((a,b)=>(a.place||21)-(b.place||21)||b.s-a.s);
  if(rank[0]!==old)stats.lead++;
+ if(!bay)logFront();
  stats.spread=max(stats.spread,rank[0].s-rank[19].s);
  while(unlocks.length<5&&rank[0].s>=checkpoints[unlocks.length].s)unlocks.push(time);
  if(effects)while(events.length&&events[0].t<time-1)events.shift();
@@ -2720,7 +2721,24 @@ const moduleNames=['POWER CLAW','WING JET','TAIL SWEEP','CORE BURST','HEAD SHIEL
 const factoryItems=items.map(d=>({...d})),factoryPads=pads.map(d=>({...d}));
 const zoneS=[1210,3240,A2+697,A2+2150,A3+1020,A3+2165,B1+505,B2+838,B3+453,C1+1740,C2+2020,C3+1920];
 let cup,bay,cam={x:1012,y:435,z:.849},showResult=0;
+// Race telemetry is read-only with respect to physics and scoring. Store physics
+// ticks, not render deltas, so replay and live views agree even at high speed.
+function logFront(){
+ const d=cup.front,b=rank[0];
+ if(!d.ticks&&b.s<START)return;
+ const last=d.runs.at(-1);
+ if(!last||last.i!==b.i){
+  d.runs.push({i:b.i,ti:b.ti,from:d.ticks});
+ }
+ d.ticks++;d.team[b.ti]++;
+ // Ignore momentary side-by-side rank flicker in the announcement only.
+ if(d.ticks-d.runs.at(-1).from===30&&d.confirmed!==b.i){
+  if(d.confirmed!==-1){d.changes++;d.flash=d.ticks}
+  d.confirmed=b.i;
+ }
+}
 function setupRace(){
+ cup.front={ticks:0,team:[0,0,0,0],runs:[],confirmed:-1,changes:0,flash:-500};
  let random=randomFn(cup.seed^(cup.round+1)*0x47a7b7),idx=0;
  items=factoryItems.map(orig=>{
   let d={...orig};
@@ -2796,7 +2814,7 @@ function bankRace(){
  let scores=teamStats.map(t=>t.score),places=teamStats.map(t=>finish.filter(b=>b.ti===t.i).map(b=>b.place));
  // A small finish record keeps review independent of later minigame positions.
  const podium=finish.slice(0,2).map(b=>({ti:b.ti,id:b.id,elapsed:b.end-cup.start}));
- cup.races.push({podium,gap:finish[1].end-finish[0].end,scores,places,first:finish[0].end-cup.start,last:finish[19].end-cup.start,lead:stats.lead,used:cup.activated.slice()});
+ cup.races.push({led:cup.front.team.slice(),changes:cup.front.changes,podium,gap:finish[1].end-finish[0].end,scores,places,first:finish[0].end-cup.start,last:finish[19].end-cup.start,lead:stats.lead,used:cup.activated.slice()});
  scores.forEach((v,i)=>cup.totals[i]+=v);
 }
 function bankGame(){
@@ -4163,7 +4181,7 @@ function drawBalls(){
   }
   if(b.flash>0)circ(b.x,b.y,R,'rgba(255,255,255,'+b.flash+')')
  }
- if(time>.08&&done==null&&!bay){
+ if(time>.08&&done==null&&!bay&&cup.front.ticks<1){
   let b=rank[min(19,finish.length)];
   if(visible(b,0)){
    seat(b.x,b.y-R-10-3*sin(6*time));
@@ -4973,6 +4991,94 @@ function finishTags(){
   restore()
  }
 }
+// Both rows identify real marbles. A length is one marble diameter measured
+// along the course centerline, including on bends and parallel lanes.
+function leadRibbon(d,x,y,w,h){
+ const n=d.ticks;
+ rect(x,y,w,h,'#483566');
+ if(!n)return;
+ d.runs.forEach((run,j)=>{
+  const end=d.runs[j+1]?.from??n;
+  const l=round(w*run.from/n),r=round(w*end/n);
+  if(r>l)rect(x+l,y,r-l,h,inks[run.ti])
+ })
+}
+function leadSummary(){
+ const d=cup.front;
+ labels('TIME IN FRONT',479,145,21,light,'Title','left',1.25);
+ for(let t=0;t<4;t++){
+  const x=709+t*209;
+  sphere(t,0,x,145,15);
+  labels(teams[t],x+26,145,20,inks[t],'Title','left',.45);
+  labels((d.team[t]/120).toFixed(1)+' s',x+174,145,19,light,'Mono','right');
+ }
+ leadRibbon(d,479,172,1074,8)
+}
+function drawDuel(){
+ const d=cup.front;
+ if(!d.ticks||bay||done)return;
+ const a=rank[0],b=rank[1],c=inks[a.ti],gap=max(0,a.s-b.s)/(R*2);
+ const hold=(d.ticks-d.runs.at(-1).from)/120;
+ const pulse=d.confirmed===a.i?clamp(1-(d.ticks-d.flash)/180):0;
+ // Fade only while the racing pack occupies the panel.
+ let alpha=ease(d.ticks/26);
+ for(let k=0;k<min(rank.length,6);k++){
+  let p=rank[k],x=800+(p.x-cam.x)*cam.z,y=427+(p.y-cam.y)*cam.z;
+  alpha*=1-.94*ease((x+45)/70)*ease((424-x)/100)*ease((310-y)/80)*ease((y-48)/70);
+ }
+ if(alpha<.02)return;
+ seat(26,110);g.globalAlpha=alpha;
+ plate(0,0,320,122,12,'#0f0a26ef',pulse?c:'#68519a',2);
+ plate(1,1,318,34,10,lin(0,0,300,0,c+(pulse?'80':'38'),'#140f32'));
+ for(let i=0;i<3;i++)chevron(16+i*10,18,6,i===2?light:c);
+ labels(pulse?'LEAD CHANGE':gap<1?'SIDE BY SIDE':'RACE LEAD',52,19,22,light,'Speed','left',.65);
+ labels('R0'+(cup.round+1),302,19,18,lav,'Title','right',1);
+ for(let k=0;k<2;k++){
+  let ball=rank[k],y=55+k*35;
+  labels('P'+(k+1),14,y,19,k?lav:orange,'Title');
+  sphere(ball.ti,ball.id,59,y,13);
+  labels(marbleName(ball),81,y,22,inks[ball.ti],'Title','left',.4);
+  const margin=gap<.05?'<0.1':gap.toFixed(1);
+  labels(k?margin+' LEN':'LED '+hold.toFixed(1)+' s',303,y,17,k&&gap<1?mint:light,'Mono','right')
+ }
+ leadRibbon(d,14,111,292,4);
+ restore()
+}
+function duelTags(){
+ const d=cup.front;
+ if(!d.ticks||bay||done)return;
+ let targets=[];
+ for(let k=0;k<2;k++){
+  const b=rank[k],x=800+(b.x-cam.x)*cam.z,y=427+(b.y-cam.y)*cam.z;
+  if(x<10||x>1590||y<99||y>752)continue;
+  // Pick a free side for each tab, keeping the marbles and the other tab visible.
+  let best=Infinity,u,v;
+  for(let [dx,dy] of [[0,-1],[0,1],[1,0],[-1,0],[.71,-.71],[-.71,-.71],[.71,.71],[-.71,.71]]){
+   const tx=x+dx*(32+R*cam.z),ty=y+dy*(26+R*cam.z);
+   if(tx<25||tx>1575||ty<108||ty>744)continue;
+   let cost=(dy===(k?1:-1)?0:abs(dy)===1?12:18);
+   for(let a of balls){
+    if(a===b)continue;
+    const ax=800+(a.x-cam.x)*cam.z,ay=427+(a.y-cam.y)*cam.z;
+    cost+=max(0,41+R*cam.z-hypot(ax-tx,(ay-ty)*1.24))
+   }
+   for(let other of targets)if(abs(tx-other.x)<48&&abs(ty-other.y)<30)cost+=1000;
+   if(cost<best){best=cost;u=tx;v=ty}
+  }
+  if(u===undefined)continue;
+  targets.push({x:u,y:v});
+  let c=inks[b.ti],len=hypot(u-x,v-y),t=(R*cam.z+1)/len;
+  const wirePath=[mix(x,u,t),mix(y,v,t),u,v];
+  wire(wirePath,black,5);wire(wirePath,c,2);
+  plate(u-19,v-12,38,24,6,'#100924f7',c,2);
+  labels(k?'P2':'P1',u,v+1,17,k?light:orange,'Title','center',.6);
+  if(!k&&b.i===d.confirmed&&d.ticks-d.flash<72){
+   let f=(d.ticks-d.flash)/72;
+   seat(x,y);g.globalAlpha=1-f;circ(0,0,R*cam.z+4+f*24,null,c,3);restore()
+  }
+ }
+ drawDuel()
+}
 function viewport(){
  rect(0,0,1600,900,black);
  let old=cam;
@@ -4988,7 +5094,7 @@ function viewport(){
    }
  }
  seat(800,427);g.scale(cam.z,cam.z);g.translate(-cam.x,-cam.y);
- background();flowArrows();modules();boosters();machines();overlayFloor();drawBalls();finishTags();restore();cam=old;
+ background();flowArrows();modules();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
  rect(0,90,1600,80,vertical(90,80,'#09042094','#09042000'));
  rect(0,707,1600,58,vertical(707,58,'#0d072400','#0d07248f'));
 }
@@ -5026,7 +5132,7 @@ function banners(){
   let n=unlocks.length,s=rank[0].s,partAge=n?time-unlocks[n-1]:200;
   if(partAge<2.4){
    let alpha=ease(partAge/.17)*ease((2.4-partAge)/.37);
-   seat(n===3?350:800,170-30*(1-alpha));g.globalAlpha=alpha;
+   seat(n===3?589:800,170-30*(1-alpha));g.globalAlpha=alpha;
    plate(-204,-62,408,124,18,'#110b2df2','#975bff',2);
    creature('beast',-128,0,125,(n-1+ease((partAge-.12)/.55))*.2,.72);
    labels(n===5?'BUILD COMPLETE':'PART 0'+n+'  /  05',-43,-21,19,mint,'Wide','left',1.5);
@@ -5036,8 +5142,9 @@ function banners(){
 }
 function baseMap(){
  rect(0,0,1600,900,'#100c27');
- labels('COURSE MAP',47,155,48,light,'Speed');
- labels('20 MARBLES    /    3 RUNNERS    /    1 CONTINUOUS TRACK',1553,155,18,lav,'Wide','right',1.2);
+ labels('COURSE MAP',47,139,44,light,'Speed');
+ labels(cup.front.changes+' LEAD CHANGE'+(cup.front.changes===1?'':'S'),49,179,18,lav,'Title','left',1.35);
+ leadSummary();
  let scale=.119;
  for(let j=0;j<3;j++){
   let x=45+j*511,y=204,w=486,h=364;
@@ -5200,9 +5307,13 @@ function results(){
  labels('CUP CHAMPION',370,183,23,light,'Wide','center',2);
  labels(teams[win],370,250,91,c,'Speed','center');
  soft(370,439,245,c+'36');creature('beast',370,459,341,1,(1+sin(showResult*3.5))/2);
- labels(cup.totals[win]+'  POINTS',370,666,43,light,'Speed','center');
+ labels(cup.totals[win]+'  POINTS',370,658,43,light,'Speed','center');
+ const led=cup.races.reduce((sum,row)=>sum+row.led[win],0)/120;
+ labels('TIME IN FRONT   /   '+stamp(led,true),370,701,20,c,'Title','center',1.1);
  labels('FINAL STANDINGS',637,198,48,light,'Speed');
- labels('8 RACES   /   8 MINI-GAMES',1452,201,20,lav,'Title','right',1.6);
+ labels('8 RACES   /   8 MINI-GAMES',1452,184,20,lav,'Title','right',1.6);
+ const swaps=cup.races.reduce((sum,row)=>sum+row.changes,0);
+ labels(swaps+' LEAD CHANGE'+(swaps===1?'':'S'),1452,216,18,mint,'Title','right',1.5);
  const headers=['R1','R2','R3','R4','R5','R6','R7','R8','BONUS','TOTAL'];
  const pos=i=>i<8?808+i*56:i===8?1290:1404;
  labels('TEAM',683,269,18,lav,'Wide');

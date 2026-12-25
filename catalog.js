@@ -254,7 +254,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "러너 3장 위에서 펼쳐지는 4팀 20구슬의 8연전! 포장과 보스전 등 미니게임 8종의 보상이 다음 경기에 이어져요. 결과 화면에서 FINISH를 누르면 가장 아슬아슬했던 결승을 슬로 모션으로 다시 볼 수 있어요.",
+      "desc": "4팀 20구슬의 8연전과 미니게임 8종! P1·P2로 선두 경쟁을 따라가고 지도에서 팀별 선두 시간을 확인해 보세요. 결과 화면의 FINISH로 가장 치열했던 결승을 다시 볼 수 있어요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -289,14 +289,17 @@ window.JJ_CATALOG = {
         "포토 피니시",
         "결승 판독",
         "슬로 모션",
-        "Photo Finish"
+        "Photo Finish",
+        "선두 교체",
+        "선두 경쟁",
+        "Lead Change"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-25",
-      "updatedTime": "11:54:36"
+      "updatedTime": "12:33:46"
     },
     {
       "id": "consensus-war",
