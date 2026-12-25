@@ -28,7 +28,7 @@ button:focus-visible,[role=slider]:focus-visible{outline:2px solid #d7ff4b;outli
 </head>
 <body>
 <main>
-<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Tap a team score or press L to focus its five marbles. Press B to choose a bonus game. Press C for a device chain replay. Press H for the closest photo finish. Press T for the bonus spotlight. Press J for the busiest checkout. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
+<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Tap a team score or press L to focus its five marbles. Press B to choose a bonus game. Press G on the final receipt to review all aisle scores. Press C for a device chain replay. Press H for the closest photo finish. Press T for the bonus spotlight. Press J for the busiest checkout. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
 <nav aria-label="Replay controls"></nav>
 </main>
 <script>
@@ -5656,6 +5656,101 @@ function victoryWordmark(t,x,hue,teams,settle){
  }
  c.restore();
 }
+// Receipt review reads only settled packets. Both leader rows use the same
+// points / aisle wins rule as the podium, including shared first places.
+let review=-1;
+function receiptReady(){
+ return ready&&!stepTo&&!photo&&!bonusMenu&&!guide&&player>=data.at(-1).end+PRINTED
+}
+function reviewRows(d){
+ const ranks=overallRanks(d.sum,d.finals),top=max(...d.sum);
+ return d.sum.map((total,i)=>({i,rank:ranks[i],base:d.base[i],race:d.afterRace[i]-d.base[i],
+   subtotal:d.afterRace[i],bonus:d.game.bonus[i],total,gap:top-total,wins:d.finals[i]}))
+   .sort((a,b)=>a.rank-b.rank)
+}
+function reviewSelect(id){
+ review=id;dirty=true;last=0;hint=null;hover='';
+ reviewKeys.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===id)))
+}
+function toggleReview(){
+ if(review>=0){reviewSelect(-1);return}
+ if(receiptReady())reviewSelect(COUNT-1)
+}
+function reviewPlay(bonus){
+ const d=data[review];if(!d)return;
+ reviewSelect(-1);seekTo(d.start+(bonus?d.game.begin-1:0));paused=false
+}
+const reviewMenu=document.createElement('section');
+reviewMenu.setAttribute('aria-label','Score review by aisle');
+reviewMenu.className='rounds';reviewMenu.hidden=true;
+wrapper.appendChild(reviewMenu);
+function reviewButton(host,label,x,y,w,h,fn){
+ const el=document.createElement('button');
+ el.setAttribute('aria-label',label);
+ el.style.cssText='left:'+100*x/W+'%;top:'+y/10.8+'%;width:'+100*w/W+'%;height:'+h/10.8+'%;bottom:auto';
+ el.onclick=()=>{el.blur();fn()};
+ host.appendChild(el);
+ return el
+}
+const ledgerKey=reviewButton(wrapper,'Score review',1125,849,530,93,toggleReview);
+ledgerKey.hidden=true;
+ledgerKey.setAttribute('aria-keyshortcuts','G');
+const reviewX=j=>279+j*55+(j/9|0)*19;
+const reviewKeys=Array.from({length:COUNT},(_,j)=>reviewButton(reviewMenu,'Aisle '+(j+1)+' scores',reviewX(j),142,54,164,()=>reviewSelect(j)));
+reviewButton(reviewMenu,'Back to receipt',1502,51,284,76,toggleReview);
+reviewButton(reviewMenu,'Previous score',126,834,166,92,()=>reviewSelect((review+COUNT-1)%COUNT));
+reviewButton(reviewMenu,'Next score',314,834,166,92,()=>reviewSelect((review+1)%COUNT));
+reviewButton(reviewMenu,'Watch this race',846,834,445,92,()=>reviewPlay(false));
+reviewButton(reviewMenu,'Watch this bonus',1310,834,476,92,()=>reviewPlay(true));
+function paintReview(){
+ const d=data[review],rows=reviewRows(d);
+ rect(0,0,W,988,0,'#0a061ecf');
+ rect(64,21,1792,941,32,shade(0,21,0,961,'#312058','#120a29'),'#9977dd',3);
+ txt('SCORE REVIEW',126,87,58,snow,'left','Italic');
+ txt('Tap an aisle to compare the leaders before and after each bonus.',520,87,26,'#dfd3f9','left','Display',906);
+ const button=(x,y,w,h,name,col,fg=snow)=>{
+   rect(x,y,w,h,16,col,'#d5c6ff80',2);
+   txt(name,x+w*.5,y+h*.5+1,34,fg,'center','Italic',w-34)
+ };
+ button(1502,51,284,76,'RECEIPT   [G]','#513c7d');
+ for(const [y,s] of [[170,'AISLE'],[222,'RACE'],[274,'+ BONUS']])txt(s,127,y,25,'#d2c2f0','left','Board');
+ data.forEach((a,j)=>{
+   const x=reviewX(j),on=j===review;
+   rect(x,146,52,156,10,on?snow:'#120c2a');
+   txt(tiny(j+1),x+26,171,26,on?ink:'#ddd0f8','center','Board');
+   for(const [y,s] of [[200,a.afterRace],[252,a.sum]]){
+     const leaders=leaderMask(s,a.finals),teams=leaders.flatMap((v,i)=>v?[i]:[]),w=42/teams.length;
+     teams.forEach((team,k)=>rect(x+5+k*w,y,w,43,4,COL[team]));
+     txt(teams.length===1?TEAM[teams[0]][0]:'=',x+26,y+22,25,ink,'center','Board')
+   }
+ });
+ const lead=v=>{const mask=leaderMask(v,d.finals);return TEAM.filter((_,i)=>mask[i]).join(' + ')};
+ const before=lead(d.afterRace),after=lead(d.sum);
+ txt('AISLE '+tiny(review+1),126,367,43,acid,'left','Italic');
+ txt(names[review].toUpperCase()+'   /   '+bonusNames[d.game.kind].toUpperCase(),330,367,32,snow,'left','Italic',724);
+ const tied=rows[1].gap===0;
+ const note=tied?(rows[1].rank===1?'SHARED LEAD':'WINS BREAK TIE'):rows[1].gap+' PT LEAD';
+ const headline=before!==after&&rows[1].rank!==1?after+' TAKES THE LEAD':after;
+ txt(headline+'   •   '+note,1785,366,32,before===after?snow:gilt,'right','Board',692);
+ const cols=[['START',609],['RACE',810],['SUBTOTAL',1053],['BONUS',1250],['TOTAL',1460],['WINS',1618],['GAP',1752]];
+ txt('STANDINGS',159,437,24,'#c6b5e8','left','Board');
+ for(const [name,x] of cols)txt(name,x,437,24,'#c6b5e8','right','Board');
+ rows.forEach((a,j)=>{
+   const y=506+j*86,col=COL[a.i],win=a.rank===1;
+   rect(126,y-39,1660,78,12,win?col+'30':'#35265488',win?col:'#5a447a',win?3:1);
+   txt(tiny(a.rank),177,y,32,win?gilt:snow,'center','Board');
+   orb(a.i,0,250,y,24);
+   txt(TEAM[a.i],300,y,38,col,'left','Italic',149);
+   const vals=[a.base,'+'+a.race,a.subtotal,'+'+a.bonus,a.total,a.wins,a.gap?'-'+a.gap:'0'];
+   vals.forEach((v,k)=>txt(v,cols[k][1],y,k===4?48:37,k===3?'#82ffe2':k===4?gilt:snow,'right','Board',147))
+ });
+ button(126,834,166,92,'PREV','#402d69');
+ button(314,834,166,92,'NEXT','#402d69');
+ txt('WINS BREAK TIES',661,882,24,'#d3c3eb','center','Board');
+ button(846,834,445,92,'WATCH RACE',acid,ink);
+ button(1310,834,476,92,'WATCH BONUS','#78ebff',ink)
+}
+
 function victoryTally(scores,bonuses,t,teams){
  const shared=teams.length>1,w=teams[0],hue=shared?gilt:COL[w];
  place(475,756+52*(1-ease((t-6.55)/.75)));
@@ -5765,7 +5860,12 @@ function championsReceipt(scores,wins,bonuses,order,t){
  const active=feed<1,led=active?'#ffe474':'#77ffcd';
  rect(-252,866,504,57,12,'#120c28','#755696',2);
  disk(-205,895,8,led);glow(-205,895,22,led,.55);
- letters(active?'PRINTING'+'.'.repeat(1+floor(t*5)%3):'CHECKOUT COMPLETE',17,895,25,led,2,'center','Board');
+ if(t>=PRINTED){
+   rect(-250,858,500,74,13,'#173846',led,2);
+   txt('SCORE REVIEW',-30,896,36,led,'center','Italic');
+   rect(154,873,66,44,10,led);
+   txt('G',187,896,27,ink,'center','Board')
+ }else letters(active?'PRINTING'+'.'.repeat(1+floor(t*5)%3):'CHECKOUT COMPLETE',17,895,25,led,2,'center','Board');
  for(const s of [-1,1]){
    bolt(s*416,895,1.5);
    for(let j=0;j<6;j++)rect(s*(290+j*16)-4,876,8,37,4,'#120b2c','#655187',1.3);
@@ -5929,6 +6029,12 @@ function render(){
     picker.hidden=!bonusMenu;
     buttons.bonus.setAttribute('aria-expanded',String(bonusMenu));
  }
+ const receipt=receiptReady();
+ if(!receipt&&review>=0)reviewSelect(-1);
+ const hideLedger=!receipt||review>=0;
+ if(ledgerKey.hidden!==hideLedger)ledgerKey.hidden=hideLedger;
+ if(reviewMenu.hidden!==(review<0))reviewMenu.hidden=review<0;
+ if(review>=0)paintReview();
  if(bonusMenu)bonusPicker();
  if(guide)guideCard();
  footer();
@@ -5963,7 +6069,11 @@ function receive(d){
    else if(stepTo.seconds!==undefined&&(stepTo.seconds<=d.end||ready)){setSeekPosition(stepTo.seconds);stepTo=null}
    else if(stepTo.fraction!==undefined&&(stepTo.fraction*status()<=d.end||ready)){
     setSeekPosition(stepTo.fraction*status());stepTo=null
-   }else if(stepTo.outro!==undefined&&ready){player=d.end+stepTo.outro;stepTo=null;last=0}
+   }else if(stepTo.outro!==undefined&&ready){
+     player=d.end+stepTo.outro;
+     if(stepTo.review!==undefined)reviewSelect(stepTo.review);
+     stepTo=null;last=0
+   }
  }
  dirty=true;
  if(ready)stopWorker()
@@ -6011,6 +6121,7 @@ function setSeekPosition(t){
  if(ready&&player>=duration&&!drag)paused=true
 }
 function seekTo(t,relative=false,frameStep=false){
+ if(review>=0)reviewSelect(-1);
  if(photo&&(!frameStep||t<photo.start||t>=photo.end))leavePhoto(false);
  if(frameStep){
    paused=true;
@@ -6027,6 +6138,7 @@ function goTo(id){
  if(data[id])seekTo(data[id].start);else if(id===0)seekTo(0);else{stepTo={id};guide=false;dirty=true}
 }
 function act(id){
+ if(review>=0&&id!=='full'&&id!=='rate')reviewSelect(-1);
  if(id==='bonus'){bonusMenu=!bonusMenu;guide=false;dirty=true;return}
  if(bonusMenu&&id!=='full'&&id!=='rate'){
    bonusMenu=false;dirty=true;if(id==='play')return
@@ -6070,9 +6182,16 @@ for(const [id,l,w,label,hotkey] of modes){
    };
  }else el.onclick=()=>{act(id);el.blur()}
 }
-screen.onclick=e=>{if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
+screen.onclick=e=>{if(review>=0)toggleReview();else if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if((reviewMenu.contains(e.target)||e.target===ledgerKey)&&(e.code==='Enter'||e.code==='Space'))return;
+ if((e.code==='KeyG'&&receiptReady())||(e.code==='Escape'&&review>=0)){
+   e.preventDefault();if(!e.repeat)toggleReview();return
+ }
+ if(review>=0&&(e.code==='ArrowRight'||e.code==='ArrowLeft')){
+   e.preventDefault();reviewSelect((review+(e.code==='ArrowLeft'?-1:1)+COUNT)%COUNT);return
+ }
  if(e.code==='Escape'&&bonusMenu){act('bonus');return}
  if(tracking&&teamPanel.contains(e.target)&&(e.code==='Space'||e.code==='Enter'))return;
  if(tracking&&(e.code==='KeyL'||(e.code==='Escape'&&watchTeam>=0&&!stepTo))){
@@ -6106,7 +6225,7 @@ document.addEventListener('keydown',e=>{
 function frame(now){
  const dt=last?clamp((now-last)*.001,0,.145):0;last=now;
  if(!document.hidden){
-   if(!drag&&!paused&&!guide&&!bonusMenu&&!stepTo){
+   if(!drag&&!paused&&!guide&&!bonusMenu&&!stepTo&&review<0){
      if(photo&&photo.hold>0)photo.hold=max(0,photo.hold-dt);
      else player+=dt*speed;
      if(photo&&!photo.captured&&player>=photo.capture&&player<photo.end){
@@ -6134,6 +6253,12 @@ async function boot(){
  setWatch(TEAM.indexOf((query.get('team')||'').toUpperCase()));
  newRace(q!==null&&/^\d+$/.test(q)?Number(q):randomSeed());
  if(query.get('replay')==='ending')jumpEnding(false);
+ else if(query.get('replay')==='review'){
+   const n=Number(query.get('aisle'));
+   const id=Number.isInteger(n)&&n>=1&&n<=COUNT?n-1:COUNT-1;
+   jumpEnding(true);
+   if(stepTo)stepTo.review=id;else reviewSelect(id)
+ }
  else if(query.get('replay')==='receipt')jumpEnding(true);
  else if(query.get('replay')==='chain')showChain();
  else if(query.get('replay')==='photo')showPhoto();
