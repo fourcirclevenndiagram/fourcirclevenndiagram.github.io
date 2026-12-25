@@ -417,7 +417,13 @@ function moveDevice(d,t){
  d.midX=x;d.midY=y;
  switch(d.type){
  case 'rotor':{
-  w=(d.idx%2?1:-1)*rate*1.78;a+=phase+t*w+.25*sin(k*2.7);w+=rate*.675*cos(k*2.7);rod(d.r);r=13;break}
+  w=(d.idx%2?1:-1)*rate*1.78;a+=phase+t*w+.25*sin(k*2.7);w+=rate*.675*cos(k*2.7);
+  // Damped clutch: retain angular displacement after the motor recovers.
+  d.drive=w;
+  const old=d.slipRate||0;
+  d.slipRate=old*Math.exp(-2.25*STEP);
+  d.offsetAngle=(d.offsetAngle||0)+(old-d.slipRate)/2.25;
+  a+=d.offsetAngle;w+=d.slipRate;rod(d.r);r=13;break}
  case 'gear':a+=(d.idx%2?1:-1)*k*2.4;w=(d.idx%2?1:-1)*rate*2.4;break;
  case 'gate':{
   a+=PI/2;let wear=time-d.touch;
@@ -445,9 +451,21 @@ function impact(b,x,y,nx,ny,pen,vx,vy,e,drag,d){
  const rvx=b.vx-vx,rvy=b.vy-vy,dot=rvx*nx+rvy*ny;
  if(dot<0){
   const slide=(rvy*nx-rvx*ny-b.spin*R)*drag;
-  b.vx+=-(1+e)*dot*nx+slide*ny;
-  b.vy+=-(1+e)*dot*ny-slide*nx;
-  b.spin+=slide*.45/R;
+  if(d?.type==='rotor'){
+   // Unit marble mass. Apply the opposite contact impulse about the axle.
+   const rx=x-d.midX,ry=y-d.midY,arm=rx*ny-ry*nx,inertia=3.2*d.r*d.r;
+   const push=-(1+e)*dot/(1+arm*arm/inertia);
+   const shear=clamp(slide,-.18*push,.18*push);
+   const ix=push*nx+shear*ny,iy=push*ny-shear*nx;
+   b.vx+=ix;b.vy+=iy;
+   b.spin+=shear*.45/R;
+   const dw=-(rx*iy-ry*ix)/inertia;
+   d.w+=dw;d.slipRate+=dw;
+  }else{
+   b.vx+=-(1+e)*dot*nx+slide*ny;
+   b.vy+=-(1+e)*dot*ny-slide*nx;
+   b.spin+=slide*.45/R;
+  }
   if(dot< -60){
    if(cup.round===5&&b.end==null&&d&&d.type!=='shell'&&dot< -97&&b.cells>0&&time>b.pulseUntil+.8){
     // Charge discharges over the next half second, preserving the initial rebound.
@@ -4222,7 +4240,25 @@ function machines(){
     plate(-35,-12,70,24,6,'#170b30',c,1.7);
     labels(keyed?teams[d.keyTeam]:active?'OPEN':'CLOSED',0,0,17,c,'Title','center',.8);restore()
    }
+   if(m==='rotor'){
+    const flip=d.w*d.drive<0,col=flip?'#ff8371':mint;
+    const direction=Math.sign(d.w),sweep=min(1.6,abs(d.w)*.35);
+    for(let a of [0,PI]){
+     seat(0,0,a);g.scale(1,direction||1);
+     if(sweep>.05){
+      arc(0,0,r,-sweep,-.04,col+'48',17);
+      arc(0,0,r,-sweep,-.04,col,2);
+      if(sweep>.22){seat(r,-28,PI/2);chevron(0,0,9,col);restore()}
+     }
+     restore()
+    }
+   }
    drawHardware(g,m,r,time+d.phase,k);
+   if(m==='rotor'&&d.w*d.drive<0){
+    seat(0,0,-d.rot);
+    soft(0,0,61,'#ff6c5699');plate(-25,-14,50,28,7,'#38162f','#ff9773',2);
+    labels('REV',0,0,19,light,'Title','center',1);restore()
+   }
    if(m==='socket'&&time>0&&items.some(f=>f.type==='gate'&&f.s>d.s&&f.s<d.s+800&&time-f.touch<3.5)){
     seat(0,-r-26,-d.rot);plate(-63,-15,126,30,7,'#181036',mint,1.8);labels('GATE LINK',0,0,18,mint,'Title','center',1.3);restore()
    }

@@ -254,7 +254,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20구슬의 8연전과 공장 미니게임 8종! 점수판의 번개 게이지로 팀별 보상 발동률을 보고 지도에서 실제 사용 횟수를 확인하세요. FINISH와 10초 반복 재생도 지원합니다.",
+      "desc": "4팀 20구슬의 8연전과 미니게임 8종! 회전봉 끝을 세게 치면 역회전하며 REV가 켜집니다. 팀별 보상 게이지와 10초 반복 재생으로 연쇄 충돌을 확인하세요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -299,14 +299,16 @@ window.JJ_CATALOG = {
         "정밀 탐색",
         "Replay Loop",
         "보상 게이지",
-        "Equipment Tracker"
+        "Equipment Tracker",
+        "역회전",
+        "Clutch Rotor"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-25",
-      "updatedTime": "14:54:34"
+      "updatedTime": "15:32:53"
     },
     {
       "id": "consensus-war",
