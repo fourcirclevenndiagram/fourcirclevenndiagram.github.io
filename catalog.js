@@ -254,7 +254,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "네 팀의 구슬 20알이 러너 3장을 누비는 8연전! 미니게임 8종에서 장치를 얻고, 포장한 키트로 마지막 레이스의 벨트를 가동하세요. 탈출한 몬스터의 장갑과 코어를 깨면 다음 컵에 보너스가 이어져요.",
+      "desc": "러너 3장 위에서 펼쳐지는 4팀 20구슬의 8연전! 포장과 보스전 등 미니게임 8종의 보상이 다음 경기에 이어져요. 결과 화면에서 FINISH를 누르면 가장 아슬아슬했던 결승을 슬로 모션으로 다시 볼 수 있어요.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -285,14 +285,18 @@ window.JJ_CATALOG = {
         "보스전",
         "코어",
         "Box Art",
-        "Monster Rebellion"
+        "Monster Rebellion",
+        "포토 피니시",
+        "결승 판독",
+        "슬로 모션",
+        "Photo Finish"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-25",
-      "updatedTime": "11:45:30"
+      "updatedTime": "11:54:14"
     },
     {
       "id": "consensus-war",
