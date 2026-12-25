@@ -704,11 +704,15 @@ function bowlingSim(M){
  const n=objects.length,bins=new Uint32Array(13*7*2);
  // At most 60 bodies. Each bucket uses a two-word bit mask so contact order stays stable.
  const bucket=o=>2*((o.x/192|0)+1+13*((o.y/192|0)+1));
+ // Parent indices refer to scoring events, not reusable pin sockets.
+ const parents=[];
  let time=0;
  function knock(p,hit){
    if(p.kind!==2||p.down||hit.team<0)return;
    p.down=true;p.team=hit.team;p.hit=time;p.next=time+(p.cost<7?1.89:2.75)+random()*.79;
    p.spin=(random()>.5?1:-1)*(5+random()*7);
+   p.event=parents.length;
+   parents.push(hit.kind===2?hit.event:-1);
    M.scores[p.team]+=p.cost;M.flash(p.x,p.y,p.team,p.cost)
  }
  function impact(a,b){
@@ -858,7 +862,7 @@ function bowlingSim(M){
     out[offset++]=p.team;out[offset++]=p.down&&p.next<M.duration-.55?clamp((time-p.next+1.28)/1.28):0
    }
  }
- return {step,pack,width:16+pins.length*7,meta:{slots,starts}}
+ return {step,pack,width:16+pins.length*7,meta:{slots,starts,parents}}
 }
 
 // A four-corner stock grab. Product ownership changes on physical contact.
@@ -4734,7 +4738,9 @@ function buildSignals(G){
  const snapshots=[],slots=[],life=.71;
  const scores=[0,0,0,0],lit=[-20,-20,-20,-20],count=[0,0,0,0];
  const tills=G.kind===5?Array.from({length:8},()=>({counts:[0,0,0,0],at:[-20,-20,-20,-20],total:0})):null;
- const snap=(time,tag)=>({time,tag,scores:scores.slice(),lit:lit.slice(),count:count.slice(),tills:tills&&tills.slice()});
+ const parents=G.kind===0&&G.meta?.parents,roots=[],runs=[];
+ const records=parents?[0,0,0,0]:null;
+ const snap=(time,tag)=>({time,tag,records:records?.slice(),scores:scores.slice(),lit:lit.slice(),count:count.slice(),tills:tills&&tills.slice()});
  snapshots.push(snap(-1,null));
  // Keep physical awards independent. Reserve space before a new label appears.
  for(const e of G.flashes){
@@ -4767,6 +4773,15 @@ function buildSignals(G){
      }
      if(tag)slots.push(tag)
    }
+   if(parents){
+     const index=roots.length,parent=parents[index],root=parent<0?index:roots[parent];
+     roots.push(root);
+     const prior=runs[root];
+     // Immutable totals at this exact hit keep reverse seeks spoiler-free.
+     const run=runs[root]={root,pins:(prior?.pins||0)+1,value:(prior?.value||0)+n};
+     records[i]=max(records[i],run.pins);
+     if(tag)tag.run=run
+   }
    snapshots.push(snap(at,tag))
  }
  signalIndex.set(G,snapshots);return snapshots
@@ -4780,10 +4795,19 @@ function signalsAt(G,t){
  }
  const {scores,lit,count,tills}=rows[lo],recent=[];
  for(let j=lo;j>0&&t-rows[j].time<.71;j--)if(rows[j].tag)recent.push(rows[j].tag);
- return {scores,lit,count,tills,recent}
+ return {scores,lit,count,tills,recent,records:rows[lo].records}
+}
+// Newest first. A ricochet replaces its own subtotal only.
+function bowlingLabels(recent){
+ const seen=new Set();
+ return recent.filter(({run})=>{
+   if(!run)return true;
+   if(seen.has(run.root))return false;
+   seen.add(run.root);return true
+ })
 }
 function miniLights(M,k,t){
- const tags=M.recent;
+ const tags=k===0?bowlingLabels(M.recent):M.recent;
  // A compact spark marks the original physical event. On belts it hits the beam.
  for(const {e:[at,x,y,i],u,v} of tags){
    const age=clamp((t-at)/.71),hue=COL[i],py=k===5?365:y;
@@ -4798,9 +4822,15 @@ function miniLights(M,k,t){
    c.restore()
  }
  if(k===5)return;
- for(const {e:[at,,,i,n],u,v} of tags){
+ for(const {e:[at,,,i,n],u,v,run} of tags){
    const age=clamp((t-at)/.71),hue=COL[i];
    place(u,v-12*age);c.globalAlpha*=clamp((1-age)*2.4);
+   if(run&&run.pins>1){
+     rect(-40,-22,80,44,9,'#11082af7',hue,2.5);
+     txt(run.pins+' PINS',0,-10,17,hue,'center','Board',70);
+     txt('$'+run.value,0,9,24,snow,'center','Board',70);
+     c.restore();continue
+   }
    rect(-38,-19,76,38,9,'#11082af7',hue,2);
    rect(-34,-14,6,28,3,hue);
    txt((n<0?'-':'+')+money(k,abs(n)),5,0,27,n<0?'#ff999d':snow,'center','Board',56);
@@ -4844,6 +4874,9 @@ function ticker(d,M,t){
      txt(detail,16,63,19,'#dacfea','left','Display',112);
      stockIcon(5,154,62,13);
      txt(M.inventory.counts[i],196,63,22,'#ffdc60','right','Board')
+   }else if(k===0&&t>=1.3){
+     txt(M.count[i]+(M.count[i]===1?' PIN':' PINS'),16,63,20,snow,'left','Board',81);
+     txt('BEST '+M.records[i],198,63,20,col,'right','Board',87)
    }else if(k===4&&M.duo.latest[i]){
      txt(detail,16,63,19,'#dacfea','left','Display',91);
      const last=M.duo.latest[i];
@@ -6390,6 +6423,10 @@ async function boot(){
    if(stepTo)stepTo.review=id;else reviewSelect(id)
  }
  else if(query.get('replay')==='receipt')jumpEnding(true);
+ else if(query.get('replay')==='bowling'){
+   const id=Number(query.get('aisle'))-1;
+   pickBonus(gameAisles[0].includes(id)?id:gameAisles[0][0])
+ }
  else if(query.get('replay')==='duo'){
    const id=Number(query.get('aisle'))-1;
    pickBonus(gameAisles[4].includes(id)?id:gameAisles[4][0])
