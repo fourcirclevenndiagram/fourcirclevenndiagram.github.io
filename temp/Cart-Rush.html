@@ -4037,6 +4037,75 @@ function stockIcon(kind,x,y,r,spin=0){
    }
  },spin,r/21);
 }
+// One $20 token per rack. Derive its state from playback time, not the
+// simulated end state. The cache stores immutable inventory indices only.
+const stockIndex=new WeakMap();
+function stockStatus(meta,t,scores){
+ let index=stockIndex.get(meta);
+ if(!index){
+   index={value:0,gold:[]};
+   meta.stock.forEach((item,j)=>{
+     index.value+=item.price;
+     if(item.kind===5)index.gold[item.shelf]=j
+   });
+   stockIndex.set(meta,index)
+ }
+ const counts=[0,0,0,0],tokens=index.gold.map((j,rack)=>{
+   const item=meta.stock[j],paid=item.paid<=t+1e-8,free=!paid&&item.release<=t+1e-8;
+   const owner=paid?item.team:-1;
+   if(paid)counts[owner]++;
+   return {j,rack,free,owner,age:paid?t-item.paid:free?t-item.release:-1}
+ });
+ return {tokens,counts,value:index.value-scores.reduce((a,b)=>a+b,0)}
+}
+function goldTrails(info,s,t){
+ for(const token of info.tokens){
+   if(!token.free)continue;
+   const {j,rack,age}=token,x=s[3*j],y=s[3*j+1];
+   const r=26+1.8*sin(7*t+rack);
+   place(x,y);
+   if(age<.52){
+     c.save();c.globalAlpha=clamp(1-age/.52);
+     disk(0,0,r+58*age,null,'#fff6a9',5);c.restore()
+   }
+   for(let k=0;k<3;k++){
+     const a=k*TAU/3+t*2;
+     c.beginPath();c.arc(0,0,r,a,a+1.42);fill(null,'#281134',6);fill(null,'#ffe462',3)
+   }
+   const dy=y<86?25:-25;
+   disk(19,dy,13,'#ffdf60','#1a0b29',3);
+   txt(rack+1,19,dy+.4,20,ink,'center','Board');
+   c.restore()
+ }
+}
+function stockBoard(info,t,duration){
+ const gold='#ffda58',bg='#130927',edge='#9973bb';
+ rect(5,-4,443,43,10,bg,edge,2);
+ stockIcon(5,30,17,15);
+ txt('GOLD',53,18,23,gold,'left','Board');
+ info.tokens.forEach(({rack,owner,age,free})=>{
+   const x=116+65*rack,paid=owner>=0,expired=!paid&&t>=duration;
+   const hue=paid?COL[owner]:expired?'#aca0c8':free?gold:'#574270';
+   if(paid&&age<.8)glow(x+29,17,38,hue,clamp(1-age/.8));
+   const active=free&&!expired;
+   rect(x,2,58,31,7,active?'#372142':hue,active?gold:paid&&age<.8?snow:bg,2);
+   if(active)for(const side of [-1,1]){
+     const dx=x+29+side*20;
+     line(dx+side*3,12,dx-side*2,18,gold,2.5);
+     line(dx+side*3,24,dx-side*2,18,gold,2.5)
+   }
+   const label=expired?'×':paid?TEAM[owner][0]:'';
+   txt(rack+1,x+(label?15:29),18,23,paid?ink:active?gold:snow,'center','Board');
+   if(label)txt(label,x+40,18,23,ink,'center','Board')
+ });
+ rect(1472,-4,443,43,10,bg,edge,2);
+ txt(t>=duration?'UNCOLLECTED':'VALUE LEFT',1496,18,22,'#ded1ff','left','Board',137);
+ txt('$'+info.value,1710,18,28,gold,'right','Board',76);
+ line(1730,5,1730,29,'#715384',2);
+ txt('GOLD',1752,18,21,gold,'left','Board');
+ txt(info.counts.reduce((a,b)=>a+b,0)+' / 5',1888,18,25,snow,'right','Board')
+}
+
 function stockArt(meta,s,t,M){
  const {shelves,stock,lanes,sweepStart}=meta;
  const edge='#100723',lilac='#b899ff',mint='#5affe1',gold='#ffca46',rose='#ff688e',violet='#835dfc';
@@ -4192,7 +4261,7 @@ function stockArt(meta,s,t,M){
    }
  }
  for(let j=0;j<stock.length;j++){
-   const it=stock[j],f=j*3,x=s[f],y=s[f+1],age=t-it.paid;
+   const it=stock[j],f=j*3,x=s[f],y=s[f+1],age=t-it.paid+1e-8;
    if(age>=.24)continue;
    if(age<0)left++;
    const z=1-ease(age/.24),v=clamp(1-(t-it.release)/.34),fly=t>=it.release?v:0;
@@ -4204,6 +4273,7 @@ function stockArt(meta,s,t,M){
    if(fly>.01)disk(x,y,20+28*(1-fly),null,'rgba(255,244,207,'+(fly*.83)+')',2.4);
    stockIcon(it.kind,x,y,it.r*z*(1+.28*fly),s[f+2]);
  }
+ goldTrails(M.inventory,s,t);
  if(eta<2.8&&eta>-.24){
    const {x}=collapseSweep(sweepStart,meta);
    place(x,48);
@@ -4274,6 +4344,7 @@ function stockArt(meta,s,t,M){
     txt('$'+price[k],x+28,17,27,k===5?gold:snow,'left','Board');
     line(x-46,6,x-46,28,'#533d76',2)
  }
+ stockBoard(M.inventory,t,meta.duration);
  const alert=eta<=3;
  rect(412,742,1096,45,11,edge,alert?gold:'#966bbe',3);
  for(let x of [750,1127])line(x,752,x,774,'#533d76',3);
@@ -4604,6 +4675,7 @@ function miniReplay(G,t){
    return {x:tr[0][0],y:tr[0][1],id,rot:buf[index+2]/10430.378,num:b.num,team:b.team,trail:tr}
  });
  const m={id:G.id,round:G.round,duration:G.duration,ranks:G.ranks,points:G.points,balls,...signalsAt(G,T)};
+ if(k===7)m.inventory=stockStatus(G.meta,T,m.scores);
  return {m,state,T}
 }
 // Scoring presentation only. Each label gets a fixed slot for its full lifetime.
@@ -4719,7 +4791,11 @@ function ticker(d,M,t){
    txt(TEAM[i],54,28,24,col,'left','Italic',76);
    txt(money(k,M.scores[i]),198,27,34+pulse*4,snow,'right','Board',68);
    const detail=k===7?M.count[i]+(M.count[i]===1?' ITEM':' ITEMS'):k===6?'RETURNED':k===3?M.count[i]+' ON BOARD':k===4?M.count[i]+(M.count[i]===1?' PAIR':' PAIRS'):k===5?'SCANNED':bonusText(G,i);
-   txt(detail,16,63,19,'#dacfea','left','Display',179);
+   if(k===7){
+     txt(detail,16,63,19,'#dacfea','left','Display',112);
+     stockIcon(5,154,62,13);
+     txt(M.inventory.counts[i],196,63,22,'#ffdc60','right','Board')
+   }else txt(detail,16,63,19,'#dacfea','left','Display',179);
    line(212,12,212,74,'#8972aa75',1.7);
    rect(224,9,54,32,7,top?col:'#3f325d');
    txt(view.active?'+'+view.bonus[i]:'–',251,25,23,top?ink:snow,'center','Board');
@@ -6260,6 +6336,10 @@ async function boot(){
    if(stepTo)stepTo.review=id;else reviewSelect(id)
  }
  else if(query.get('replay')==='receipt')jumpEnding(true);
+ else if(query.get('replay')==='stock'){
+   const id=Number(query.get('aisle'))-1;
+   pickBonus(gameAisles[7].includes(id)?id:gameAisles[7].at(-1))
+ }
  else if(query.get('replay')==='chain')showChain();
  else if(query.get('replay')==='photo')showPhoto();
  else if(query.get('replay')==='swing')jumpSwing();
