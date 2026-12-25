@@ -1372,7 +1372,7 @@ function duoFlow(x,y,t,meta,s){
 function duoSim(M){
  const {balls:B,random:rng,round:heat,ranks}=M;
  const pads=[],launch=[],guards=[],phase=rng()*TAU;
- const meta={pads,guards,launch,phase};
+ const meta={pads,guards,launch,phase,pairs:[]},firstOn=new Array(4);
  const regular=[0,1,2,4,6,3,5,7],rates=[4,3,5,4,6,3,5,6];
  function stand(x,y,j,tier){
    const kind=regular[(j+heat*3)%8],value=tier===2?14:tier===1?9:rates[kind];
@@ -1456,7 +1456,14 @@ function duoSim(M){
     let team=-1;
     for(const b of B){
       if(abs(b.x-p.x)>p.w||abs(b.y-p.y)>p.h)continue;
-      if(++on[b.team]===2){team=b.team;break}
+      if(++on[b.team]===1)firstOn[b.team]=b;
+      else if(on[b.team]===2){
+        team=b.team;
+        // Record the actual pair at contact, before the stand ejects them.
+        const a=firstOn[team];
+        meta.pairs.push({t,pad:j,team,ids:[a.id,b.id],contact:[[a.x,a.y],[b.x,b.y]]});
+        break
+      }
     }
     if(team<0)continue;
     state[j*2]=t;state[j*2+1]=team;
@@ -3414,6 +3421,44 @@ function loadArt(meta,s,t,M){
 }
 
 
+// Sales and their labels share the score clock, even between 30 Hz stage samples.
+function duoStatus(meta,t){
+ const stands=Array(meta.pads.length).fill(null),latest=[null,null,null,null],active=[];
+ for(const sale of meta.pairs){
+   if(sale.t>t+1e-8)break;
+   stands[sale.pad]=latest[sale.team]=sale;
+   if(t-sale.t<.52)active.push(sale)
+ }
+ return {stands,latest,active}
+}
+function duoLinks(M,t,labels){
+ for(const sale of M.duo.active){
+   const age=max(0,t-sale.t),hue=COL[sale.team];
+   c.save();
+   c.globalAlpha=clamp((.52-age)/.23)*(tracking&&watchTeam>=0&&watchTeam!==sale.team?.55:1);
+   const [a,b]=sale.ids.map(id=>M.balls[id]);
+   if(!labels&&age<.32){
+     c.save();c.globalAlpha*=clamp((.32-age)/.2);
+     const [u,v]=sale.contact;
+     // Keep the link anchored to the exact two contact points as the balls scatter.
+     for(const [color,w] of [[ink,11],[hue,7],[snow,2]]){
+       c.beginPath();c.moveTo(a.x,a.y);c.lineTo(...u);c.lineTo(...v);c.lineTo(b.x,b.y);
+       c.strokeStyle=color;c.lineWidth=w;c.lineJoin='round';c.stroke()
+     }
+     for(const [x,y] of sale.contact)disk(x,y,5,snow,hue,3);
+     c.restore()
+   }
+   for(const ball of [a,b]){
+     const {x,y,num}=ball;
+     if(!labels){
+       disk(x,y,23,null,ink,8);disk(x,y,23,null,hue,5);disk(x,y,20,null,snow,2)
+     }else if(!tracking||watchTeam!==sale.team){
+       txt(num+1,x,y+1,24,snow,'center','Board',18,ink,4)
+     }
+   }
+   c.restore()
+ }
+}
 function duoArt(meta,s,t,M){
  const plum='#100924',orchid='#c493ff',mint='#73ffed',gold='#ffcb47';
  const chrome=shade(-10,0,10,0,'#443673','#fff5fe','#b5abed','#392763');
@@ -3471,7 +3516,7 @@ function duoArt(meta,s,t,M){
    c.restore()
  }
  for(let j=0;j<meta.pads.length;j++){
-   const p=meta.pads[j],{x,y,w,h,kind,tier,value}=p,age=t-s[2*j],paid=s[2*j+1];
+   const p=meta.pads[j],{x,y,w,h,kind,tier,value}=p,sale=M.duo.stands[j],age=max(0,t-(sale?.t??-8)),paid=sale?.team;
    const base=[mint,'#ff95e1',gold][tier],open=age>=1.63,closed=age<1.63;
    const a=closed?COL[paid]:base,contract=ease(age/.22),raise=ease((age-1.25)/.38),fraction=1-contract+raise;
    const inside=open?M.balls.filter(b=>abs(x-b.x)<=w&&abs(y-b.y)<=h):[];
@@ -3487,9 +3532,11 @@ function duoArt(meta,s,t,M){
    });
    if(closed){
      rect(-w+5,-h+5,2*w-10,2*h-10,16,a+'2e',a,3);
-     txt('SOLD',0,-6,38,a,'center','Italic',2*w-20,plum,8);
-     rect(-53,22,106,7,2,plum);
-     rect(-53,22,106*clamp(age/1.63),7,2,a)
+     txt('SOLD',0,-18,33,a,'center','Italic',2*w-20,plum,7);
+     rect(-58,2,116,35,14,plum,a,2);
+     txt(sale.ids.map(id=>'#'+(M.balls[id].num+1)).join(' + '),0,19,26,snow,'center','Board',104);
+     rect(-53,44,106,7,2,plum);
+     rect(-53,44,106*clamp(age/1.63),7,2,a)
    }
    if(fraction>.002){
      for(let v of [-1,1]){
@@ -3569,6 +3616,7 @@ function duoArt(meta,s,t,M){
    if(flash)glow(0,0,72,gold,flash);
    c.restore()
  }
+ duoLinks(M,t,false)
 }
 
 
@@ -4675,6 +4723,7 @@ function miniReplay(G,t){
    return {x:tr[0][0],y:tr[0][1],id,rot:buf[index+2]/10430.378,num:b.num,team:b.team,trail:tr}
  });
  const m={id:G.id,round:G.round,duration:G.duration,ranks:G.ranks,points:G.points,balls,...signalsAt(G,T)};
+ if(k===4)m.duo=duoStatus(G.meta,T);
  if(k===7)m.inventory=stockStatus(G.meta,T,m.scores);
  return {m,state,T}
 }
@@ -4795,6 +4844,10 @@ function ticker(d,M,t){
      txt(detail,16,63,19,'#dacfea','left','Display',112);
      stockIcon(5,154,62,13);
      txt(M.inventory.counts[i],196,63,22,'#ffdc60','right','Board')
+   }else if(k===4&&M.duo.latest[i]){
+     txt(detail,16,63,19,'#dacfea','left','Display',91);
+     const last=M.duo.latest[i];
+     txt(last.ids.map(id=>'#'+(M.balls[id].num+1)).join(' + '),198,63,23,col,'right','Board',84)
    }else txt(detail,16,63,19,'#dacfea','left','Display',179);
    line(212,12,212,74,'#8972aa75',1.7);
    rect(224,9,54,32,7,top?col:'#3f325d');
@@ -4845,6 +4898,7 @@ function bonusScene(d,r,park){
  const B=intro||exiting?transit(m.balls,park,slide,exiting):m.balls;
  c.restore();
  drawBalls(B,[]);
+ if(k===4&&!intro&&!exiting){place(0,Y);duoLinks(m,T,true);c.restore()}
  place(0,Y);if(t>0&&ending<.7)miniLights(m,k,t);c.restore();
  paintBonusHeader(d,t,ending>=0);
  if(intro)bonusPill(d,false);
@@ -6336,6 +6390,10 @@ async function boot(){
    if(stepTo)stepTo.review=id;else reviewSelect(id)
  }
  else if(query.get('replay')==='receipt')jumpEnding(true);
+ else if(query.get('replay')==='duo'){
+   const id=Number(query.get('aisle'))-1;
+   pickBonus(gameAisles[4].includes(id)?id:gameAisles[4][0])
+ }
  else if(query.get('replay')==='stock'){
    const id=Number(query.get('aisle'))-1;
    pickBonus(gameAisles[7].includes(id)?id:gameAisles[7].at(-1))
