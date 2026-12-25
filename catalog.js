@@ -63,6 +63,35 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "orbital-dispatch",
+      "cat": "temp",
+      "title": "ORBITAL DISPATCH",
+      "desc": "빨강·파랑·노랑·초록 함대가 우주 순환로에서 맞붙어요. 플링코가 신호와 진행 방향을 정하고, 회전날개와 진자가 건설과 연구를 결정합니다. 정체가 길어지면 다음 구슬의 궤적도 달라져요.",
+      "tags": [
+        "오비탈 디스패치",
+        "오비탈디스패치",
+        "우주 교통정리",
+        "함선",
+        "자동 전투",
+        "우주 전쟁",
+        "4팀",
+        "관전",
+        "플링코",
+        "물리",
+        "피드백 루프",
+        "양방향 순환로",
+        "화물 운송",
+        "기술 연구",
+        "시설 건설",
+        "C++",
+        "WebAssembly"
+      ],
+      "group": "자동 전투",
+      "added": "2026-12-26",
+      "href": "temp/Orbital-Dispatch.html",
+      "addedTime": "08:53:35"
+    },
+    {
       "id": "fatebound-rts",
       "cat": "temp",
       "title": "운명의 전장 · FATEBOUND",
