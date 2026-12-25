@@ -5475,6 +5475,40 @@ function perkReport(){
  }
  restore()
 }
+// A signed cumulative gap for the final two contenders. Intermediate
+// values compare these teams only, even if someone else was leading.
+function cupDuel(a,b){
+ const gaps=[0];
+ for(let j=0;j<8;j++){
+  for(const score of [cup.races[j].scores,cup.bonuses[j].pts])
+   gaps.push(gaps.at(-1)+score[a]-score[b])
+ }
+ return gaps
+}
+function drawCupDuel(order){
+ const [a,b]=order,gaps=cupDuel(a,b),scale=33/max(1,...gaps.map(abs));
+ const progress=clamp((showResult-3)/5)*16,i=floor(progress);
+ const v=gaps[i],col=v>0?inks[a]:v<0?inks[b]:light;
+ const title=i===0?'START':i===16?'FINAL':i%2?'RACE '+((i+1)/2):'BONUS '+(i/2);
+ const label=v===0?(i===16?'R8 TIEBREAK':'LEVEL'):teams[v>0?a:b]+'  +'+abs(v);
+ labels('HEAD TO HEAD',592,636,20,lav,'Title','left',1);
+ labels(teams[a],592,668,21,inks[a],'Title');labels('VS',685,668,16,light,'Title','center');
+ labels(teams[b],711,668,21,inks[b],'Title');
+ labels(title+'   /   '+label,592,703,21,col,'Title');
+ const x0=839,y0=659,w=38;
+ wire([x0,y0,x0+16*w,y0],'#84739c',1.6);
+ for(let j=1;j<=16;j++){
+  const x=x0+w*j,gap=gaps[j],active=j<=i;
+  if(j%2===0)labels('R'+j/2,x-w/2,710,16,active?light:'#796595','Title','center');
+  const h=abs(gap)*scale,tint=gap>0?inks[a]:gap<0?inks[b]:light;
+  rect(x-12,y0-34,24,68,'#ffffff09');
+  if(active){
+   rect(x-12,y0-(gap>0?h:0),24,max(h,2),tint+(j%2?'ee':'94'));
+   rect(x-12,y0-gap*scale-1,24,3,tint)
+  }
+ }
+ if(i){let x=x0+i*w;wire([x,621,x,696],'#ffffff70',1.6);circ(x,y0-v*scale,5,light,col,2)}
+}
 function results(){
  let order=orderCup(),win=order[0],c=inks[win];
  rect(0,91,1600,672,'#080421e8');
@@ -5486,7 +5520,8 @@ function results(){
  const led=cup.races.reduce((sum,row)=>sum+row.led[win],0)/120;
  labels('TIME IN FRONT   /   '+stamp(led,true),370,701,20,c,'Title','center',1.1);
  labels('FINAL STANDINGS',637,198,48,light,'Speed');
- labels('8 RACES   /   8 MINI-GAMES',1452,184,20,lav,'Title','right',1.6);
+ const margin=cup.totals[win]-cup.totals[order[1]];
+ labels(margin?'WON BY '+margin+(margin===1?' POINT':' POINTS'):'TIEBROKEN BY R8',1452,184,23,c,'Title','right',1.4);
  const swaps=cup.races.reduce((sum,row)=>sum+row.changes,0);
  labels(swaps+' LEAD CHANGE'+(swaps===1?'':'S'),1452,216,18,mint,'Title','right',1.5);
  const headers=['R1','R2','R3','R4','R5','R6','R7','R8','BONUS','TOTAL'];
@@ -5494,7 +5529,7 @@ function results(){
  labels('TEAM',683,269,18,lav,'Wide');
  headers.forEach((v,i)=>labels(v,pos(i),269,17,lav,'Wide','center'));
  order.forEach((ti,j)=>{
-  let y=326+j*78,c=inks[ti];
+  let y=318+j*72,c=inks[ti];
   plate(566,y-32,908,65,11,c+(j?'0f':'28'),j?'#4c386f':c,1.6);
   labels('0'+(j+1),581,y,27,light,'Speed');sphere(ti,0,634,y,18);labels(teams[ti],663,y,27,c,'Title');
   let bonus=cup.bonuses.reduce((a,b)=>a+b.pts[ti],0);
@@ -5508,6 +5543,7 @@ function results(){
   labels(marbleName(b),x+20,594,20,inks[b.ti],'Title','left',.65)
  }
  labels('+'+gapText(photo.gap),1445,594,21,mint,'Mono','right');
+ if(showResult>=3&&showResult<12.5){drawCupDuel(order);return}
  labels('RACE POINTS',640,635,17,lav,'Wide','left',1);labels('MINI-GAME POINTS',878,635,17,lav,'Wide','left',1);labels('TIEBREAKER',1205,635,17,lav,'Wide','left',1);
  labels('20 TO 1 PER MARBLE',640,675,24,light,'Title');labels('18   /   12   /   7   /   3',878,675,25,light,'Title');labels('BEST FINISH IN R8',1205,675,24,light,'Title')
 }
