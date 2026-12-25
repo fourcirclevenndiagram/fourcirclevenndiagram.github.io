@@ -560,7 +560,7 @@ window.JJ_CATALOG = {
       "href": "temp/Cart-Rush.html",
       "addedTime": "08:53:48",
       "updated": "2026-12-25",
-      "updatedTime": "17:56:05"
+      "updatedTime": "22:25:13"
     },
     {
       "id": "ace-rush",
