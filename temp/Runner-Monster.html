@@ -154,6 +154,13 @@ button svg{width:53%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linej
 #chapters button.loading{box-shadow:inset 0 0 0 .1cqw #7dffda}
 #timeline{display:flex;align-items:center;gap:1cqw;height:54%;font:1.16cqw Mono,monospace;color:#dfd4ff;font-variant-numeric:tabular-nums}
 #scrub{position:relative;cursor:pointer;flex:1;height:100%;touch-action:none;outline:none;--pos:0%;--ready:0%}
+#timeline button{width:5.2cqw;height:86%;display:flex;gap:.35cqw;justify-content:center;align-items:center;font:1.16cqw Title,sans-serif;letter-spacing:.05cqw;border-radius:.32cqw;color:#d6c3ff}
+#timeline button svg{width:1.32cqw}
+#timeline button[aria-pressed=true]{color:#0e1727;background:#66ffcf}
+#timeline button:disabled{opacity:.52}
+#timeline.focused #scrub .bar{background:linear-gradient(to right,#3076e1,#66ffcf)}
+#timeline.focused #thumb{border-color:#66ffcf;box-shadow:0 0 .52cqw #66ffcf}
+#timeline.focused #total{color:#66ffcf}
 #scrub:focus-visible{outline:.11cqw solid #d9bfff;border-radius:.3cqw}
 #scrub .base,#scrub .bar,#scrub .ready{position:absolute;left:0;top:50%;transform:translateY(-50%);height:.47cqw;border-radius:.35cqw;}
 #scrub .base{width:100%;background:#352655}
@@ -164,6 +171,7 @@ button svg{width:53%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linej
 #preview{position:absolute;bottom:100%;transform:translateX(-50%);padding:.36cqw .68cqw;white-space:nowrap;color:#fff;background:#160b35;border:.08cqw solid #9168cf;font:1.18cqw Title,sans-serif;letter-spacing:.065cqw;border-radius:.35cqw}
 #stamp,#total{display:block;min-width:3.8cqw;text-align:center}
 #total{color:#a99acb}
+#stamp{min-width:6.45cqw}#timeline.focused #total{min-width:5.8cqw}
 #loading{position:absolute;bottom:15.9%;right:1.2%;font:1.16cqw Title,sans-serif;letter-spacing:.06cqw;border-radius:.41cqw;background:#0d0727e8;padding:.46cqw .82cqw;border:.095cqw solid #6a4d9d;color:#ddc8fc}
 </style>
 <script defer src="/lab-nav.js" data-work="runner-monster"></script>
@@ -176,7 +184,9 @@ button svg{width:53%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linej
 <div id="timeline"><span id="stamp">00:00</span>
 <div id="scrub" role="slider" tabindex="0" aria-label="Seek through the cup" aria-valuemin="0" aria-valuenow="0" aria-valuemax="100">
 <div class="base"></div><div class="ready"></div><div class="bar"></div><div id="ticks"></div><div id="thumb"></div><div id="preview" hidden></div>
-</div><span id="total">--:--</span></div></div>
+</div><span id="total">--:--</span>
+<button id="focus10" aria-pressed="false" aria-label="Zoom timeline to ten seconds (Z)" title="Zoom timeline to ten seconds (Z)"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22M6 10H14M10 6V14"/></svg>10s</button>
+<button id="repeat10" aria-pressed="false" aria-label="Repeat ten seconds (L)" title="Repeat ten seconds (L)"><svg viewBox="0 0 24 24"><path d="M3 11V9Q3 5 7 5H20L16 1M21 13V15Q21 19 17 19H4L8 23"/></svg>LOOP</button></div></div>
 <div id="loading" hidden></div>
 <div id="jogs" role="group" aria-label="Review playback">
 <button id="skipBack" title="Back 5 seconds (Left)" aria-label="Back 5 seconds"><svg viewBox="0 0 24 24"><path d="M11 5L4 12L11 19M20 5L13 12L20 19"/></svg>5 s</button>
@@ -5456,6 +5466,48 @@ const buttons=stages.map((text,i)=>{
 let indexer=null,cache=[],chapters=[],duration=0,desired=null,lastChapter=-1,
  dragging=false,desiredFraction=0,newFrame=0,currentGen=0,indexComplete=false,previewFrame=0;
 let estimated=120*1420,finishReview=null;
+// Timeline magnification is independent of simulation state. Keep the range
+// fixed throughout a drag, including when the worker delivers new chapters.
+const span10=1200;
+let focusStart=null,loopReview=false,scaleKey='';
+function setLens(start,repeat=false){
+ focusStart=start==null?null:clamp(round(start),0,max(0,estimated-span10));
+ loopReview=repeat&&focusStart!=null;op.hidden=true;
+ $('#focus10').setAttribute('aria-pressed',String(focusStart!=null));
+ $('#repeat10').setAttribute('aria-pressed',String(loopReview));
+ $('#timeline').classList.toggle('focused',focusStart!=null);
+ bar.setAttribute('aria-label',focusStart==null?'Seek through the cup':'Seek within ten seconds');
+}
+$('#focus10').onclick=()=>{
+ if(dragging||desired)return;
+ setLens(focusStart==null?cup.frame-span10/2:null);syncReview()
+};
+$('#repeat10').onclick=()=>{
+ if(dragging||desired)return;
+ setLens(focusStart??cup.frame-span10/2,!loopReview);syncReview()
+};
+function seekScale(){
+ if(focusStart!=null&&!dragging&&!desired&&
+    (cup.frame<focusStart||cup.frame>=focusStart+span10||focusStart+span10>estimated)){
+  setLens(cup.frame-span10/2,loopReview)
+ }
+ const lo=focusStart??0,hi=focusStart==null?estimated:lo+span10;
+ const key=[lo,hi,chapters.length,focusStart!=null].join('/');
+ if(key!==scaleKey){
+  scaleKey=key;
+  const ticks=$('#ticks');ticks.replaceChildren();
+  function mark(frame,col,short){
+   const b=document.createElement('b');b.style.left=((frame-lo)/(hi-lo)*100)+'%';
+   b.style.background=col;if(short)b.style.height='.68cqw';ticks.appendChild(b)
+  }
+  if(focusStart!=null)for(let j=1;j<10;j++)mark(lo+j*120,j===5?'#fff':'#abcbdf',j!==5);
+  for(let j=1;j<chapters.length;j++)if(chapters[j]>lo&&chapters[j]<hi)
+    mark(chapters[j],j%2===0?'#b4a3d2':(bayAccents[(j-1)/2]||'#fff0c2'),false);
+  bar.setAttribute('aria-valuemin',String(lo/120));bar.setAttribute('aria-valuemax',String((hi-1)/120));
+ }
+ bar.style.setProperty('--ready',clamp(indexComplete?1:(cache.at(-1).cup.frame-lo)/(hi-lo))*100+'%');
+}
+function focusFrame(v){return focusStart+round(v*(span10-1))}
 function slowFinish(){
  return finishReview!=null&&abs(cup.frame-finishReview)<=90
 }
@@ -5470,7 +5522,7 @@ function displayRate(){
 function jumpFinish(){
  // First crossing opens the next factory bay on that exact physics tick.
  const index=done?tightestRace():cup.round;
- mode=0;finishReview=null;desired={chapter:2*index+1,finish:true};resolveRequest()
+ setLens(null);mode=0;finishReview=null;desired={chapter:2*index+1,finish:true};resolveRequest()
 }
 $('#finishJump').onclick=jumpFinish;
 const cloneState=obj=>structuredClone(obj);
@@ -5480,7 +5532,7 @@ function indexSource(){
  '\nself.onmessage=function(e){startCup(e.data.seed,e.data.legacy);let n=0;while(done==null&&cup.frame<120*2300){nextFrame();if(cup.frame%300===0||n!==cup.chapters.length||done!=null){n=cup.chapters.length;self.postMessage(snapshot())}}self.close()}'
 }
 function prepareReview(){
- currentGen++;let generation=currentGen;finishReview=null;
+ setLens(null);scaleKey='';currentGen++;let generation=currentGen;finishReview=null;
  if(indexer)indexer.terminate();
  if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;
  cache=[cloneState(snapshot())];desired=null;dragging=false;lastChapter=-1;chapters=[0];estimated=120*1420;duration=0;indexComplete=false;
@@ -5495,15 +5547,7 @@ function prepareReview(){
    if(indexer)indexer.terminate();indexer=null;
   }
   if(!indexComplete&&frame>estimated-720){estimated=frame+120*30;added=true}
-  if(added||indexComplete){
-   $('#ticks').replaceChildren();
-   for(let j=1;j<chapters.length;j++){
-    let tick=document.createElement('b');tick.style.left=(chapters[j]/estimated*100)+'%';
-    tick.style.background=j%2===0?'#b4a3d2':(bayAccents[(j-1)/2]||'#fff0c2');
-    $('#ticks').appendChild(tick)
-   }
-  }
-  bar.style.setProperty('--ready',clamp(indexComplete?1:frame/estimated)*100+'%');
+
   if(desired)resolveRequest();else syncReview()
  }
  function fallback(){
@@ -5543,11 +5587,14 @@ function syncReview(){
   });
   lastChapter=k
  }
- let fraction=dragging?desiredFraction:desired?.fraction??cup.frame/estimated;
+ seekScale();
+ $('#focus10').disabled=$('#repeat10').disabled=!!desired||dragging;
+ let fraction=dragging?desiredFraction:focusStart!=null?((desired?.frame??cup.frame)-focusStart)/(span10-1):desired?.fraction??cup.frame/estimated;
  bar.style.setProperty('--pos',clamp(fraction)*100+'%');
  let now=stamp(cup.frame/120,true)+(paused?'.'+String(floor(cup.frame%120*1000/120)).padStart(3,'0'):''),maxVal=indexComplete?stamp(duration/120,true):'~'+stamp(estimated/120,true);
+ if(focusStart!=null)maxVal=stamp((focusStart+span10)/120,false);
  $('#stamp').textContent=now;$('#total').textContent=maxVal;
- bar.setAttribute('aria-valuenow',String(cup.frame/120));bar.setAttribute('aria-valuemax',String(estimated/120));bar.setAttribute('aria-valuetext',stages[k]+' · '+now+' / '+maxVal);
+ bar.setAttribute('aria-valuenow',String(cup.frame/120));bar.setAttribute('aria-valuetext',stages[k]+' · '+now+' / '+maxVal);
  progressLabel.hidden=!desired;
  if(desired)progressLabel.textContent='PREPARING '+(desired.finish?'FINISH':idx!=null?stages[idx]:'REPLAY')+'   ·   '+min(99,floor(cache.at(-1).cup.frame/estimated*100))+'%';
 }
@@ -5576,21 +5623,24 @@ function resolveRequest(){
  }else syncReview()
 }
 function requestChapter(i){
+ setLens(null);
  if(mode===1)mode=0;
  finishReview=null;desired={chapter:i};resolveRequest()
 }
 function moveReview(delta){
  if((delta===1||delta===-1)&&!paused){paused=true;syncUI()}
- desired={frame:max(0,cup.frame+delta),keep:abs(delta)===1};resolveRequest()
+ const dest=cup.frame+delta;
+ if(loopReview&&(dest<focusStart||dest>=focusStart+span10))setLens(dest-600);
+ desired={frame:max(0,dest),keep:abs(delta)===1};resolveRequest()
 }
 function atPointer(e){
  let bb=bar.getBoundingClientRect();
  return clamp(bb.width>bb.height?(e.clientX-bb.left)/bb.width:(e.clientY-bb.top)/bb.height)
 }
 function tooltip(e){
- let v=atPointer(e),t=v*estimated;
+ let v=atPointer(e),t=focusStart==null?v*estimated:focusFrame(v);
  op.style.left=clamp(v,.1,.90)*100+'%';
- op.textContent=(indexComplete||t<=cache.at(-1).cup.frame?stages[chapterAt(t)]+'   ·   ':'')+stamp(t/120,true);
+ op.textContent=(indexComplete||t<=cache.at(-1).cup.frame?stages[chapterAt(t)]+'   ·   ':'')+stamp(t/120,focusStart==null);
  op.hidden=false;return v
 }
 function scrubTo(e){
@@ -5598,7 +5648,8 @@ function scrubTo(e){
  if(!previewFrame){
   previewFrame=requestAnimationFrame(()=>{
    previewFrame=0;
-   if(dragging&&(indexComplete||desiredFraction*estimated<=cache.at(-1).cup.frame))seekFrame(desiredFraction*estimated)
+   let f=focusStart==null?desiredFraction*estimated:focusFrame(desiredFraction);
+   if(dragging&&(indexComplete||f<=cache.at(-1).cup.frame))seekFrame(f)
   })
  }
 }
@@ -5611,7 +5662,7 @@ bar.onpointerleave=()=>{if(!dragging)op.hidden=true};
 bar.onpointerup=e=>{
  if(!dragging)return;
  desiredFraction=atPointer(e);dragging=false;op.hidden=true;
- desired={fraction:desiredFraction};resolveRequest()
+ desired=focusStart==null?{fraction:desiredFraction}:{frame:focusFrame(desiredFraction)};resolveRequest()
 };
 bar.onpointercancel=()=>{dragging=false;op.hidden=true;prev=0;syncReview()};
 $('#skipBack').onclick=()=>moveReview(-600);
@@ -5621,6 +5672,7 @@ $('#skipNext').onclick=()=>moveReview(600);
 document.addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
  let key=e.code;
+ if(!e.repeat&&(key==='KeyZ'||key==='KeyL')){e.preventDefault();$(key==='KeyZ'?'#focus10':'#repeat10').click();return}
  if(key==='KeyG'&&!e.repeat){e.preventDefault();jumpFinish();return}
  if(key==='ArrowRight'||key==='ArrowLeft'){e.preventDefault();moveReview((key==='ArrowRight'?1:-1)*(e.shiftKey?120:600))}
  if(key==='Comma'||key==='Period'){e.preventDefault();moveReview(key==='Comma'?-1:1)}
@@ -5678,6 +5730,9 @@ function advance(dt){
  viewDT=dt;accum+=dt;
  while(accum>=STEP){
   accum-=STEP;
+  if(loopReview&&cup.frame>=focusStart+span10-1){
+   const remain=accum;seekFrame(focusStart);accum=remain;continue
+  }
   nextFrame();
   if(finishReview!=null&&cup.frame>finishReview+90)finishReview=null;
   if(showResult>=15){mode=0;resetRace(cup.bonuses.at(-1));break}
