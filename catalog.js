@@ -340,7 +340,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개 전용 코스와 미니게임 8종을 달립니다. 스위치를 치면 게이트와 부스터가 연쇄 작동하고, 폐기물로 만든 수지가 분사기와 포장 벨트를 강화합니다. 관절 손상은 최종 보스까지 이어집니다.",
+      "desc": "4팀 20개 구슬이 8개 전용 코스와 미니게임 8종을 달립니다. 제어 구역 63곳에서 A와 B 신호가 합쳐지면 출구가 가속되고, 구슬이 통과하면 뒤따르는 구슬과 다음 구역까지 신호가 이어집니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -398,14 +398,18 @@ window.JJ_CATALOG = {
         "폐기물",
         "재활용 수지",
         "공장 자원",
-        "Factory"
+        "Factory",
+        "제어 네트워크",
+        "피드백",
+        "동기화",
+        "Control Network"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "07:03:30"
+      "updatedTime": "07:13:05"
     },
     {
       "id": "consensus-war",
