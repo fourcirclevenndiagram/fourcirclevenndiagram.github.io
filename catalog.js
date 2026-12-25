@@ -3333,7 +3333,38 @@ window.JJ_CATALOG = {
     {
       "id": "aquarium-71",
       "cat": "aquarium",
-      "title": "數의 連鎖",
+      "title": "數의 連鎖 · REMASTERED",
+      "desc": "네 팀의 구슬이 플링코에서 출발해 숫자와 주사위의 조건을 통과합니다. 48점을 모아 중앙 만다라를 먼저 완성하는 팀이 우승해요.",
+      "tags": [
+        "수의 연쇄",
+        "수학",
+        "숫자",
+        "갈튼보드",
+        "SIM",
+        "연쇄",
+        "Number Chain Remastered",
+        "넘버 체인",
+        "리마스터",
+        "마블레이스",
+        "4팀",
+        "플링코",
+        "만다라",
+        "관전",
+        "5×5",
+        "소수",
+        "주사위"
+      ],
+      "group": "물리·연쇄",
+      "href": "number_chain.html",
+      "added": "2026-06-17",
+      "addedTime": "23:35:32",
+      "updated": "2026-12-25",
+      "updatedTime": "21:29:32"
+    },
+    {
+      "id": "number-chain-original",
+      "cat": "legacy",
+      "title": "數의 連鎖 · 원작",
       "desc": "구슬이 만든 숫자가 소수와 나머지 조건을 거쳐 다음 칸의 입력으로 이어집니다.",
       "tags": [
         "수의 연쇄",
@@ -3341,10 +3372,13 @@ window.JJ_CATALOG = {
         "숫자",
         "갈튼보드",
         "SIM",
-        "연쇄"
+        "연쇄",
+        "원작",
+        "3×3",
+        "Number Chain"
       ],
       "group": "물리·연쇄",
-      "href": "number_chain.html",
+      "href": "legacy/number_chain.html",
       "added": "2026-06-17",
       "addedTime": "23:35:32"
     },
