@@ -1345,6 +1345,34 @@ window.JJ_CATALOG = {
       "addedTime": "18:34:34"
     },
     {
+      "id": "watermelon-base-remastered",
+      "cat": "games",
+      "title": "수박기지 리마스터",
+      "desc": "수박 속 씨앗 마을을 우주 시대까지 키워 보세요. 직접 건설하는 샌드박스, 여덟 과일 행성을 여행하는 자동 관전, 네 팀의 문명 레이스를 즐길 수 있어요.",
+      "tags": [
+        "수박",
+        "수박 기지",
+        "수박기지",
+        "씨앗의 요새",
+        "리마스터",
+        "방치형",
+        "건설",
+        "육성",
+        "시뮬레이션",
+        "샌드박스",
+        "자동 관전",
+        "문명 레이스",
+        "4팀",
+        "픽셀아트",
+        "세로화면",
+        "Watermelon Base Remastered"
+      ],
+      "group": "방치·육성",
+      "added": "2026-12-26",
+      "href": "watermelon-base-remastered.html",
+      "addedTime": "07:00:25"
+    },
+    {
       "id": "star-sniper-2",
       "cat": "games",
       "title": "STAR SNIPER II",
@@ -1958,7 +1986,7 @@ window.JJ_CATALOG = {
     },
     {
       "id": "games-34",
-      "cat": "games",
+      "cat": "legacy",
       "title": "수박 기지 · 씨앗의 요새",
       "desc": "수박에서 얻은 수분과 섬유로 시설을 짓고 더 큰 기지를 연구하세요.",
       "tags": [
@@ -1967,7 +1995,9 @@ window.JJ_CATALOG = {
         "건설",
         "IDLE",
         "BASE",
-        "수박 기지 방치형"
+        "수박 기지 방치형",
+        "수박기지",
+        "원작"
       ],
       "group": "방치·육성",
       "href": "watermelon-base.html",
