@@ -4947,6 +4947,32 @@ function factoryValue(j,m,i){
  return v+[' PTS','','',' CM²',' DMG',' PTS','',' DMG'][j]
 }
 const rewardGuide=['Tagged gates open a center shortcut. Other marbles can slip through while it stays open.','A matching station activates each part your team fitted.','Painted lanes accelerate only the team that owns their color.','Recycled plastic fuels the launch jets. Each team can use the jets marked in its color.','Each marble spends one cell after a hard hit on machinery to recover speed.','Your decals steer marbles toward marked 3× pads. A collision can knock them off course.','Lit rollers accelerate matching marbles. Momentum carries them off the belt.','Each spark adds thrust to one forward booster per marble in Race 1.'];
+// Count actual opportunities, not just grant units. Gate keys are shared,
+// while modules may fire at more than one station for all five marbles.
+function gearCapacity(i){
+ const r=cup.round;
+ if(!r&&!cup.legacy)return 0;
+ if(r===1)return items.reduce((n,d)=>n+Number(d.type==='gate'&&d.slot<cup.perks[i]),0);
+ const each=r===0||r===5?cup.perks[i]:cup.zones.reduce((n,z)=>n+Number(z.owners.includes(i)),0);
+ return each*5
+}
+function gearMeter(i,x,y,w){
+ let limit=gearCapacity(i),used=cup.activated[i];
+ if(!limit)return;
+ const lit=cup.alerts.some(a=>a.ti===i&&time-a.t<.48);
+ const c=lit?light:used===limit?mint:inks[i];
+ const n=limit>5?limit/5:limit;
+ for(let k=0;k<n;k++){
+  const l=x+w*k/n,d=w/n-2,f=clamp(used*n/limit-k);
+  rect(l,y,d,5,'#51456d');
+  if(f)rect(l,y,d*f,5,c)
+ }
+ if(lit)soft(x+w*used/limit,y+2,21,inks[i]+'aa')
+}
+function gearCount(i){
+ const n=gearCapacity(i);
+ return n?cup.activated[i]+' / '+n:'—'
+}
 function rewardBar(j,row){
  labels(M_NAMES[j]+'    /    '+rewardNames[j],47,611,29,lav,'Title','left',1.1);
  labels(j===1?'Claw launches   /   Wing accelerates   /   Tail recenters   /   Core boosts   /   Head shields':rewardGuide[j],1553,611,20,light,'Wide','right');
@@ -4963,7 +4989,8 @@ function rewardBar(j,row){
    }
    g.globalAlpha=1
   }else labels(perkText(row,i,j),x+20,729,30,light,'Speed');
-  labels(cup.activated[i]+(j===0?' OPENED':' TRIGGERS'),x+340,729,21,c,'Title','right',.65)
+  labels(gearCount(i)+(j===0?' OPENED':' USED'),x+340,729,21,c,'Title','right',.45);
+  gearMeter(i,x+20,751,324)
  }
 }
 function miniMap(){
@@ -5317,6 +5344,10 @@ function header(){
   }
   labels(val,46,58,on&&m.idx===2?29:String(val).length>3?31:34,light,'Title');
   labels(unit,151,61,on&&(m.idx===0||m.idx===6)?14:15,'#cbbced','Title','right');
+  if(!m&&!done&&(cup.round||cup.legacy)){
+   gearMeter(t,11,77,141);
+   poly([-2,69,5,69,1,76,7,76,-4,86,-1,79,-7,79],gearCapacity(t)?c:'#685d87')
+  }
   if(w&&(!done||orderCup()[0]===t)){
    poly([119,23,127,29,132,19,137,29,146,23,142,36,122,36],'#ffdb60')
   }
@@ -5369,15 +5400,16 @@ function liveInfo(){
    if(v>0)curveRect(x,785,v*(xe-x),8,4,'#ab73ff');
    for(let i=19;i>=0;i--){let b=rank[i];circ(mix(x,xe,clamp((b.s-START)/(FIN-START))),789+(b.ti-1.5)*5,4.8,inks[b.ti],black,1.2)}
    if(a&&time-a.t<2.1){
-    labels(teams[a.ti]+'   /   '+a.label,865,789,22,inks[a.ti],'Title','left',.6);
+    labels(teams[a.ti]+'   /   '+a.label,851,789,21,inks[a.ti],'Title','left',.5);
+    labels(gearCount(a.ti)+' USED',1208,789,19,mint,'Title','right',.4);
    }else if(cup.lastCross&&time-cup.lastCross.at<1.55){
     const h=cup.lastCross;
     labels('CROSS CHARGE',850,789,19,mint,'Title','left',.5);
     sphere(h.from,0,1003,788,12);chevron(1031,788,8,light);
     labels(teams[h.to]+'   3×',1050,789,23,inks[h.to],'Title');
-   }else if(r||cup.legacy&&balls.some(b=>b.sparks)){
-    labels(rewardNames[r?r-1:7],852,789,17,'#c3afef','Title','left',1);
-    for(let i=0;i<4;i++){sphere(i,0,992+i*49,788,10);labels(r===2?cup.perks[i].length:cup.perks[i],1009+i*49,790,20,inks[i],'Title')}
+   }else if(r||cup.legacy){
+    labels(rewardNames[r?r-1:7],846,789,17,'#c3afef','Title','left',.4);
+    for(let i=0;i<4;i++){labels(gearCount(i).replaceAll(' ',''),1005+i*58,789,20,inks[i],'Title','center')}
    }else{
     labels('BUILD  '+n+' / 5',864,789,19,lav,'Title','left',.7);
     for(let i=0;i<5;i++){g.globalAlpha=i<n?1:.4;creature(parts[i],985+44*i,789,38);g.globalAlpha=1}
