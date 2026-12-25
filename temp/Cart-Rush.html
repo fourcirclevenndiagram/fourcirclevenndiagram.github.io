@@ -28,7 +28,7 @@ button:focus-visible,[role=slider]:focus-visible{outline:2px solid #d7ff4b;outli
 </head>
 <body>
 <main>
-<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Press B to choose a bonus game. Press H for the closest photo finish. Press T for the bonus spotlight. Press J for the busiest checkout. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
+<canvas width="1920" height="1080" aria-label="Cart Rush by JJMarblocity. Twenty marbles, four teams and twenty-seven connected aisles. Twenty-seven bonus rounds across eight minigames. Tap a team score or press L to focus its five marbles. Press B to choose a bonus game. Press H for the closest photo finish. Press T for the bonus spotlight. Press J for the busiest checkout. Press V for the victory parade or End for the final receipt. Automatic race. Press I for the race guide."></canvas>
 <nav aria-label="Replay controls"></nav>
 </main>
 <script>
@@ -2779,23 +2779,27 @@ function drawBoard(r,offset,t,lift,record,marbles,fin,opens){
  c.restore()
 }
 function drawBalls(balls,events){
+ const focus=tracking&&watchTeam>=0;
  place(0,Y);
  for(const b of balls){
-   const tr=b.trail;
+   const tr=b.trail,weight=focus?(b.team===watchTeam?1.42:.52):1;
    for(let j=1;j<tr.length;j++){
     const [x,y]=tr[j],[u,v]=tr[j-1],a=1-(j-.5)/12,dx=u-x,dy=v-y;
     if(abs(dx)+abs(dy)<.1)continue;
     const w=R*.76/(hypot(dx,dy)||1),l=(1-j/12)*w,m=(1-(j-1)/12)*w;
-    c.globalAlpha=.49*a;
+    c.globalAlpha=.49*a*weight;
     poly([x+dy*l,y-dx*l,x-dy*l,y+dx*l,u-dy*m,v+dx*m,u+dy*m,v-dx*m],COL[b.team]);
-    c.globalAlpha=a*.67;line(x,y,u,v,COL[b.team],max(.35,R*.34*a))
+    c.globalAlpha=a*.67*weight;line(x,y,u,v,COL[b.team],max(.35,R*.34*a))
    }
    c.globalAlpha=1;
  }
  for(const b of balls){
    if(b.kick>0)glow(b.x,b.y,54,COL[b.team],b.kick*2.7);
    if(b.rescue>0){const s=1-b.rescue;c.globalAlpha=.45*(1-s);disk(b.x,b.y,R+10*s,null,'#abffff',2);c.globalAlpha=1}
-   orb(b.team,b.num,b.x,b.y,R,b.rot)
+   const dim=focus&&b.team!==watchTeam;
+   if(dim)c.globalAlpha=.76;
+   orb(b.team,b.num,b.x,b.y,R,b.rot);
+   if(dim)c.globalAlpha=1
  }
  for(const e of events){
    const [time,x,y,col,power,di,pi,id]=e,age=clock-time;
@@ -2809,7 +2813,9 @@ function drawBalls(balls,events){
     star(x+len*cos(a),y+len*sin(a),(2.9+power*2)*(1-u*.63),i%3?col:'#fff',4,.4,a+u*2)
    }
  }
- c.globalAlpha=1;c.restore()
+ c.globalAlpha=1;
+ if(focus)teamMarkers(balls);
+ c.restore()
 }
 
 function bowlingArt(meta,s,t,M){
@@ -4935,6 +4941,36 @@ function showPhoto(){
         capture:second+.015,hold:0,captured:false};
  player=start;paused=false;speed=.25
 }
+// Team tracking is a view preference. Never reorder the frame or alter a replay.
+let watchTeam=-1,tracking=false;
+const teamPanel=document.createElement('div');
+teamPanel.hidden=true;
+teamPanel.setAttribute('role','group');
+teamPanel.setAttribute('aria-label','Team focus');
+const teamKeys=TEAM.map((name,i)=>{
+ const key=document.createElement('button');
+ key.style.cssText='left:'+(895+213*i)/W*100+'%;width:'+207/W*100+'%;top:0;height:'+Y/1080*100+'%;bottom:auto';
+ key.setAttribute('aria-label','Follow '+name);
+ key.setAttribute('aria-pressed','false');
+ key.title='Follow '+name+' • L cycles teams • Tap again to clear';
+ key.onclick=()=>{if(tracking)setWatch(watchTeam===i?-1:i);key.blur()};
+ teamPanel.appendChild(key);
+ return key
+});
+wrapper.appendChild(teamPanel);
+function setWatch(i){
+ watchTeam=i;
+ teamKeys.forEach((key,j)=>key.setAttribute('aria-pressed',String(i===j)));
+ dirty=true
+}
+function teamMarkers(balls){
+ for(const b of balls)if(b.team===watchTeam){
+   const {x,y}=b;
+   disk(x,y,R+2,null,ink,6);
+   disk(x,y,R+2,null,snow,3);
+   txt(String(b.num+1),x,y+.8,24,snow,'center','Board',18,ink,4);
+ }
+}
 const photoExit=document.createElement('button');
 photoExit.hidden=true;
 photoExit.style.cssText='left:80.52%;top:12.1%;width:16.6%;height:6.2%;bottom:auto;border-radius:14px';
@@ -5039,7 +5075,7 @@ function leaderMask(pts,wins){
  const lead=max(...pts),best=max(...wins.map((n,i)=>pts[i]===lead?n:-1));
  return pts.map((v,i)=>lead>0&&v===lead&&wins[i]===best)
 }
-function header(id,finished,pts,history,wins){
+function header(id,finished,pts,history,wins,arrived=null){
  const group=floor(id/9),col=accents[group];
  rect(0,0,W,Y,0,shade(0,0,0,Y,'#20143b','#120b2d','#120b2a'));
  line(0,Y-1,W,Y-1,'#75549e',2);
@@ -5059,6 +5095,15 @@ function header(id,finished,pts,history,wins){
    place(x,12);
    poly([8,0,207,0,198,76,0,76],shade(0,0,0,76,cl+'29',cl+'0b'),cl+(top?'c8':'4d'),1.8);
    poly([8,0,13,0,5,76,0,76],cl);
+   if(tracking&&watchTeam===i){
+     poly([8,0,207,0,198,76,0,76],cl+'30',snow,3);
+     disk(42,37,27,null,snow,3);
+     if(arrived!==null)for(let n=0;n<5;n++){
+       const u=11+37*n;
+       line(u,76,u+28,76,ink,10);
+       line(u,76,u+28,76,(arrived&(1<<n))?cl:'#54476e',6);
+     }
+   }
    orb(i,0,42,37,22);
    letters(TEAM[i],77,20,17,cl,1.5);
    txt(String(pts[i]),75,50,38,snow,'left','Board',87);
@@ -5184,7 +5229,8 @@ function guideCard(){
  letters('THE RACE',260,252,23,acid,3);
  const a=['Four teams. Five marbles each.','All 20 race through 27 connected aisles.','First across the stripe earns 20 points.','Each place after that earns one less.','Bonuses add 15, 10, 6 or 3 points by place.'];
  a.forEach((s,i)=>txt(s,260,301+37*i,23,snow,'left','Display',478));
- letters('TRACK SIGNALS',260,516,23,acid,3);
+ txt('Tap a score or press L to track a team. Bars light as #1–5 finish.',260,479,20,acid,'left','Display',478);
+ letters('TRACK SIGNALS',260,521,23,acid,3);
  for(let j=0;j<3;j++)drawBooster({power:[1.5,2,3][j],x:310+134*j,y:575,hit:-1,angle:0});
  txt('Follow the arrows. Red edges mean reverse.',260,638,22,snow,'left','Display',472);
  txt('Green gates open a shorter route.',260,675,22,snow);
@@ -5724,10 +5770,13 @@ function render(){
  const t=min(clock,d?.park??d?.len??5),end=t-(d?.run||1e9);
  const pan=end>=0?W*ease((end-.16)/1.78):0;
  const marbles=decode(d,t),scores=d?d.base.slice():[0,0,0,0],wins=d?d.wins.slice():[0,0,0,0],gains=[0,0,0,0];
- let done=0,first;
+ tracking=!photo&&!guide&&!bonusMenu&&!(d?.id===COUNT-1&&clock>=d.len);
+ if(teamPanel.hidden===tracking)teamPanel.hidden=!tracking;
+ let done=0,first,arrived=0;
  if(d)for(const [b,time] of d.rank){
    if(time>t)break;
    const i=entries[b].team;
+   if(i===watchTeam)arrived|=1<<entries[b].num;
    if(!done){first=i;wins[i]++}
    scores[i]+=20-done;gains[i]+=20-done;done++;
  }
@@ -5765,7 +5814,7 @@ function render(){
  if(pan>0){place(W,Y);dock(r);c.restore()}
   drawBalls(marbles,events);
  c.restore();
- header(id,done,scores,gains,wins);
+ header(id,done,scores,gains,wins,arrived);
  if(d&&end<0)finishBanner(d,t);
  if(d?.game&&end>=0)bonusPill(d,false);
 
@@ -5920,6 +5969,12 @@ screen.onclick=e=>{if(bonusMenu)closeOutside(e);else act(guide?'help':'play')};
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'&&bonusMenu){act('bonus');return}
+ if(tracking&&teamPanel.contains(e.target)&&(e.code==='Space'||e.code==='Enter'))return;
+ if(tracking&&(e.code==='KeyL'||(e.code==='Escape'&&watchTeam>=0&&!stepTo))){
+   e.preventDefault();
+   if(!e.repeat)setWatch(e.code==='Escape'||watchTeam===3?-1:watchTeam+1);
+   return
+ }
  if(e.code==='KeyJ'){e.preventDefault();if(!e.repeat)jumpRush();return}
  if(e.code==='KeyT'){
    e.preventDefault();if(!e.repeat)jumpSwing();return
@@ -5968,6 +6023,7 @@ document.addEventListener('visibilitychange',()=>last=0);
 async function boot(){
  await Promise.all(assets.map(n=>document.fonts.load('24px '+n))).catch(()=>{});
  const query=new URLSearchParams(location.search),q=query.get('seed');
+ setWatch(TEAM.indexOf((query.get('team')||'').toUpperCase()));
  newRace(q!==null&&/^\d+$/.test(q)?Number(q):randomSeed());
  if(query.get('replay')==='ending')jumpEnding(false);
  else if(query.get('replay')==='receipt')jumpEnding(true);
