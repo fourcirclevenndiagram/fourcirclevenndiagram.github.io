@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-chain-phase="8">
+<html lang="en" data-chain-phase="8" data-race-speed="2" data-mini-speed="1.2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -272,7 +272,7 @@ button svg{width:53%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linej
 </div>
 <nav aria-label="Spectator controls">
 <button id="pause" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="stop" d="M5 4H10V20H5ZM14 4H19V20H14Z"/><path class="play" d="M6 3L21 12L6 21Z"/></svg></button>
-<button id="speed" title="Playback speed" aria-label="Playback speed">1×</button>
+<button id="speed" title="Playback speed · Race 2× / Mini-game 1.2×" aria-label="Playback speed">2×</button>
 <button id="map" title="Course map and rewards (M)" aria-label="Course map" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22"/></svg></button>
 <button id="zoom" title="Close camera (C)" aria-label="Close camera" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4H8M16 4H21V9M3 15V20H8M16 20H21V15"/><circle cx="12" cy="12" r="4"/></svg></button>
 <button id="restart" title="New cup (R)" aria-label="New cup"><svg viewBox="0 0 24 24"><path d="M4 9A8.3 8.3 0 1 1 5 17M4 3V9H10"/></svg></button>
@@ -1230,7 +1230,10 @@ function raceStep(){
    b.end=time-dt*clamp((b.s-FIN)/max(.0001,b.s-b.oldS));crossings.push(b)
   }
   if(effects){
-   b.history.push({x:b.x,y:b.y,t:time});if(b.history.length>25)b.history.shift();
+   const sample=b.history.at(-1);
+   if(!sample||floor(sample.c/6)!==floor(cup.clock/6)){
+    b.history.push({x:b.x,y:b.y,c:cup.clock});if(b.history.length>25)b.history.shift()
+   }
   }
  }
  if(crossings.length){
@@ -3544,9 +3547,13 @@ function setupRace(){
  }
 }
 // Checkpoints keep recent events; the replay index assembles the full cup log.
+const PLAY_HZ=720, RACE_CLOCK_STEP=3, MINI_CLOCK_STEP=5, RESULT_CLOCK_STEP=6;
+function clockStep(){return done!=null?RESULT_CLOCK_STEP:bay?MINI_CLOCK_STEP:RACE_CLOCK_STEP}
+function basePlaybackRate(){return RESULT_CLOCK_STEP/clockStep()}
+function clockLabel(t,small=false){return stamp(t/PLAY_HZ,small)}
 function traceEvent(group, cause, effect, team=-1){
  const record=cup.trace;
- record.recent.push({id:record.next++,frame:cup.frame,round:cup.round,group,cause,effect,team});
+ record.recent.push({id:record.next++,frame:cup.frame,clock:cup.clock,round:cup.round,group,cause,effect,team});
  if(record.recent.length>48)record.recent.shift();
 }
 function traceBall(b){return teams[b.ti]+' '+String(b.id+1).padStart(2,'0')}
@@ -3554,7 +3561,7 @@ function traceNode(id){return 'N'+String(id+1).padStart(2,'0')}
 
 function startCup(k,legacy=null){
  bindTrack(0);
- cup={plant:newPlant(),trace:{next:0,recent:[]},legacy,seed:k>>>0,frame:0,round:0,ox:0,oy:0,start:0,chapters:[0],races:[],bonuses:[],totals:[0,0,0,0],perks:[],zones:[],alerts:[],activated:[0,0,0,0],marks:[],legLead:0};
+ cup={plant:newPlant(),trace:{next:0,recent:[]},legacy,seed:k>>>0,frame:0,clock:0,round:0,ox:0,oy:0,start:0,chapters:[0],clockChapters:[0],races:[],bonuses:[],totals:[0,0,0,0],perks:[],zones:[],alerts:[],activated:[0,0,0,0],marks:[],legLead:0};
  items=factoryItems.map(x=>({...x}));pads=factoryPads.map(x=>({...x}));
  bay=null;showResult=0;cam={x:1012,y:435,z:.849};initRace(k);setupRace();
  if(legacy){
@@ -3566,7 +3573,7 @@ function openBay(){
  let j=cup.round;
  bay={idx:j,t:0,duration:mTimes[j],elapsed:0,entered:0,last:0,locked:false,exiting:0,scores:[0,0,0,0]};
  jobs[j].init(bay,(cup.seed+81031*(j+1))>>>0);
- cup.chapters[2*j+1]=cup.frame;
+ cup.chapters[2*j+1]=cup.frame;cup.clockChapters[2*j+1]=cup.clock;
 }
 function adjustXY(list,dx,dy){
  for(let b of list){b.x+=dx;b.y+=dy}
@@ -3637,7 +3644,7 @@ function pipeWalls(b){
 }
 function nextRace(){
  const dx=AX-PX,dy=AY-440;
- cup.round++;bindTrack(cup.round);cup.ox+=dx;cup.oy+=dy;cup.start=time;cup.chapters[2*cup.round]=cup.frame;
+ cup.round++;bindTrack(cup.round);cup.ox+=dx;cup.oy+=dy;cup.start=time;cup.chapters[2*cup.round]=cup.frame;cup.clockChapters[2*cup.round]=cup.clock;
  cup.perks=cup.bonuses.at(-1).grant;cup.activated=[0,0,0,0];cup.alerts=[];cup.zones=[];
  let j=cup.round;
  if(j===2){
@@ -3703,10 +3710,11 @@ function applyModules(b,p,dt){
  }
 }
 function nextFrame(){
+ cup.clock+=clockStep();
  if(done!=null){showResult+=STEP;cup.frame++;return}
  cup.frame++;raceStep();
  if(bay?.idx===LAST_RACE&&bay.locked&&bay.elapsed>=3.2){
-  done=time;cup.chapters[FINAL_INDEX]=cup.frame
+  done=time;cup.chapters[FINAL_INDEX]=cup.frame;cup.clockChapters[FINAL_INDEX]=cup.clock
  }else if(bay?.exiting>=1)nextRace();
  updateCam(STEP);
 }
@@ -4963,9 +4971,9 @@ function flowArrows(){
    let dx=a.x-b.x,dy=a.y-b.y;
    if(abs(dx)>259||abs(dy)>259)continue;
    light=max(light,1-(dx*dx+dy*dy)/3550);
-   // Sample the same 0.2 s physical trail when scrubbing and when running live.
+   // Sample the same 0.2 s playback trail when scrubbing and when running live.
    for(let k=b.history.length-4;k>=0;k-=3){
-    let p=b.history[k],alpha=1-(time-p.t)*5;
+    let p=b.history[k],alpha=1-(cup.clock-p.c)/(PLAY_HZ*.2);
     if(alpha<=light)break;
     let u=a.x-p.x,v=a.y-p.y;light=max(light,alpha-(u*u+v*v)/3550)
    }
@@ -5437,7 +5445,7 @@ function drawBalls(){
   if(h.length<4)continue;
   seat(0,0);g.lineCap='round';
   for(let j=3;j<h.length;j+=3){
-   let f=clamp(1-(time-h[j-3].t)/.2);
+   let f=clamp(1-(cup.clock-h[j-3].c)/(PLAY_HZ*.2));
    g.globalAlpha=f*(.44+.22*k);
    wire([h[j-3].x,h[j-3].y,h[j].x,h[j].y],c,1+f*R*1.65)
   }restore();
@@ -6369,7 +6377,7 @@ function finishCard(){
   if((row+col)%2===0)rect(18+col*6,13+row*6,6.1,6.1,light)
  }
  labels(close?'PHOTO FINISH':'FINISH LINE',61,23,24,light,'Speed','left',1);
- labels('RACE 0'+(cup.round+1),357,23,18,lav,'Title','right',1.15);
+ labels('RACE 0'+(cup.round+1)+' / SIM',357,23,18,lav,'Title','right',1.15);
  wire([16,42,363,42],'#503874',1.5);
  for(let i=0;i<2;i++){
   const ball=finish[i],y=64+38*i;
@@ -6412,7 +6420,7 @@ function leadRibbon(d,x,y,w,h){
 }
 function leadSummary(){
  const d=cup.front;
- labels('TIME IN FRONT',479,145,21,light,'Title','left',1.25);
+ labels('SIM TIME IN FRONT',479,145,21,light,'Title','left',1.25);
  for(let t=0;t<4;t++){
   const x=709+t*209;
   sphere(t,0,x,145,15);
@@ -6659,15 +6667,15 @@ function header(){
  if(wave){
   const col=wave.firing?'#ff7353':'#ffbe63';
   plate(1240,18,139,54,10,'#3a192e',col,1.6);
-  labels(wave.firing?'PULSE!':'PULSE '+(Math.ceil(wave.left*10)/10).toFixed(1)+'s',1309,42,22,wave.firing?light:col,'Title','center',.6);
+  labels(wave.firing?'PULSE!':'PULSE '+(Math.ceil(wave.left/1.2*10)/10).toFixed(1)+'s',1309,42,22,wave.firing?light:col,'Title','center',.6);
   rect(1251,60,117,4,'#633344');rect(1251,60,117*wave.power,4,col);
   if(paused){rect(1248,26,3,10,light);rect(1254,26,3,10,light)}
  }else{circ(1260,45,5,c);labels(status,1276,45,19,c,'Title','left',1)}
- let timer=m?max(0,m.duration-m.t):done?cup.chapters[FINAL_INDEX]/120:time-cup.start;
+ let timer=m?max(0,m.duration-m.t)/1.2:done?cup.clockChapters[FINAL_INDEX]/PLAY_HZ:time-cup.start;
  if(m?.locked)labels(m.idx===7?'NEXT CUP':'RACE 0'+(cup.round+2),1575,45,30,mint,'Title','right');
  else if(m?.idx===7&&m.deadAt<0)labels('PHASE  '+m.phase+' / 4',1573,45,26,light,'Title','right',1);
  else if(m&&m.entered<20&&m.duration>mTimes[m.idx]){
-  labels('LAST ENTRY + '+winMin[m.idx]+' s',1573,45,21,light,'Title','right',.6)
+  labels('LAST ENTRY + '+(winMin[m.idx]/1.2).toFixed(1)+' s',1573,45,21,light,'Title','right',.6)
  }else labels(stamp(timer),1573,44,31,light,'Mono','right');
 }
 function perkText(row,t,j){
@@ -6792,7 +6800,7 @@ function results(){
  soft(370,439,245,c+'36');creature('beast',370,459,341,1,(1+sin(showResult*3.5))/2);
  labels(cup.totals[win]+'  POINTS',370,658,43,light,'Speed','center');
  const led=cup.races.reduce((sum,row)=>sum+row.led[win],0)/120;
- labels('TIME IN FRONT   /   '+stamp(led,true),370,701,20,c,'Title','center',1.1);
+ labels('SIM TIME IN FRONT   /   '+stamp(led,true),370,701,20,c,'Title','center',1.1);
  labels('FINAL STANDINGS',637,198,48,light,'Speed');
  const margin=cup.totals[win]-cup.totals[order[1]];
  labels(margin?'WON BY '+margin+(margin===1?' POINT':' POINTS'):'TIEBROKEN BY R8',1452,184,23,c,'Title','right',1.4);
@@ -6851,12 +6859,12 @@ const buttons=stages.map((text,i)=>{
  btn.setAttribute('aria-label',btn.title);
  btn.onclick=()=>requestChapter(i);$('#chapters').appendChild(btn);return btn;
 });
-let indexer=null,cache=[],chapters=[],duration=0,desired=null,lastChapter=-1,
+let indexer=null,cache=[],chapters=[],clockChapters=[],duration=0,clockDuration=0,desired=null,lastChapter=-1,
  dragging=false,desiredFraction=0,newFrame=0,currentGen=0,indexComplete=false,previewFrame=0;
-let estimated=120*1420,finishReview=null;
+let estimated=PLAY_HZ*810,finishReview=null;
 // Timeline magnification is independent of simulation state. Keep the range
 // fixed throughout a drag, including when the worker delivers new chapters.
-const span10=1200;
+const span10=PLAY_HZ*10;
 let focusStart=null,loopReview=false,scaleKey='';
 function setLens(start,repeat=false){
  focusStart=start==null?null:clamp(round(start),0,max(0,estimated-span10));
@@ -6868,16 +6876,16 @@ function setLens(start,repeat=false){
 }
 $('#focus10').onclick=()=>{
  if(dragging||desired)return;
- setLens(focusStart==null?cup.frame-span10/2:null);syncReview()
+ setLens(focusStart==null?cup.clock-span10/2:null);syncReview()
 };
 $('#repeat10').onclick=()=>{
  if(dragging||desired)return;
- setLens(focusStart??cup.frame-span10/2,!loopReview);syncReview()
+ setLens(focusStart??cup.clock-span10/2,!loopReview);syncReview()
 };
 function seekScale(){
  if(focusStart!=null&&!dragging&&!desired&&
-    (cup.frame<focusStart||cup.frame>=focusStart+span10||focusStart+span10>estimated)){
-  setLens(cup.frame-span10/2,loopReview)
+    (cup.clock+clockStep()<=focusStart||cup.clock>=focusStart+span10||focusStart+span10>estimated)){
+  setLens(cup.clock-span10/2,loopReview)
  }
  const lo=focusStart??0,hi=focusStart==null?estimated:lo+span10;
  const key=[lo,hi,chapters.length,focusStart!=null].join('/');
@@ -6888,19 +6896,22 @@ function seekScale(){
    const b=document.createElement('b');b.style.left=((frame-lo)/(hi-lo)*100)+'%';
    b.style.background=col;if(short)b.style.height='.68cqw';ticks.appendChild(b)
   }
-  if(focusStart!=null)for(let j=1;j<10;j++)mark(lo+j*120,j===5?'#fff':'#abcbdf',j!==5);
-  for(let j=1;j<chapters.length;j++)if(chapters[j]>lo&&chapters[j]<hi)
-    mark(chapters[j],j%2===0?'#b4a3d2':(bayAccents[(j-1)/2]||'#fff0c2'),false);
-  bar.setAttribute('aria-valuemin',String(lo/120));bar.setAttribute('aria-valuemax',String((hi-1)/120));
+  if(focusStart!=null)for(let j=1;j<10;j++)mark(lo+j*PLAY_HZ,j===5?'#fff':'#abcbdf',j!==5);
+  for(let j=1;j<clockChapters.length;j++)if(clockChapters[j]>lo&&clockChapters[j]<hi)
+    mark(clockChapters[j],j%2===0?'#b4a3d2':(bayAccents[(j-1)/2]||'#fff0c2'),false);
+  bar.setAttribute('aria-valuemin',String(lo/PLAY_HZ));bar.setAttribute('aria-valuemax',String(hi/PLAY_HZ));
  }
- bar.style.setProperty('--ready',clamp(indexComplete?1:(cache.at(-1).cup.frame-lo)/(hi-lo))*100+'%');
+ bar.style.setProperty('--ready',clamp(indexComplete?1:(cache.at(-1).cup.clock-lo)/(hi-lo))*100+'%');
 }
 function focusFrame(v){return focusStart+round(v*(span10-1))}
 function slowFinish(){
  return finishReview!=null&&abs(cup.frame-finishReview)<=90
 }
 function displayRate(){
- const slow=slowFinish(),value=(slow ? .25 : rate)+'×';
+ const slow=slowFinish(),value=Number((slow?.25:basePlaybackRate()*rate).toFixed(2))+'×';
+ const speed=$('#speed');
+ speed.title='Playback speed · Race 2× / Mini-game 1.2× · Override '+rate+'×';
+ speed.setAttribute('aria-label',speed.title);
  if($('#speed').textContent!==value)$('#speed').textContent=value;
  let flag=$('#finishJump'),pressed=finishReview!=null||desired?.finish===true;
  if(flag.getAttribute('aria-pressed')!==String(pressed))flag.setAttribute('aria-pressed',String(pressed));
@@ -6914,7 +6925,7 @@ function jumpFinish(){
 }
 $('#finishJump').onclick=jumpFinish;
 const cloneState=obj=>structuredClone(obj);
-function chapterAt(target){let k=0;for(let j=1;j<chapters.length;j++)if(target>=chapters[j])k=j;return k}
+function chapterAt(target){let k=0;for(let j=1;j<chapters.length;j++)if(target>=clockChapters[j])k=j;return k}
 function indexSource(){
  return document.getElementById('engine').textContent+
  '\nself.onmessage=function(e){startCup(e.data.seed,e.data.legacy);let n=0;while(done==null&&cup.frame<120*2300){nextFrame();if(cup.frame%300===0||n!==cup.chapters.length||done!=null){n=cup.chapters.length;self.postMessage(snapshot())}}self.close()}'
@@ -6940,7 +6951,7 @@ function traceFiltered(){
 function traceSeek(e){
  if(!e)return;
  traceSelection=e.id;paused=true;mode=0;
- setLens(null);desired={frame:e.frame};resolveRequest()
+ setLens(null);desired={frame:e.frame,clock:e.clock};resolveRequest()
 }
 traceToggle.onclick=()=>{
  tracePanel.hidden=!tracePanel.hidden;
@@ -6985,7 +6996,7 @@ function traceRows(events){
   button.type='button';button.dataset.event=e.id;
   button.style.setProperty('--c',traceColors[e.group]);
   button.setAttribute('aria-current',String(e.id===traceSelection));
-  const at=document.createElement('span');at.className='traceAt';at.textContent=stamp(e.frame/120,true)+'.'+String(floor(e.frame%120*1000/120)).padStart(3,'0');
+  const at=document.createElement('span');at.className='traceAt';at.textContent=clockLabel(e.clock,true)+'.'+String(floor(e.clock%PLAY_HZ*1000/PLAY_HZ)).padStart(3,'0');
   const group=document.createElement('small');group.textContent='R'+(e.round+1)+' · '+e.group;at.appendChild(group);
   const cause=document.createElement('span');cause.textContent=e.cause;
   if(e.team>=0){
@@ -7008,12 +7019,12 @@ function traceMarkers(events){
  traceMarkerKey=key;
  const bins=new Map(),fragment=document.createDocumentFragment(),count=focusStart==null?96:80;
  for(const e of events){
-  const k=floor((e.frame-lo)/span*count);
+  const k=floor((e.clock-lo)/span*count);
   if(k>=0&&k<count)bins.set(k,e)
  }
  for(const e of bins.values()){
   const dot=document.createElement('i');
-  dot.style.left=((e.frame-lo)/span*100)+'%';dot.style.background=traceColors[e.group];
+  dot.style.left=((e.clock-lo)/span*100)+'%';dot.style.background=traceColors[e.group];
   fragment.appendChild(dot)
  }
  $('#traceTicks').replaceChildren(fragment)
@@ -7025,7 +7036,7 @@ function syncTrace(){
  }
  traceIngest(cup.trace);
  if(traceLog[traceSelection]?.frame!==cup.frame)traceSelection=-1;
- const events=traceFiltered(),text=stages[viewChapter()]+'  ·  '+stamp(cup.frame/120,true);
+ const events=traceFiltered(),text=stages[viewChapter()]+'  ·  '+clockLabel(cup.clock,true);
  if($('#traceTime').textContent!==text)$('#traceTime').textContent=text;
  traceState();traceRows(events);traceMarkers(events);
  $('#tracePrev').disabled=!traceNeighbor(-1,events);
@@ -7037,7 +7048,7 @@ function prepareReview(){
  setLens(null);scaleKey='';currentGen++;let generation=currentGen;finishReview=null;
  if(indexer)indexer.terminate();
  if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;
- cache=[cloneState(snapshot())];desired=null;dragging=false;lastChapter=-1;chapters=[0];estimated=120*1420;duration=0;indexComplete=false;
+ cache=[cloneState(snapshot())];desired=null;dragging=false;lastChapter=-1;chapters=[0];clockChapters=[0];estimated=PLAY_HZ*810;duration=0;clockDuration=0;indexComplete=false;
  $('#ticks').replaceChildren();op.hidden=true;progressLabel.hidden=true;bar.style.setProperty('--ready','0%');
  function receive(state){
   if(currentGen!==generation||state.seed!==seed)return;
@@ -7048,13 +7059,13 @@ function prepareReview(){
   traceIngest(state.cup.trace);
   const tail=cache.at(-1).cup;
   if(compactScreen&&tail.frame%600!==0&&tail.chapters.at(-1)!==tail.frame)cache.pop();
-  cache.push(state);chapters=state.cup.chapters.slice();
+  cache.push(state);chapters=state.cup.chapters.slice();clockChapters=state.cup.clockChapters.slice();
   if(state.done!=null){
-   duration=frame+1800;estimated=duration;indexComplete=true;
-   bar.setAttribute('aria-valuemax',String(duration/120));
+   duration=frame+1800;clockDuration=state.cup.clock+PLAY_HZ*15;estimated=clockDuration;indexComplete=true;
+   bar.setAttribute('aria-valuemax',String(clockDuration/PLAY_HZ));
    if(indexer)indexer.terminate();indexer=null;
   }
-  if(!indexComplete&&frame>estimated-720){estimated=frame+120*30;added=true}
+  if(!indexComplete&&state.cup.clock>estimated-PLAY_HZ*6){estimated=state.cup.clock+PLAY_HZ*30;added=true}
 
   if(desired)resolveRequest();else syncReview()
  }
@@ -7097,19 +7108,19 @@ function syncReview(){
  }
  seekScale();
  $('#focus10').disabled=$('#repeat10').disabled=!!desired||dragging;
- let fraction=dragging?desiredFraction:focusStart!=null?((desired?.frame??cup.frame)-focusStart)/(span10-1):desired?.fraction??cup.frame/estimated;
+ let fraction=dragging?desiredFraction:focusStart!=null?((desired?.clock??cup.clock)-focusStart)/(span10-1):desired?.fraction??cup.clock/estimated;
  bar.style.setProperty('--pos',clamp(fraction)*100+'%');
- let now=stamp(cup.frame/120,true)+(paused?'.'+String(floor(cup.frame%120*1000/120)).padStart(3,'0'):''),maxVal=indexComplete?stamp(duration/120,true):'~'+stamp(estimated/120,true);
- if(focusStart!=null)maxVal=stamp((focusStart+span10)/120,false);
+ let now=clockLabel(cup.clock,true)+(paused?'.'+String(floor(cup.clock%PLAY_HZ*1000/PLAY_HZ)).padStart(3,'0'):''),maxVal=indexComplete?clockLabel(clockDuration,true):'~'+clockLabel(estimated,true);
+ if(focusStart!=null)maxVal=clockLabel(focusStart+span10,false);
  $('#stamp').textContent=now;$('#total').textContent=maxVal;
  syncTrace();
- bar.setAttribute('aria-valuenow',String(cup.frame/120));bar.setAttribute('aria-valuetext',stages[k]+' · '+now+' / '+maxVal);
+ bar.setAttribute('aria-valuenow',String(cup.clock/PLAY_HZ));bar.setAttribute('aria-valuetext',stages[k]+' · '+now+' / '+maxVal);
  progressLabel.hidden=!desired;
- if(desired)progressLabel.textContent='PREPARING '+(desired.finish?'FINISH':idx!=null?stages[idx]:'REPLAY')+'   ·   '+min(99,floor(cache.at(-1).cup.frame/estimated*100))+'%';
+ if(desired)progressLabel.textContent='PREPARING '+(desired.finish?'FINISH':idx!=null?stages[idx]:'REPLAY')+'   ·   '+min(99,floor(cache.at(-1).cup.clock/estimated*100))+'%';
 }
 function seekFrame(target,focus=null){
  finishReview=focus;
- target=round(clamp(target,0,(duration||estimated)-1));
+ target=round(clamp(target,0,(duration||120*2300)-1));
  let left=0,right=cache.length;
  while(left+1<right){
   let mid=(left+right)>>1;
@@ -7121,14 +7132,32 @@ function seekFrame(target,focus=null){
  for(let a of arrows)a.light=0;
  desired=null;syncUI()
 }
+function seekClock(target){
+ target=round(clamp(target,0,(clockDuration||estimated)-1));
+ let left=0,right=cache.length;
+ while(left+1<right){
+  let mid=(left+right)>>1;
+  if(cache[mid].cup.clock<=target)left=mid;else right=mid
+ }
+ restoreSnapshot(cloneState(cache[left]));
+ while(cup.clock+clockStep()<=target)nextFrame();
+ finishReview=null;accum=0;prev=0;viewDT=0;
+ for(let a of arrows)a.light=0;
+ desired=null;syncUI()
+}
 function resolveRequest(){
  let q=desired;if(!q)return;
- let target=q.chapter!=null?chapters[q.chapter]:q.fraction!=null?q.fraction*estimated:q.frame;
- if(q.fraction!=null&&!indexComplete&&target>cache.at(-1).cup.frame)target=null;
- if(target!=null&&(target<=cache.at(-1).cup.frame||indexComplete||target<=cup.frame)){
-  if(indexComplete&&target>=duration-2)paused=true;
-  if(q.finish)seekFrame(target-180,target);
-  else seekFrame(target,q.keep&&finishReview!=null&&abs(target-finishReview)<=180?finishReview:null)
+ if(q.frame!=null){
+  if(q.frame<=cache.at(-1).cup.frame||indexComplete||q.frame<=cup.frame)
+   seekFrame(q.frame,q.keep&&finishReview!=null&&abs(q.frame-finishReview)<=180?finishReview:null);
+  else syncReview();
+  return
+ }
+ const target=q.chapter!=null?clockChapters[q.chapter]:q.fraction!=null?q.fraction*estimated:q.clock;
+ if(target!=null&&(target<=cache.at(-1).cup.clock||indexComplete||target<=cup.clock)){
+  if(indexComplete&&target>=clockDuration-2*RESULT_CLOCK_STEP)paused=true;
+  if(q.finish){const f=chapters[q.chapter];seekFrame(f-180,f)}
+  else seekClock(target)
  }else syncReview()
 }
 function requestChapter(i){
@@ -7138,9 +7167,13 @@ function requestChapter(i){
 }
 function moveReview(delta){
  if((delta===1||delta===-1)&&!paused){paused=true;syncUI()}
- const dest=cup.frame+delta;
- if(loopReview&&(dest<focusStart||dest>=focusStart+span10))setLens(dest-600);
- desired={frame:max(0,dest),keep:abs(delta)===1};resolveRequest()
+ if(abs(delta)===1){
+  const dest=max(0,cup.frame+delta);
+  desired={frame:dest,keep:true};resolveRequest();return
+ }
+ const dest=max(0,cup.clock+delta*RESULT_CLOCK_STEP);
+ if(loopReview&&(dest<focusStart||dest>=focusStart+span10))setLens(dest-span10/2,true);
+ desired={clock:dest};resolveRequest()
 }
 function atPointer(e){
  let bb=bar.getBoundingClientRect();
@@ -7149,7 +7182,7 @@ function atPointer(e){
 function tooltip(e){
  let v=atPointer(e),t=focusStart==null?v*estimated:focusFrame(v);
  op.style.left=clamp(v,.1,.90)*100+'%';
- op.textContent=(indexComplete||t<=cache.at(-1).cup.frame?stages[chapterAt(t)]+'   ·   ':'')+stamp(t/120,focusStart==null);
+ op.textContent=(indexComplete||t<=cache.at(-1).cup.clock?stages[chapterAt(t)]+'   ·   ':'')+clockLabel(t,focusStart==null);
  op.hidden=false;return v
 }
 function scrubTo(e){
@@ -7158,7 +7191,7 @@ function scrubTo(e){
   previewFrame=requestAnimationFrame(()=>{
    previewFrame=0;
    let f=focusStart==null?desiredFraction*estimated:focusFrame(desiredFraction);
-   if(dragging&&(indexComplete||f<=cache.at(-1).cup.frame))seekFrame(f)
+   if(dragging&&(indexComplete||f<=cache.at(-1).cup.clock))seekClock(f)
   })
  }
 }
@@ -7171,7 +7204,7 @@ bar.onpointerleave=()=>{if(!dragging)op.hidden=true};
 bar.onpointerup=e=>{
  if(!dragging)return;
  desiredFraction=atPointer(e);dragging=false;op.hidden=true;
- desired=focusStart==null?{fraction:desiredFraction}:{frame:focusFrame(desiredFraction)};resolveRequest()
+ desired=focusStart==null?{fraction:desiredFraction}:{clock:focusFrame(desiredFraction)};resolveRequest()
 };
 bar.onpointercancel=()=>{dragging=false;op.hidden=true;prev=0;syncReview()};
 $('#skipBack').onclick=()=>moveReview(-600);
@@ -7239,13 +7272,17 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>prev=0);
 window.addEventListener('resize',sizeCanvas);
-function advance(dt){
+function advance(dt,playbackRate=1){
  viewDT=dt;accum+=dt;
- while(accum>=STEP){
-  accum-=STEP;
-  if(loopReview&&cup.frame>=focusStart+span10-1){
-   const remain=accum;seekFrame(focusStart);accum=remain;continue
+ for(;;){
+  // Spend playback seconds on whole 120 Hz physics ticks. Switch costs at
+  // the actual chapter boundary, even within a rendered frame.
+  const cost=slowFinish()?STEP*4:clockStep()/PLAY_HZ/playbackRate;
+  if(accum+1e-10<cost)break;
+  if(loopReview&&cup.clock+clockStep()>=focusStart+span10){
+   const remain=accum;seekClock(focusStart);accum=remain;continue
   }
+  accum=max(0,accum-cost);
   nextFrame();
   if(finishReview!=null&&cup.frame>finishReview+90)finishReview=null;
   if(done!=null&&cup.frame-cup.chapters[FINAL_INDEX]>=1800){mode=0;resetRace(cup.bonuses.at(-1));break}
@@ -7253,7 +7290,7 @@ function advance(dt){
 }
 function frame(ms){
  let delta=prev?clamp((ms-prev)/1000,0,.12):0;prev=ms;
- if(!paused&&!document.hidden&&!dragging&&!desired){advance(delta*(slowFinish() ? .25 : rate));render()}
+ if(!paused&&!document.hidden&&!dragging&&!desired){advance(delta,rate);render()}
  requestAnimationFrame(frame)
 }
 async function start(){
