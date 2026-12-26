@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-chain-phase="7">
+<html lang="en" data-chain-phase="8">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -214,6 +214,40 @@ button svg{width:53%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linej
 #traceTicks i{position:absolute;top:24%;width:.17cqw;height:.4cqw;transform:translateX(-50%);border-radius:.08cqw}
 .traceSr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
+/* Review remains inside the 16:9 frame, including rotated phone mode. */
+@container (max-width: 980px) {
+ #trace{inset:10.5% 1.25% 15.45%;font-size:1.52cqw;background:#100b22}
+ #trace header{padding:.55cqw 1.15cqw}
+ #trace header>div:first-child{display:flex;gap:1.6cqw;align-items:center}
+ #trace h2{font-size:2.7cqw}
+ #traceTime{font-size:1.45cqw}
+ .traceControls{gap:.9cqw}
+ .traceControls button{width:5.6cqw;height:4.25cqw;font:2.8cqw Arial,sans-serif}
+ .traceGrid{grid-template-columns:35% 65%}
+ .traceStatus,.traceFlow{padding:.75cqw 1cqw;overscroll-behavior:contain}
+ #trace h3{font-size:1.53cqw}
+ .traceMeter span{font-size:1.3cqw}
+ .traceMeter strong{font-size:2.1cqw}
+ #traceResin{font-size:1.4cqw;margin:.36cqw 0 .6cqw}
+ #traceRounds table{font-size:1.4cqw}
+ #traceRounds th{font-size:1.23cqw}
+ #traceRounds td{padding:.08cqw .1cqw;line-height:1.27}
+ #traceRows button{min-height:4.15cqw;font-size:1.56cqw;grid-template-columns:9cqw 1fr 1.6cqw 1.12fr;line-height:1.12}
+ .traceAt,.traceAt small{font-size:1.36cqw}
+ .traceFilter select{min-height:3.7cqw;font-size:1.65cqw}
+ #traceNotice{font-size:1.4cqw}
+ nav,#jogs{width:26.6%;right:.6%}
+ nav button{width:13.7%;height:88%}
+ nav #traceToggle{width:18%;font-size:1.33cqw}
+ #jogs button{font-size:1.45cqw;height:98%}
+ #jogs button svg,#jogs #finishJump svg{width:1.38cqw}
+ #review{width:71%;left:1%}
+ #chapters button{font-size:1.28cqw;letter-spacing:0;height:100%}
+ #timeline{font-size:1.45cqw;gap:.8cqw}
+ #timeline button{font-size:1.42cqw;width:6.5cqw;height:90%}
+ #thumb{height:1.55cqw;width:1.55cqw}
+ #preview{font-size:1.65cqw}
+}
 </style>
 <script defer src="/lab-nav.js" data-work="runner-monster"></script>
 </head>
@@ -388,7 +422,7 @@ function makeTrack(id){
   segmentAt[k]=j
  }
  FIN=L-424;AX=pt(FIN).x+244;AY=pt(FIN).y;
- pace=(FIN-START)/29400;
+ pace=(FIN-START)/30200;
  section(START,'START');section(FIN,'FINISH');
  const slots=[],taken=[],forks=[];
  for(let seg of segs)if(!seg.k){
@@ -557,6 +591,12 @@ function initRace(k){
   let ti=order[(row+c)%4],s=START-64-53*c,n=(row-2)*66+(c%2?8:-8),p=pt(s,n),id=(row+offs)%5;
   balls.push({i:balls.length,ti,id,s,n,x:p.x,y:p.y,vx:0,vy:0,spin:0,history:[],end:null,flash:0,boost:0,stuck:0,change:s,grip:.975+.05*rng(),kick:rng()*58-29,cool:0,lastPad:-1,hitTime:-1,lastPass:-1});
  }
+ // Equal traction budgets across all eight races. Randomize which marble
+ // carries each compound. No position, score or team affects its grip.
+ for(let ti=0;ti<4;ti++){
+  const group=balls.filter(b=>b.ti===ti).sort((a,b)=>a.grip-b.grip);
+  group.forEach((b,k)=>b.grip=1+(k-2)*.01)
+ }
  rank=balls.slice();
  for(let a of arrows)a.light=0;
  for(let d of items){d.phase=rng()*TAU;d.rate=(.8+rng()*.35);d.hit=0;d.touch=-100;d.mx0=d.my0=null;moveDevice(d,time)}
@@ -588,7 +628,14 @@ function moveDevice(d,t){
  case 'gear':a+=(d.idx%2?1:-1)*k*2.4;w=(d.idx%2?1:-1)*rate*2.4;break;
  case 'gate':{
   a+=PI/2;let wear=time-d.touch;
-  let act=ease(wear/.43)*ease((3.65-wear)/.56);if(d.keyTime!=null){let dt=t-d.keyTime;act=max(act,ease(dt/.38)*ease((4-dt)/.48))}
+  let act=ease(wear/.43)*ease((3.65-wear)/.56);
+  if(d.keyTime!=null){
+   // Each team can extend the window. Resume the actuator from its
+   // actual stroke, including during the closing ramp.
+   const age=t-d.keyTime;
+   d.keyLevel=mix(d.keyFrom,1,ease(age/.38))*ease((4-age)/.48);
+   act=max(act,d.keyLevel)
+  }
   if(d.memory!=null){
    const age=t-d.openedAt;
    act=max(act,ease(age/.37)*ease((d.hold-age)/.5))
@@ -780,7 +827,7 @@ function propel(b,dt){
   let dx=b.x-d.cx,dy=b.y-d.cy;
   if(d.memory!=null)recallGate(b,d,ds);
   if(d.type==='gate'&&cup.round===1&&ds<-50&&ds>-288&&d.slot<cup.perks[b.ti]&&!(d.parties&(1<<b.ti))){
-    d.parties|=1<<b.ti;d.keyTime=time;d.keyTeam=b.ti;
+    d.parties|=1<<b.ti;d.keyFrom=d.keyLevel||0;d.keyTime=time;d.keyTeam=b.ti;
     signal(b,'CUT PASS',d.s); 
   }
   if(d.type==='fan'){
@@ -1011,7 +1058,7 @@ function wireNetwork(){
   if(fieldRoute)n.zones[d.index]=id;else d.netID=id;
   n.nodes.push({id,tap,s,out:s+207,side:d.side||1,shots:[],fed:[-100,-100],flare:[],slotY:[24,72,120],slotTime:[-100,-100,-100],slotTeam:[-1,-1,-1],jet:0,
    source:[-1,-1],seen:[-100,-100],
-   arrived:[-100,-100],power:0,blend:0,feedback:0,rearm:0,on:-100,join:-100,
+   arrived:[-100,-100],level:[0,0],carry:[0,0],power:0,blend:0,feedback:0,rearm:0,on:-100,join:-100,
    returnAt:-100,exitAt:-100,ready:-100,linkAt:-100,team:-1,sourceID:-1,latched:false})
  }
 }
@@ -1057,7 +1104,9 @@ function netStep(dt){
    traceEvent('Plinko',msg.cause,traceNode(x.id)+' return jet fired and cooled the plant',msg.ti);
    cup.plant.heat=max(22,cup.plant.heat-.38);continue
   }
-  x.arrived[k]=time;
+  // Renew a live channel at its current level. Resetting the rise to
+  // zero can slam an extended jaw or hinge into the pack in a single tick.
+  x.carry[k]=x.level[k];x.arrived[k]=time;
   traceEvent('Plinko',traceNode(x.id)+' slot '+msg.cause,traceNode(x.id)+(k?' exit jet':' '+netTools[route])+' powered',msg.ti);
   if(time-x.on>4.4){
    x.on=time;x.team=msg.ti;x.latched=time<=x.ready;
@@ -1074,8 +1123,14 @@ function netStep(dt){
   const signal=(start,duration)=>ease((time-start)/.38)*ease((start+duration-time)/.62);
   x.feedback=signal(x.returnAt,2.05);
   x.blend=signal(x.join,hold+.48);
-  x.power=max(signal(x.arrived[0],hold)*(x.latched?.81:.57),x.blend,x.feedback*.75);
-  x.jet=max(signal(x.arrived[1],hold)*(x.latched?.83:.62),x.blend)
+  for(let k=0;k<2;k++){
+   const age=time-x.arrived[k];
+   const peak=k?(x.latched?.83:.62):(x.latched?.81:.57);
+   const target=mix(x.carry[k],peak,ease(age/.38))*ease((hold-age)/.62);
+   x.level[k]=clamp(target,x.level[k]-4*dt,x.level[k]+4*dt)
+  }
+  x.power=max(x.level[0],x.blend,x.feedback*.75);
+  x.jet=max(x.level[1],x.blend)
  }
 }
 
@@ -4506,7 +4561,8 @@ function creature(id,x,y,w,state=1,pulse=0,mirror=false,turn=0){
  seat(x,y,turn);if(mirror)g.scale(-1,1);g.drawImage(img,-w/2,-w/2,w,w);restore();
 }
 // The mold tray is painted in world coordinates. A bounded tile cache keeps it mobile-friendly.
-const TS=540,sc=1.2,fringe=3,layerCache=new Map(),basepath=[],railPoints=[],holes=[];
+const compactScreen=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<=820;
+const TS=540,sc=compactScreen?1:1.2,fringe=3,layerCache=new Map(),basepath=[],railPoints=[],holes=[];
 const trays=[];
 let rendered=-1;
 function ensureMap(){
@@ -6607,7 +6663,7 @@ function header(){
   rect(1251,60,117,4,'#633344');rect(1251,60,117*wave.power,4,col);
   if(paused){rect(1248,26,3,10,light);rect(1254,26,3,10,light)}
  }else{circ(1260,45,5,c);labels(status,1276,45,19,c,'Title','left',1)}
- let timer=m?max(0,m.duration-m.t):done?time:time-cup.start;
+ let timer=m?max(0,m.duration-m.t):done?cup.chapters[FINAL_INDEX]/120:time-cup.start;
  if(m?.locked)labels(m.idx===7?'NEXT CUP':'RACE 0'+(cup.round+2),1575,45,30,mint,'Title','right');
  else if(m?.idx===7&&m.deadAt<0)labels('PHASE  '+m.phase+' / 4',1573,45,26,light,'Title','right',1);
  else if(m&&m.entered<20&&m.duration>mTimes[m.idx]){
@@ -6623,6 +6679,7 @@ function liveInfo(){
  let r=cup.round,n=unlocks.length,m=done||showRaceBoard()?null:bay;
  rect(0,763,1600,137,'#100b25');rect(0,763,1600,2,'#8054d7');
  rect(0,765,1600,47,'#1c1339');
+ g.save();if(smallControls)g.scale(.94,1);
  if(m){
   let c=bayAccents[m.idx],last=m.locked?cup.bonuses[m.idx]:null;
   labels(m.locked?(m.idx===7?'NEXT CUP':'NEXT RACE'):'0'+(m.idx+1)+'   /   08',25,789,24,c,'Speed');
@@ -6667,6 +6724,7 @@ function liveInfo(){
    }
   }else labels('NEXT CUP IN  '+Math.ceil(15-showResult)+' s',1163,789,21,mint,'Wide','right')
  }
+ g.restore();
 }
 function perkReport(){
  let m=bay,j=m?m.idx:cup.round-1;
@@ -6893,8 +6951,7 @@ traceToggle.onclick=()=>{
 };
 $('#traceClose').onclick=()=>traceToggle.click();
 traceFilter.onchange=()=>{traceSelection=-1;syncReview()};
-function traceNeighbor(direction){
- const events=traceFiltered();
+function traceNeighbor(direction,events=traceFiltered()){
  const selected=traceLog[traceSelection];
  if(selected?.frame===cup.frame){
   return direction<0?events.findLast(e=>e.id<selected.id):events.find(e=>e.id>selected.id)
@@ -6971,8 +7028,8 @@ function syncTrace(){
  const events=traceFiltered(),text=stages[viewChapter()]+'  ·  '+stamp(cup.frame/120,true);
  if($('#traceTime').textContent!==text)$('#traceTime').textContent=text;
  traceState();traceRows(events);traceMarkers(events);
- $('#tracePrev').disabled=!traceNeighbor(-1);
- $('#traceNext').disabled=!traceNeighbor(1);
+ $('#tracePrev').disabled=!traceNeighbor(-1,events);
+ $('#traceNext').disabled=!traceNeighbor(1,events);
 }
 
 function prepareReview(){
@@ -6985,7 +7042,13 @@ function prepareReview(){
  function receive(state){
   if(currentGen!==generation||state.seed!==seed)return;
   let frame=state.cup.frame,added=state.cup.chapters.length!==chapters.length;
-  cache.push(state);traceIngest(state.cup.trace);chapters=state.cup.chapters.slice();
+  // Ingest every 2.5s block of events, but retain only five-second anchors,
+  // chapter boundaries and the newest preview on a phone. Never drop an
+  // event, and always restore the original 120 Hz simulation for seeks.
+  traceIngest(state.cup.trace);
+  const tail=cache.at(-1).cup;
+  if(compactScreen&&tail.frame%600!==0&&tail.chapters.at(-1)!==tail.frame)cache.pop();
+  cache.push(state);chapters=state.cup.chapters.slice();
   if(state.done!=null){
    duration=frame+1800;estimated=duration;indexComplete=true;
    bar.setAttribute('aria-valuemax',String(duration/120));
@@ -7141,9 +7204,11 @@ function resetRace(legacy=null){
  let next=globalThis.crypto?.getRandomValues?crypto.getRandomValues(new Uint32Array(1))[0]:Math.random()*4294967296;
  startCup(next,legacy);prepareReview();showResult=0;accum=0;paused=false;prev=0;viewDT=0;updateCam(0);syncUI()
 }
+let smallControls=false;
 function sizeCanvas(){
+ smallControls=$('section').clientWidth<=980;
  let box=$('section').getBoundingClientRect();
- let w=round(clamp(max(box.width,box.height)*devicePixelRatio,1120,2240)/16)*16;
+ let w=round(clamp(max(box.width,box.height)*devicePixelRatio,1120,compactScreen?1440:2240)/16)*16;
  if(canvas.width!==w){canvas.width=w;canvas.height=w*9/16}
  if(loaded)render()
 }
@@ -7183,7 +7248,7 @@ function advance(dt){
   }
   nextFrame();
   if(finishReview!=null&&cup.frame>finishReview+90)finishReview=null;
-  if(showResult>=15){mode=0;resetRace(cup.bonuses.at(-1));break}
+  if(done!=null&&cup.frame-cup.chapters[FINAL_INDEX]>=1800){mode=0;resetRace(cup.bonuses.at(-1));break}
  }
 }
 function frame(ms){

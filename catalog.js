@@ -462,7 +462,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개 코스와 미니게임 8종을 달립니다. TRACE 전광판에서 공장 자원과 손상을 확인하고, 어떤 신호가 장치를 바꿨는지 읽거나 해당 프레임으로 바로 이동할 수 있습니다.",
+      "desc": "4팀 20개 구슬이 8개 코스와 8종 미니게임을 달립니다. 플링코 신호와 연속 패스로 장치가 열리는 순간을 TRACE 전광판과 정밀 재생바로 다시 볼 수 있습니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -539,14 +539,16 @@ window.JJ_CATALOG = {
         "Bastion",
         "누적 상태 전광판",
         "인과관계",
-        "Factory Trace"
+        "Factory Trace",
+        "연속 패스",
+        "모바일 재생바"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
-      "updated": "2026-12-26",
-      "updatedTime": "23:49:18"
+      "updated": "2026-12-27",
+      "updatedTime": "00:05:35"
     },
     {
       "id": "consensus-war",
