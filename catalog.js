@@ -150,7 +150,7 @@ window.JJ_CATALOG = {
       "id": "snowball-siege",
       "cat": "temp",
       "title": "SNOWBALL SIEGE",
-      "desc": "플링코 구슬이 네 펭귄 진영의 플리퍼 설치와 건설, 연구를 결정해요. 적의 눈덩이를 받아쳐 성을 맞힌 장면을 0.5배속으로 다시 보세요.",
+      "desc": "네 진영 펭귄의 자동 눈싸움. 플링코 구슬이 플리퍼 설치와 건설, 연구를 결정합니다. 카메라 버튼으로 16:9 가로 화면에서 반격과 역전 순간을 감상하세요.",
       "tags": [
         "눈싸움 핀볼 전쟁",
         "스노우볼 시즈",
@@ -165,14 +165,16 @@ window.JJ_CATALOG = {
         "픽셀아트",
         "C++",
         "WebAssembly",
-        "pinball"
+        "pinball",
+        "가로 화면",
+        "16:9"
       ],
       "group": "자동 전투",
       "added": "2026-12-26",
       "href": "temp/Snowball-Siege.html",
       "addedTime": "08:51:30",
       "updated": "2026-12-26",
-      "updatedTime": "15:07:14"
+      "updatedTime": "23:35:57"
     },
     {
       "id": "domino-overdrive",
