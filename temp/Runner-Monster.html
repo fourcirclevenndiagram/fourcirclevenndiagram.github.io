@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-chain-phase="3">
+<html lang="en" data-chain-phase="4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -727,7 +727,7 @@ function propel(b,dt){
   if(x.tap>s+96)break;
   if(s>x.out+85)continue;
   // Merged inputs drive the outlet. The return signal opens a jet for trailers.
-  const force=x.blend*440*clamp(1-abs(s-x.out)/85)+x.feedback*740*clamp(1-abs(s-x.tap)/96);
+  const force=x.jet*440*clamp(1-abs(s-x.out)/85)+x.feedback*740*clamp(1-abs(s-x.tap)/96);
   ax+=p.u*force;ay+=p.v*force
  }
  if(cup.round>0&&b.end==null)applyModules(b,p,dt);
@@ -837,8 +837,81 @@ function plantHit(b,d,speed){
 // Each route builds its own circuit. Only plain values and indices enter replay
 // snapshots. A link can prime a receiver, but only a marble can clock it.
 const netTools=['CUTTER','HINGE','VORTEX','MILL','PISTON','POLARITY','BELT','FANG'];
+// A pressure shoe releases a captive bearing. The two feeds share a horizontal
+// flow cell. All dimensions below are also used to draw the live instrument.
+const pinR=7, pinGrid=[[42,36],[42,108],[80,24],[80,72],[80,120],[118,47],[118,97],[156,23],[156,72],[156,121]];
+function feedPin(x,b,k){
+ const p=pt(x.tap),side=b.vy*p.u-b.vx*p.v,forward=b.vx*p.u+b.vy*p.v;
+ const offset=clamp(abs(b.n)/width(x.tap),0,1)-.5;
+ const y=36+72*k+(k?1:-1)*offset*11;
+ x.shots.push({x:10,y,vx:clamp(185+.33*forward,170,392),vy:clamp(side*.32,-38,38),
+   ti:b.ti,entry:k,hits:0,trail:[]});
+ cup.net.fired++;x.fed[k]=time
+}
+function pinContact(q,x,y,r){
+ const dx=q.x-x,dy=q.y-y,m=dx*dx+dy*dy;
+ if(m>=(pinR+r)**2)return false;
+ const d=sqrt(m)||.00001,u=dx/d,v=dy/d;
+ q.x+=u*(pinR+r-d);q.y+=v*(pinR+r-d);
+ const approach=q.vx*u+q.vy*v;
+ if(approach>=0)return false;
+ q.vx-=1.66*approach*u;q.vy-=1.66*approach*v;
+ return true
+}
+function readSlot(x,q){
+ // The bearing has fully cleared the round divider nose. No result is sampled
+ // at launch, and a bearing that missed every pin cannot energise a line.
+ const n=cup.net,j=floor(q.y/48);
+ n.caught++;
+ if(!q.hits){n.misses++;return}
+ n.slots[j]++;n.inputs++;x.slotTime[j]=time;x.slotY[j]=q.y;x.slotTeam[j]=q.ti;
+ const delay=.12+(x.s-x.tap)/2000;
+ for(let k=0;k<2;k++)if(j===1||j===2*k){
+  x.seen[k]=time;x.source[k]=q.ti;
+  netPost(x,k,delay,q.ti)
+ }
+}
+function stepPins(x,dt){
+ const a=x.shots;
+ for(const q of a){
+  if(cup.frame%3===0){q.trail.push(q.x,q.y);if(q.trail.length>12)q.trail.splice(0,2)}
+ }
+ // Two substeps keep the travel below the bearing radius at maximum feed.
+ const h=dt/2;
+ for(let sub=0;sub<2;sub++){
+  for(const q of a){
+   q.vx+=(347-q.vx)*6.8*h;
+   q.vy+=(138*sin(9*time+x.id+route*.7)-1.55*q.vy)*h;
+   q.x+=q.vx*h;q.y+=q.vy*h
+  }
+  for(let pass=0;pass<2;pass++){
+   if(a.length===2){
+    const [p,q]=a,dx=q.x-p.x,dy=q.y-p.y,d=hypot(dx,dy)||.00001;
+    if(d<2*pinR){
+     const u=dx/d,v=dy/d,l=pinR-.5*d,j=.87*min(0,(q.vx-p.vx)*u+(q.vy-p.vy)*v);
+     p.x-=l*u;p.y-=l*v;q.x+=l*u;q.y+=l*v;
+     p.vx+=j*u;p.vy+=j*v;q.vx-=j*u;q.vy-=j*v
+    }
+   }
+   for(const q of a){
+    for(let i=0;i<pinGrid.length;i++){
+     const [px,py]=pinGrid[i];
+     if(abs(q.x-px)<12&&pinContact(q,px,py,5)){
+      q.hits++;cup.net.impacts++;x.flare[i]=time
+     }
+    }
+    for(const y of [48,96])pinContact(q,clamp(q.x,187,220),y,2);
+    if(q.x<pinR){q.x=pinR;q.vx=abs(q.vx)*.74}
+    if(q.y<pinR){q.y=pinR;q.vy=abs(q.vy)*.76}
+    if(q.y>144-pinR){q.y=144-pinR;q.vy=-abs(q.vy)*.76}
+   }
+  }
+  for(let i=a.length-1;i>=0;i--)if(a[i].x>=212){readSlot(x,a[i]);a.splice(i,1)}
+ }
+}
+
 function wireNetwork(){
- const n=cup.net={nodes:[],queue:[],zones:[],inputs:0,joins:0,returns:0,links:0,used:0,latest:-1};
+ const n=cup.net={nodes:[],queue:[],zones:[],inputs:0,joins:0,returns:0,links:0,used:0,latest:-1,fired:0,caught:0,slots:[0,0,0],impacts:0,misses:0};
  const fieldRoute=[2,3,5,6].includes(route);
  const targets=fieldRoute?zonesOnTrack:items.filter(d=>[d.type==='nipper',d.hinge,false,false,d.type==='piston',false,false,d.awake][route]);
  for(const d of targets.slice().sort((a,b)=>a.s-b.s)){
@@ -855,7 +928,8 @@ function wireNetwork(){
   if(!tap||best<15)continue;
   const id=n.nodes.length;
   if(fieldRoute)n.zones[d.index]=id;else d.netID=id;
-  n.nodes.push({id,tap,s,out:s+207,side:d.side||1,source:[-1,-1],seen:[-100,-100],
+  n.nodes.push({id,tap,s,out:s+207,side:d.side||1,shots:[],fed:[-100,-100],flare:[],slotY:[24,72,120],slotTime:[-100,-100,-100],slotTeam:[-1,-1,-1],jet:0,
+   source:[-1,-1],seen:[-100,-100],
    arrived:[-100,-100],power:0,blend:0,feedback:0,rearm:0,on:-100,join:-100,
    returnAt:-100,exitAt:-100,ready:-100,linkAt:-100,team:-1,sourceID:-1,latched:false})
  }
@@ -873,9 +947,8 @@ function netSense(b){
   if(b.s<x.tap)break;
   if(b.oldS<x.tap){
    const k=+(b.n>=0);
-   if(time-x.seen[k]<4.6||time<x.rearm)continue;
-   x.seen[k]=time;x.source[k]=b.ti;n.inputs++;
-   netPost(x,k,.12+(x.s-x.tap)/2000,b.ti)
+   if(time-x.fed[k]<4.6||time<x.rearm||x.shots.some(q=>q.entry===k))continue;
+   feedPin(x,b,k)
   }else if(b.oldS<x.out&&b.s>=x.out&&x.join>x.exitAt&&time-x.join<4.35){
    // One physical exit per merged pulse, never a self-triggering cycle.
    x.exitAt=time;netPost(x,3,.31,b.ti);
@@ -886,6 +959,7 @@ function netSense(b){
 }
 function netStep(dt){
  const n=cup.net;
+ for(const x of n.nodes)if(x.shots.length)stepPins(x,dt);
  let keep=0;
  for(const msg of n.queue){
   if(msg.at>time){n.queue[keep++]=msg;continue}
@@ -914,7 +988,8 @@ function netStep(dt){
   const signal=(start,duration)=>ease((time-start)/.38)*ease((start+duration-time)/.62);
   x.feedback=signal(x.returnAt,2.05);
   x.blend=signal(x.join,hold+.48);
-  x.power=max(signal(x.on,hold)*(x.latched?.81:.57),x.blend,x.feedback*.75)
+  x.power=max(signal(x.arrived[0],hold)*(x.latched?.81:.57),x.blend,x.feedback*.75);
+  x.jet=max(signal(x.arrived[1],hold)*(x.latched?.83:.62),x.blend)
  }
 }
 
@@ -979,7 +1054,7 @@ function factoryTick(dt){
 }
 function logPlant(){
  const p=cup.plant;
- p.history.push({net:[cup.net.inputs,cup.net.joins,cup.net.returns,cup.net.links,cup.net.used],scrap:p.scrap,energy:p.energy,heat:p.heat,damage:damageLevel(),
+ p.history.push({pins:[cup.net.fired,cup.net.caught,cup.net.impacts,cup.net.misses,...cup.net.slots],net:[cup.net.inputs,cup.net.joins,cup.net.returns,cup.net.links,cup.net.used],scrap:p.scrap,energy:p.energy,heat:p.heat,damage:damageLevel(),
   resin:p.stock.slice(),chains:p.drives,limbs:p.limbs.slice()})
 }
 function damageLevel(){
@@ -4569,13 +4644,15 @@ function showNetwork(){
   const p=pt(x.tap);
   for(let k=0;k<2;k++){
    const side=k?1:-1,hot=time-x.seen[k]<4.4,c=hot?inks[x.source[k]]:'#a192dc';
-   const z=pt(x.tap,side*w*.48);
+   const z=pt(x.tap,side*w*.48),feed=x.shots.find(q=>q.entry===k);
    seat(z.x,z.y,z.a);
    plate(-19,-w*.43,38,w*.86,9,'#120d2e',c,2);
    for(let j=1;j<=4;j++)for(const d of [-1,1])rect(-10,d*j*w*.09-2,20,4,hot?c:'#544675');
    if(hot)soft(0,0,72,c+'aa');
    seat(0,0,-z.a);circ(0,0,17,hot?c:'#302555',light,1.6);
-   labels(k?'B':'A',0,0,21,hot?black:light,'Title','center');restore();restore();
+   if(feed)soft(0,0,37,inks[feed.ti]+'d5');
+   for(const [u,v] of [[-5,-4],[5,-4],[0,5]])circ(u,v,3.2,hot?black:light);
+   restore();restore();
    // Follow the actual curved rim between the contacts, the tool and its exit.
    const path=[z.x,z.y];
    for(let j=0;j<=22;j++){
@@ -4593,18 +4670,19 @@ function showNetwork(){
    }
    const pin=pt(x.s,side*(width(x.s)-32));
    circ(pin.x,pin.y,12,black,color,3);
-   if(on)circ(pin.x,pin.y,7,color)
+   if((k?x.jet:x.power)>.01)circ(pin.x,pin.y,7,c);
+   seat(pin.x,pin.y);labels(k?'B':'A',0,0,16,hot?black:light,'Title','center');restore()
   }
   const tag=pt(x.s,-x.side*(width(x.s)+64));
   seat(tag.x,tag.y);
   plate(-73,-16,146,32,7,'#120d2ef7',color,2);
   labels(nodeName(x)+'  '+netTools[route],0,0,18,color,'Title','center',.5);
   restore();
-  for(const [s,strength] of [[x.out,x.blend],[x.tap,x.feedback]]){
+  for(const [s,strength] of [[x.out,x.jet],[x.tap,x.feedback]]){
    let a=pt(s);seat(a.x,a.y,a.a);
    if(s===x.out){
     const h=width(s)-32;
-    wire([0,-h,0,h],paired?orange+'af':'#c8a8ff3b',4);
+    wire([0,-h,0,h],x.jet>.01?orange+'af':'#c8a8ff3b',4);
    }
    if(strength>.01){
     g.globalAlpha=strength;
@@ -4618,8 +4696,62 @@ function showNetwork(){
   }
  }
 }
+// Live close-up. Never advance the board here: the replay may be paused.
+function pinPanel(x){
+ const rolling=x.shots.length>0;
+ const accent=rolling?mint:orange;
+ // Prefer the factory side. Move under the lead board when the pack crosses it.
+ let left=0,right=0;
+ for(const b of balls){
+  const u=(b.x-cam.x)*cam.z,v=427+(b.y-cam.y)*cam.z;
+  if(v<220||v>472)continue;
+  if(u>374)right++;
+  if(u< -374)left++
+ }
+ seat(right>left?-1190:0,135);
+ g.globalAlpha=min(left,right)?.55:1;
+ plate(0,0,358,196,11,'#100a26f7',accent,1.8);
+ labels('PLINKO',13,19,19,accent,'Title','left',1.5);
+ labels(nodeName(x)+'   /   '+netTools[route],345,19,19,light,'Title','right',.9);
+ seat(11,39);
+ plate(0,0,336,144,6,lin(0,0,336,0,'#322061','#130e31'),'#7156a3',1.6);
+ for(let i=0;i<3;i++){
+  const y=24+48*i,a=time-x.slotTime[i],c=a<1.22?inks[x.slotTeam[i]]:'#9d8fc9';
+  if(a<1.22){
+   rect(188,y-22,146,44,c+'38');soft(212,y,40,c+'88');
+   const hit=x.slotY[i];
+   circ(212,hit,8,black,c,1.5);sphere(x.slotTeam[i],0,212,hit,pinR)
+  }else chevron(211,y,9,'#8575b5');
+  wire([227,y-14,227,y+14],c,3);
+  labels(['A  TOOL','A+B  SYNC','B  JET'][i],280,y,19,a<1.22?light:c,'Title','center',.5)
+ }
+ for(const y of [48,96]){
+  wire([187,y,335,y],'#9f8bcf',4);circ(187,y,2,light)
+ }
+ for(let i=0;i<pinGrid.length;i++){
+  const [x0,y]=pinGrid[i],t=time-x.flare[i];
+  if(t<.24){
+   soft(x0,y,26,mint+'a0');circ(x0,y,6+t*34,null,mint,1.5)
+  }
+  circ(x0,y,5,t<.24?light:'#ae94fb','#e7dcff',1.3);
+  circ(x0+1,y+1,2.5,t<.24?mint:'#6042a4')
+ }
+ for(const q of x.shots){
+  const c=inks[q.ti];
+  if(q.trail.length>=4)wire([...q.trail,q.x,q.y],c+'a0',3.5);
+  soft(q.x,q.y,23,c+'dc');circ(q.x,q.y,pinR+1,black,light,1.5);
+  sphere(q.ti,0,q.x,q.y,pinR)
+ }
+ restore();restore()
+}
 function netPanel(){
  const n=cup.net,x=n.nodes[n.latest];
+ let focus=null,best=-Infinity;
+ for(const board of n.nodes){
+  const pick=board.shots.length?max(...board.fed)+10:max(...board.slotTime);
+  if(pick>best&&(board.shots.length||time-pick<1.22)){best=pick;focus=board}
+ }
+ if(focus){pinPanel(focus);return}
  if(!x||time-max(x.on,x.join,x.returnAt)>4.1)return;
  const returned=x.returnAt>=x.on,joined=x.join>=x.on;
  let ink=returned?mint:joined?orange:lav;
@@ -4630,7 +4762,7 @@ function netPanel(){
   circ(23,18+j*30,13,active?c:black,c,2);labels(j?'B':'A',23,18+j*30,17,active?black:lav,'Title','center')
  }
  labels(nodeName(x)+'   '+netTools[route],97,19,19,light,'Title','left',.8);
- labels(returned?'RETURN JET':joined?'SYNC   /   EXIT JET':x.latched?'LINKED INPUT':'SINGLE INPUT',97,45,18,ink,'Title','left',.8);
+ labels(returned?'RETURN JET':joined?'SYNC   /   EXIT JET':x.arrived[1]>x.arrived[0]?'B   /   EXIT JET':'A   /   TOOL',97,45,18,ink,'Title','left',.8);
  if(returned&&x.id+1<n.nodes.length){
   chevron(278,32,9,mint);labels(nodeName(n.nodes[x.id+1]),315,33,19,mint,'Title','center')
  }else if(x.latched)labels('LINK',315,33,17,mint,'Title','center');
@@ -4688,7 +4820,7 @@ function factoryHUD(){
  let alpha=1;
  for(const b of balls){
   const x=800+(b.x-cam.x)*cam.z,y=427+(b.y-cam.y)*cam.z;
-  if(x>1178&&y<332&&y>70)alpha=min(alpha,.19)
+  if(x>1178&&y>70&&y<442)alpha=min(alpha,y<332?.19:.37)
  }
  seat(1216,110);g.globalAlpha=alpha;
  plate(0,0,358,126,12,'#100a26f5',a,1.8);

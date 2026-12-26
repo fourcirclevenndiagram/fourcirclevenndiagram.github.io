@@ -422,7 +422,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개 전용 코스와 미니게임 8종을 달립니다. 제어 구역 63곳에서 A와 B 신호가 합쳐지면 출구가 가속되고, 구슬이 통과하면 뒤따르는 구슬과 다음 구역까지 신호가 이어집니다.",
+      "desc": "4팀 20개 구슬이 8개 전용 코스와 미니게임 8종을 달립니다. 63곳의 감지판이 플링코 제어구를 발사합니다. 핀을 튕겨 들어간 슬롯에 따라 장치와 출구 제트가 따로 또는 함께 작동합니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -484,14 +484,17 @@ window.JJ_CATALOG = {
         "제어 네트워크",
         "피드백",
         "동기화",
-        "Control Network"
+        "Control Network",
+        "플링코",
+        "물리 결정장치",
+        "Plinko"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "07:13:31"
+      "updatedTime": "09:09:48"
     },
     {
       "id": "consensus-war",
