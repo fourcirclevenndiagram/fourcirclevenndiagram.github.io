@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-chain-phase="4">
+<html lang="en" data-chain-phase="5">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -505,7 +505,7 @@ function moveDevice(d,t){
   d.slipRate=old*Math.exp(-2.25*STEP);
   if(d.hinge){
    const bias=d.netID==null?0:cup.net.nodes[d.netID].power*.72*Math.sign(d.n);
-   a=ang+phase+1.35*sin(k*1.8)+bias;w=2.43*rate*cos(k*1.8)+(bias-(d.prevBias??0))/STEP;
+   const span=1-(d.trim||0);a=ang+phase+1.35*span*sin(k*1.8)+bias;w=2.43*span*rate*cos(k*1.8)+(bias-(d.prevBias??0))/STEP;
    d.prevBias=bias;d.drive=w
   }
   d.offsetAngle=(d.offsetAngle||0)+(old-d.slipRate)/2.25;
@@ -518,10 +518,15 @@ function moveDevice(d,t){
  case 'gate':{
   a+=PI/2;let wear=time-d.touch;
   let act=ease(wear/.43)*ease((3.65-wear)/.56);if(d.keyTime!=null){let dt=t-d.keyTime;act=max(act,ease(dt/.38)*ease((4-dt)/.48))}
+  if(d.memory!=null){
+   const age=t-d.openedAt;
+   act=max(act,ease(age/.37)*ease((d.hold-age)/.5))
+  }
   l=d.way*89*mix(.5+.5*sin(k*1.38+phase),1,act);x-=v*l;y+=u*l;d.midX=x;d.midY=y;rod(d.r);r=13;break}
  case 'jaw':case 'nipper':case 'piston':{
   let jaw=d.type==='jaw',nip=d.type==='nipper',ext=jaw?(d.awake?(94+74*awakening())*(1-.22*cup.plant.limbs[d.side<0?0:1]):149):nip?138:166;
   let f=.5+.5*sin(k*(jaw?2.95:nip?2.8:2.18)+phase);if(jaw&&!d.awake)f*=ease((time-(unlocks[4]??time))/1.1);
+  if(d.trim)ext*=1-d.trim;
   if(d.netID!=null)ext*=1-(jaw?.52:nip?.62:.45)*cup.net.nodes[d.netID].power;
   l=-d.side*(21+ext*(nip?f*f:ease(f)));x-=v*l;y+=u*l;d.midX=x;d.midY=y;
   let len=jaw?93:d.r;bx=x-v*d.side*len;by=y+u*d.side*len;r=jaw?d.r*.43:nip?21:32;
@@ -634,7 +639,7 @@ function pair(a,b){
 function awakening(){let v=0;for(let a of unlocks)v+=ease((time-a)/1.35);return v/5}
 function polarity(z,t){
  const wave=sin(2.25*t+z.phase);
- return z.type==='coil'?wave*(1-2*(cup.net?.nodes[cup.net.zones[z.index]]?.power||0)):wave
+ return z.type==='coil'?wave*(1-moldZone(z))*(1-2*(cup.net?.nodes[cup.net.zones[z.index]]?.power||0)):wave
 }
 function trackForce(b,p,dt){
  if(!zonesOnTrack.length||b.end!=null)return;
@@ -646,13 +651,13 @@ function trackForce(b,p,dt){
   let a=0,c=0;
   const power=cup.net.nodes[cup.net.zones[z.index]]?.power||0;
   if(z.type==='pool'){
-   const r=hypot(x,y),wet=clamp(1-r/172)*(1-.72*dryness())*(1-.68*power);
+   const r=hypot(x,y),wet=clamp(1-r/172)*(1-.72*dryness())*(1-.68*power)*(1-moldZone(z));
    cup.plant.heat+=wet*dt*(.36+.003*abs(v));
    a=wet*(-z.side*y*13-u*1.7);c=wet*(z.side*x*18-v*1.4)
   }else if(z.type==='mill'){
    // A return eddy runs round the crusher. The intake clutch lets go
    // when the marble has lost forward progress, allowing the main flow out.
-   let d=hypot(x,y)||1,gain=ease((188-d)/50)*(1-.73*power);
+   let d=hypot(x,y)||1,gain=ease((188-d)/50)*(1-.73*power)*(1-moldZone(z));
    a=gain*((-z.side*y*328/d-u)*8.5-x*2);
    c=gain*((z.side*x*328/d-v)*8.5-y*2)
   }else if(z.type==='belt'){
@@ -663,11 +668,11 @@ function trackForce(b,p,dt){
     if(b.packed){b.packMask|=group;b.resinTo=time+.84}
    }
    const torque=b.beltStation===z.index&&b.packed?118:0;
-   a=(365+210*dir*f+torque+106*power-u)*6.5;c=(dir*83-y)*8-v*1.6
+   a=(365+225*moldZone(z)+210*dir*f+torque+106*power-u)*6.5;c=(dir*83-y)*8-v*1.6
   }else if(z.type==='coil'){
    c=1420*f*cos(x*.008)-3*y
   }else{
-   const wave=max(0,f)**3;
+   const wave=max(0,f)**3*(1-moldZone(z));
    a=770-(2300+1300*awakening())*wave;c=-y*4+z.side*wave*1000
   }
   const h=dt*fade*release;
@@ -702,6 +707,7 @@ function propel(b,dt){
  for(let i of bin(s).items){
   let d=items[i],ds=s-d.s;if(abs(ds)>375)continue;
   let dx=b.x-d.cx,dy=b.y-d.cy;
+  if(d.memory!=null)recallGate(b,d,ds);
   if(d.type==='gate'&&cup.round===1&&ds<-50&&ds>-288&&d.slot<cup.perks[b.ti]&&!(d.parties&(1<<b.ti))){
     d.parties|=1<<b.ti;d.keyTime=time;d.keyTeam=b.ti;
     signal(b,'CUT PASS',d.s); 
@@ -1054,7 +1060,7 @@ function factoryTick(dt){
 }
 function logPlant(){
  const p=cup.plant;
- p.history.push({pins:[cup.net.fired,cup.net.caught,cup.net.impacts,cup.net.misses,...cup.net.slots],net:[cup.net.inputs,cup.net.joins,cup.net.returns,cup.net.links,cup.net.used],scrap:p.scrap,energy:p.energy,heat:p.heat,damage:damageLevel(),
+ p.history.push({mold:cup.tooling.mold?.j??-1,tools:cup.tooling.count,keys:cup.tooling.opened,pins:[cup.net.fired,cup.net.caught,cup.net.impacts,cup.net.misses,...cup.net.slots],net:[cup.net.inputs,cup.net.joins,cup.net.returns,cup.net.links,cup.net.used],scrap:p.scrap,energy:p.energy,heat:p.heat,damage:damageLevel(),
   resin:p.stock.slice(),chains:p.drives,limbs:p.limbs.slice()})
 }
 function damageLevel(){
@@ -3227,7 +3233,71 @@ function logFront(){
   d.confirmed=b.i;
  }
 }
+// Two races after a bay closes, its winning mold changes a set of machines.
+// A compact, single-generation copy also programs the next cup's branch keys.
+const moldNames=['VORTEX BRAKE','MILL BYPASS','SHORT STROKE','COIL DAMPER','BELT DRIVE','PULSE GUARD','CUTTER STOP','HINGE LIMIT'];
+function stampMold(j,row){
+ const t=row.order[0],top=row.raw[t],sum=row.raw.reduce((a,b)=>a+b,0);
+ const share=top/max(1,sum),margin=(top-row.raw[row.order[1]])/max(1,top);
+ const grade=clamp(round(1+8*(share-.25)+2*margin),1,3);
+ return {j,t,grade,order:row.order.slice(),target:(j+2)%8,
+  pattern:(t+row.order[1]+round(top))%3}
+}
+function moldAmount(m){
+ return m.j===3?m.grade+1:4+2*m.grade
+}
+function moldSupply(m){
+ const p=cup.plant,n=moldAmount(m);
+ switch(m.j){
+  case 0:case 6:addScrap(n);break;
+  case 2:case 5:p.heat=max(22,p.heat-n);break;
+  case 3:
+   // Feed only real scrap to the grinder. New sprues arrive from the crusher.
+   addScrap(n);grind(m.t,n);break;
+  default:p.energy=min(100,p.energy+n)
+ }
+}
+function buildMold(){
+ const r=cup.round,archive=cup.legacy?.molds;
+ const m=r>=2?cup.bonuses[r-2].mold:archive?.[r+6];
+ const key=archive?.[r];
+ const a=cup.tooling={mold:m||null,key:key||null,amount:m?m.grade*.065+.155:0,
+  count:0,opened:0,last:-1,at:-100,marked:[]};
+ if(m)moldSupply(m);
+}
+function moldDevice(index){
+ const a=cup.tooling,m=a.mold;
+ return m&&(index+m.pattern)%3!==0?a.amount:0
+}
+function moldZone(z){
+ return z.index==null?0:moldDevice(z.index)
+}
+function fitTool(d,i){
+ const a=cup.tooling;
+ if(d.type==='gate'&&a.key&&d.slot<4){
+  // Higher ranks receive longer public shortcut windows, not extra points.
+  d.memory=a.key.order[d.slot];d.hold=3.6-.55*d.slot;d.openedAt=-100
+ }
+ if([d.type==='nipper',d.hinge,false,false,d.type==='piston',false,false,false][route]){
+  d.trim=moldDevice(i);
+  if(d.trim)a.marked.push(d.s);
+  return i+1
+ }
+ return i
+}
+function recallGate(b,d,ds){
+ if(d.memory!==b.ti||d.openedAt!==-100||b.end!=null||ds< -328||ds> -45||b.vx*d.u+b.vy*d.v<=0)return;
+ const a=cup.tooling,p=cup.plant;
+ d.openedAt=time;a.opened++;a.at=time;a.last=b.ti;
+ p.energy=min(100,p.energy+1.5);
+ factoryNote('CUP KEY   /   GATE '+(d.slot+1)+' OPEN',b.ti,2)
+}
+
 function setupRace(){
+ buildMold();
+ let toolIndex=0;
+ const mold=cup.tooling;
+ for(const z of zonesOnTrack)if(moldZone(z))mold.marked.push(z.s);
  cup.front={ticks:0,team:[0,0,0,0],runs:[],confirmed:-1,changes:0,flash:-500};
  let random=randomFn(cup.seed^(cup.round+1)*0x47a7b7),idx=0;
  items=factoryItems.map(orig=>{
@@ -3241,6 +3311,7 @@ function setupRace(){
    }
   }
   if(d.type==='gate'){d.slot=idx++;d.parties=0}
+  toolIndex=fitTool(d,toolIndex);
   d.phase=random()*TAU;d.rate=(.8+random()*.35)*(1+cup.round*.027);d.hit=0;d.touch=-100;
   moveDevice(d,time);
   return d;
@@ -3253,7 +3324,7 @@ function setupRace(){
   }
   return d;
  });
- setupCrossCharge();wirePlant();wireNetwork();
+ setupCrossCharge();wirePlant();wireNetwork();mold.count=mold.marked.length;
 }
 function startCup(k,legacy=null){
  bindTrack(0);
@@ -3315,7 +3386,10 @@ function bankGame(){
  let pts=raw.map((v,i)=>prizes[order.indexOf(i)]);
  let grant=j===1?m.fitted.map(a=>[...a]):raw.map((v,i)=>(j===2?[5,4,2,1]:[4,3,2,1])[order.indexOf(i)]);
  let row={raw,order,pts,grant,total:m.total||0,escapes:m.escaped?.length,cuts:m.cutCount,steals:m.steals,crushed:m.crushed,ejected:m.ejected,broken:m.broken,breaks:m.breaks,perfect:m.perfect,good:m.good,miss:m.miss,accuracy:m.accuracy?.slice(),correct:m.correct?.slice(),attempts:m.attempts?.slice(),breaker:m.breaker};
- cup.bonuses.push(row);logPlant();
+ row.mold=stampMold(j,row);
+ cup.bonuses.push(row);
+ if(j===7)row.molds=cup.bonuses.map(b=>b.mold);
+ logPlant();
  pts.forEach((v,i)=>cup.totals[i]+=v);
 }
 function pipeDrive(b,dt){
@@ -4536,6 +4610,52 @@ function sphere(t,id,x,y,r){
  let k=r*1.35;g.drawImage(c,x-k,y-k,k*2,k*2)
 }
 function visible(p,m){return abs(p.x-cam.x)*cam.z<800+m*cam.z&&abs(p.y-cam.y)*cam.z<370+m*cam.z}
+function stockLabel(m){
+ const q=moldAmount(m);
+ return ['+'+q+' SCRAP','+'+q+' ENERGY','−'+q+'° HEAT','+'+q+' RESIN','+'+q+' ENERGY','−'+q+'° HEAT','+'+q+' SCRAP','+'+q+' ENERGY'][m.j]
+}
+function stampPips(m,x,y){
+ for(let i=0;i<3;i++)plate(x+12*i,y-7,8,14,2,i<m.grade?inks[m.t]:'#493863')
+}
+function printMold(m){
+ const c=inks[m.t];
+ plate(-442,69,884,46,10,'#130d30f8','#6b508f',1.6);
+ labels(m.j>5?'NEXT CUP   /   R'+(m.target+1):'RACE 0'+(m.target+1),-421,92,19,mint,'Title','left',.7);
+ sphere(m.t,0,-267,91,11);labels(moldNames[m.j],-245,92,21,c,'Title','left',.5);stampPips(m,-82,92);
+ labels(stockLabel(m),-21,92,20,light,'Title');
+ wire([121,78,121,106],'#594378',2);
+ labels('NEXT CUP KEYS',140,92,17,lav,'Title','left',.5);
+ m.order.forEach((ti,i)=>{sphere(ti,0,290+38*i,91,10)})
+}
+function showTooling(){
+ const a=cup.tooling,m=a.mold;
+ if(m)for(const s of a.marked){
+  const f=pt(s),c=inks[m.t];if(!visible(f,390))continue;
+  seat(f.x,f.y,f.a);
+  const h=width(s);
+  for(const side of [-1,1]){
+   wire([-116,side*(h-36),-100,side*(h-23),100,side*(h-23),116,side*(h-36)],black,9);
+   wire([-116,side*(h-36),-100,side*(h-23),100,side*(h-23),116,side*(h-36)],c,4)
+  }
+  restore();
+  const z=pt(s-122,h+55);
+  seat(z.x,z.y);plate(-72,-15,144,30,6,'#120c2bf7',c,1.6);
+  labels('MOLD 0'+(m.j+1),-58,0,17,light,'Title','left',.6);stampPips(m,25,0);restore()
+ }
+ if(a.key)for(const d of items){
+  if(d.memory==null||!visible(d,480))continue;
+  const c=inks[d.memory],age=time-d.openedAt,on=age<d.hold,used=d.openedAt>=0;
+  const f=pt(d.s-238,-width(d.s-238)-58);
+  seat(f.x,f.y);plate(-81,-17,162,34,8,black,on?mint:c,1.8);
+  sphere(d.memory,0,-61,0,11);
+  labels(on?'OPEN  '+(d.hold-age).toFixed(1)+'s':used?'KEY USED':'CUP KEY  '+(d.slot+1),13,0,19,on?mint:used?lav:c,'Title','center');restore();
+  const pin=pt(d.s-328);seat(pin.x,pin.y,pin.a);
+  g.globalAlpha=on?.93:used?.15:.65;
+  for(let i=-4;i<=4;i++)wire([0,i*32-9,0,i*32+9],on?mint:c,5);
+  restore()
+ }
+}
+
 function trackFX(){
  const accent=theme[1];
  for(const z of zonesOnTrack){
@@ -4545,7 +4665,7 @@ function trackFX(){
   if(z.type==='pool'||z.type==='mill'){
    const mill=z.type==='mill',col=mill?accent:['#ed7af9','#63ccff','#ff6aa0'][z.index%3];
    circ(0,0,168,'#140e36ad',col+'98',3);
-   soft(0,0,172,col+'6d');g.globalAlpha=1-.55*boost;
+   soft(0,0,172,col+'6d');g.globalAlpha=(1-.55*boost)*(1-moldZone(z));
    g.scale(1,z.side);
    for(let j=0;j<3;j++){
     const a=t*(mill?2.15:1.35)-(!mill?.6*dryness():0)+j*TAU/3;
@@ -4563,7 +4683,7 @@ function trackFX(){
   }else if(z.type==='belt'){
    for(const side of [-1,1]){
     const fast=(1+side*f)/2,h=side*82;
-    const travel=(365*time-side*210*cos(time*2.25+z.phase)/2.25);
+    const travel=((365+225*moldZone(z))*time-side*210*cos(time*2.25+z.phase)/2.25);
     const col=boost>.25?mint:fast>.5?accent:'#ab9ee6';
     plate(-178,h-73,356,146,18,'#171230d8',col,3);
     for(let k=-2;k<=2;k++){
@@ -4585,7 +4705,7 @@ function trackFX(){
     for(let i=-2;i<=2;i++)labels(q*f>0?'+':'−',58*i,144*q-1,28,col,'Title','center')
    }
   }else{
-   const wave=max(0,f)**3,pulse=awakening(),col=wave>.26?accent:mint;
+   const wave=max(0,f)**3*(1-moldZone(z)),pulse=awakening(),col=wave>.26?accent:mint;
    soft(0,0,207,col+'59');
    for(let side of [-1,1]){
     seat(0,side*(190-28*wave));g.scale(1,-side);
@@ -4826,6 +4946,7 @@ function factoryHUD(){
  plate(0,0,358,126,12,'#100a26f5',a,1.8);
  plate(0,0,358,32,9,lin(0,0,355,0,a+'54','#1f143a'));
  labels('FACTORY',14,17,18,light,'Title','left',1.7);
+ if(cup.tooling.key)labels('KEYS '+cup.tooling.opened+'/4',175,17,17,lav,'Title','center',.5);
  labels('CHAIN  '+String(p.drives).padStart(2,'0'),343,17,18,mint,'Title','right',1.2);
  const values=plantMetrics();
  for(let j=0;j<4;j++){
@@ -4843,6 +4964,11 @@ function factoryHUD(){
   }
  }else if(time<p.offline){
   labels('COOLING   /   RELAY PAUSE   '+Math.ceil(p.offline-time)+'s',179,106,18,orange,'Title','center',.55)
+ }else if(cup.tooling.mold&&time-cup.start<8){
+  const m=cup.tooling.mold;
+  sphere(m.t,0,19,106,10);
+  labels(moldNames[m.j]+'  ×'+cup.tooling.count,39,106,17,inks[m.t],'Title');
+  labels(stockLabel(m),343,106,17,light,'Title','right')
  }else if(p.note&&time<p.note.until){
   labels(p.note.label,179,106,18,inks[p.note.ti]||mint,'Title','center',.6)
  }else if(route>=3&&route<=6){
@@ -6065,7 +6191,7 @@ function viewport(){
    }
  }
  seat(800,427);g.scale(cam.z,cam.z);g.translate(-cam.x,-cam.y);
- background();trackFX();flowArrows();showNetwork();modules();crossRunners();relayTrace();boosters();machines();overlayFloor();drawBalls();finishTags();restore();duelTags();cam=old;
+ background();trackFX();flowArrows();showNetwork();modules();crossRunners();relayTrace();boosters();machines();overlayFloor();showTooling();drawBalls();finishTags();restore();duelTags();cam=old;
  rect(0,90,1600,80,vertical(90,80,'#09042094','#09042000'));
  rect(0,707,1600,58,vertical(707,58,'#0d072400','#0d07248f'));
 }
@@ -6297,6 +6423,7 @@ function perkReport(){
  let alpha=ease(t/.25)*ease((6.45-t)/.52),y=169-40*(1-alpha);
  seat(800,y);g.globalAlpha=alpha;
  plate(-442,-63,884,126,15,'#100a27f7',accent,2);
+ printMold(r.mold);
  labels(rewardTitle(j),-414,-31,j===7?22:24,light,'Speed','left',.75);
  labels(['Open shortcuts on approach','Fitted parts fire on contact','Boost on your team color','Recycled fuel powers the jets','Hard hits trigger a speed burst','Steer toward marked 3× pads','Ride your team’s powered belts','Charge the next cup’s boost pads'][j],-414,17,20,'#d4c2f5','Title');
  for(let n=0;n<4;n++){
@@ -6379,6 +6506,15 @@ function results(){
  }
  labels('+'+gapText(photo.gap),1445,594,21,mint,'Mono','right');
  if(showResult>=3&&showResult<12.5){drawCupDuel(order);return}
+ if(showResult>=12.5){
+  labels('NEXT CUP   /   FIRST TWO MOLDS',1020,639,18,mint,'Title','center',1);
+  for(let i=0;i<2;i++){
+   const m=cup.bonuses[6+i].mold,x=613+i*430;
+   sphere(m.t,0,x,681,14);labels('R'+(i+1)+'   '+moldNames[m.j],x+25,682,22,inks[m.t],'Title');
+   labels(stockLabel(m),x+349,682,20,light,'Title','right')
+  }
+  return
+ }
  labels('RACE POINTS',640,635,17,lav,'Wide','left',1);labels('MINI-GAME POINTS',878,635,17,lav,'Wide','left',1);labels('TIEBREAKER',1205,635,17,lav,'Wide','left',1);
  labels('20 TO 1 PER MARBLE',640,675,24,light,'Title');labels('18   /   12   /   7   /   3',878,675,25,light,'Title');labels('BEST FINISH IN R8',1205,675,24,light,'Title')
 }
