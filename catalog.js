@@ -462,7 +462,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개 코스와 미니게임 8종을 달립니다. 공장 열과 에너지에 따라 최종 보스가 세 형태로 변합니다. 관절 손상과 충격이 쌓인 쪽의 녹색 약점을 맞히면 1.75배 피해를 줍니다.",
+      "desc": "4팀 20개 구슬이 8개 코스와 미니게임 8종을 달립니다. TRACE 전광판에서 공장 자원과 손상을 확인하고, 어떤 신호가 장치를 바꿨는지 읽거나 해당 프레임으로 바로 이동할 수 있습니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -536,14 +536,17 @@ window.JJ_CATALOG = {
         "약점 공략",
         "Furnace",
         "Dynamo",
-        "Bastion"
+        "Bastion",
+        "누적 상태 전광판",
+        "인과관계",
+        "Factory Trace"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "23:38:49"
+      "updatedTime": "23:48:50"
     },
     {
       "id": "consensus-war",
