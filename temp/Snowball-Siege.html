@@ -1831,10 +1831,20 @@ function setVideo(value){
 function syncLab(){
  const nav=document.getElementById('jj-lab-nav');
  if(!nav)return;
- if(video){nav.style.setProperty('display','none','important');nav.setAttribute('inert','')}
- else {nav.style.removeProperty('display');nav.removeAttribute('inert')}
+ // The shared lab menu is attached to <html>, and can enter the full-screen
+ // top layer. Hide the inner dock too, as its shadow host owns its display.
+ const dock=nav.shadowRoot?.getElementById('dock');
+ if(video){
+   nav.setAttribute('inert','');
+   if(dock)dock.style.setProperty('visibility','hidden','important')
+ }else{
+   nav.removeAttribute('inert');
+   if(dock)dock.style.removeProperty('visibility')
+ }
 }
-new MutationObserver(()=>{if(video)syncLab()}).observe(document.body,{childList:true});
+new MutationObserver(syncLab).observe(document.documentElement,{childList:true});
+document.addEventListener('fullscreenchange',syncLab);
+document.addEventListener('webkitfullscreenchange',syncLab);
 syncLab();
 document.getElementById('videoToggle').addEventListener('click',()=>setVideo(true));
 canvas.addEventListener('pointerdown',e=>{
