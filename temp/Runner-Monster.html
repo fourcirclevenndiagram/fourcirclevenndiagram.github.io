@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-chain-phase="5">
+<html lang="en" data-chain-phase="6">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2987,8 +2987,48 @@ const BoxArtGame=(()=>{
 
 ;
 // The frame, detached armor, core and claws share the marbles' play space.
-const firstWave=2.85,wavePeriod=2.83;
+const firstWave=2.85;
+// The foundry is sampled once when the first finisher opens the boss bay.
+// Hold only numbers and arrays, never references to a prior cup or wall time.
+const axisSpeed=[.54,1.25,.24];
+const frameNames=['FURNACE','DYNAMO','BASTION'],frameInks=['#ff995b','#5efaff','#d49cff'];
+function forgeRebel(m){
+ const p=cup.plant,heat=round(p.heat),energy=floor(p.energy);
+ const form=heat>=70?0:energy>=25?1:2;
+ const mass=clamp((p.scrap+.24*p.recycled)/130),fault=p.limbs.slice();
+ const f=m.forge={form,heat,energy,mass,fault,wear:p.wear,
+  period:[2.55,2.77,3.07][form]+.009*p.wear,
+  gain:[.465,.49,.535][form]+.04*mass-.002*p.wear,
+  strain:[0,0],axis:0,weak:0,span:0,crits:0,flash:-5,side:1};
+ for(let i=0;i<2;i++){
+  const d=m.claws[i],w=m.wings[i];
+  d.full=d.hp=round(246-108*fault[i]+mass*20);
+  d.damage=fault[i];d.trip=-10;w.damage=fault[2+i]
+ }
+ m.armorMax=m.armor=round(1370+mass*170+[0,64,190][form]-p.wear*6-35*fault.reduce((a,b)=>a+b,0));
+ m.duration+=2.5;
+}
+function jointLoad(m,i){
+ const d=m.claws[i],f=m.forge;
+ return .31*f.fault[i]+.13*f.fault[i+2]+.24*(1-d.hp/d.full)+.32*f.strain[i]/max(1,f.strain[0]+f.strain[1])
+}
+function refitRebel(m){
+ const f=m.forge,left=jointLoad(m,0),right=jointLoad(m,1);
+ f.side=left>right?-1:1;
+ f.span=.36+.42*max(left,right);
+ const lost=m.claws.reduce((v,d)=>v+1-d.hp/d.full,0);
+ m.armor=m.armorMax=round(m.armorMax-58*lost);
+}
+function pressure(f,nx,ny){
+ const u=nx*cos(f.axis)+ny*sin(f.axis);
+ // Twin vents, a rotating single jet, or a broad four-corner ram.
+ if(f.form===0)return .69+.89*u**4;
+ if(f.form===1)return .66+1.28*max(0,u)**3;
+ return .79+.5*(2*u*u-1)**4
+}
+
 function waveClock(m){
+ const wavePeriod=m.forge.period;
  if(m.deadAt>=0||m.locked)return null;
  const peak=firstWave+max(0,Math.ceil((m.t-firstWave)/wavePeriod))*wavePeriod;
  if(m.free&&m.pulse>.5)return {firing:true,left:0,power:m.pulse};
@@ -3008,7 +3048,7 @@ const RebelGame=(()=>{
    wings:[-1,1].map(side=>({side,x:740+side*72,y:-60,a:atan2(-.22,side),force:0})),
    lastHit:Array(20).fill(-1),lastShed:0,free:false
   });
-  m.bias=TAU*random(m);
+  m.bias=TAU*random(m);forgeRebel(m);
  }
  function fragment(m,x,y,r,a,k,speed,dir){
   m.debris.push({x,y,r,a,k,vx:cos(dir)*speed,vy:sin(dir)*speed,w:(random(m)-.5)*13});
@@ -3045,8 +3085,9 @@ const RebelGame=(()=>{
   const c=m.boss,t=m.t,o=t+m.bias,free=ease((t-2.8)/1.4),wind=ease((t-17)/1.2);
   m.escape=ease(t/4);
   if(!m.free&&t>=2.8)breakFrame(m);
-  if(m.phase===1&&t>=17||m.phase===2&&t>=32||m.phase===3&&m.entered===20&&t>=max(46,m.duration-20)&&m.absorbed===m.stock&&m.scale>1.477){
+  if(m.phase===1&&t>=17||m.phase===2&&t>=32||m.phase===3&&m.entered===20&&t>=max(46,m.duration-20)&&m.absorbed===m.stock&&m.scale>1+m.forge.gain-.003){
    m.phase++;m.stageAt=t;
+   if(m.phase===4)refitRebel(m);
    if(m.phase===3){
     m.stock=m.debris.length;
     // The magnetic sweep engages sectors in order around the broken frame.
@@ -3054,37 +3095,46 @@ const RebelGame=(()=>{
     for(let p of m.debris)p.pullAt=t+sweep*(atan2(p.y-c.y,p.x-c.x)+PI)/TAU;
    }
   }
-  if(m.phase>=3)m.scale+=(1+.48*m.absorbed/max(1,m.stock)-m.scale)*dt*4;
+  if(m.phase>=3)m.scale+=(1+m.forge.gain*m.absorbed/max(1,m.stock)-m.scale)*dt*4;
   if(m.unsealed>=0)m.open=ease((t-m.unsealed)/.85);
-  const scale=m.scale;
-  c.r=mix(112*scale,78,m.open);
+  const scale=m.scale,f=m.forge,style=f.form;
+  const formed=clamp((scale-1)/f.gain);
+  f.axis=m.bias+axisSpeed[style]*t+formed*.68;
+  f.weak=(f.side<0?PI:0)+.69*sin(t*1.6)+c.a;
+  c.r=mix(112*scale,76+8*max(...f.fault),m.open);
   // A damped motor drives the chassis. Each impact pushes against the motor.
   const x=740+free*(194*sin(o*.83)+76*sin(o*1.87)),y=free*(65*cos(o*1.47)+25*sin(o*2.37));
   c.vx+=((x-c.x)*21-c.vx*8)*dt;c.vy+=((y-c.y)*21-c.vy*8)*dt;
   c.x+=c.vx*dt;c.y+=c.vy*dt;c.a=.105*sin(2.54*o)+.04*sin(t*17)*(1-free);
   for(let d of m.claws){
    const s=d.side,u=o*2.24+s*.91;
-   const fault=cup.plant.limbs[s<0?0:1];
-   const reach=mix(229+66*cos(u*2),189+18*cos(o*3+s),wind)*(1-.21*fault);
+   const i=s<0?0:1;
+   const fault=f.fault[i],strain=1-d.hp/d.full;
+   d.damage=.54*fault+.46*strain;
+   const fold=ease((t-d.trip)/.48)*ease((d.trip+2.65-t)/.62);
+   const thrust=style===2?36*max(0,cos(u))**4:style===0?24*sin(u*2):0;
+   const reach=(mix(229+66*cos(u*2),189+18*cos(o*3+s),wind)+thrust)*(1-.21*fault-.09*strain);
+   d.r=52*scale*(1-m.open)*(1-.10*fault-.19*strain-.43*fold);
    const sweep=mix(166*sin(u),103+46*sin(2*o+s),wind);
-   const dx=s*mix(208,reach*scale,free),dy=mix(95,sweep*scale,free);
-   d.r=52*scale*(1-m.open);
+   const dx=s*mix(208,max(reach*scale,c.r+d.r+2),free),dy=mix(95,sweep*scale*(1-.35*fold),free);
    const tx=c.x+dx,ty=clamp(c.y+dy,-319+d.r,319-d.r);
    d.vx=(tx-d.x)/dt;d.vy=(ty-d.y)/dt;
    d.x=tx;d.y=ty;d.a=atan2(ty-c.y,dx);
   }
   for(const w of m.wings){
    w.x=c.x+w.side*72*scale;w.y=c.y-60*scale;
-   w.a=atan2(-.22+.45*cos(2.36*o+w.side),w.side);
-   w.force=m.phase===2?(1-.32*cup.plant.limbs[w.side<0?2:3])*wind*ease((32-t)*2)*(.5+.5*sin(3.8*o+w.side*1.37)):0;
+   const i=w.side<0?0:1;
+   w.damage=.72*f.fault[2+i]+.28*(1-m.claws[i].hp/m.claws[i].full);
+   w.a=atan2(-.22+(style===1?.71:.45)*cos(2.36*o+w.side),w.side);
+   w.force=m.phase===2?(1-.49*w.damage)*wind*ease((32-t)*2)*(.5+.5*sin((style===1?4.65:3.8)*o+(style===0?0:w.side*1.37))):0;
   }
-  m.pulse=m.free?max(0,cos((t-firstWave)*TAU/wavePeriod))**10:0;
+  m.pulse=m.free?max(0,cos((t-firstWave)*TAU/f.period))**10:0;
  }
  // Wind follows the two rotating vent axes and decays at each cone edge.
  function current(m,b,dt){
   const c=m.boss,t=m.t,dx=b.x-c.x,dy=b.y-c.y,h=hypot(dx,dy)||1;
-  const radial=(m.phase===4?1650:1180)+260*sin(3.12*t+h*.011)-3950*m.pulse*clamp((800-h)/430);
-  const swirl=510*sin(t*1.87+h*.009)+200*cos(t*1.4+b.i);
+  const radial=(m.phase===4?1650:1180)+260*sin(3.12*t+h*.011)-3950*m.pulse*clamp((800-h)/430)*(m.pulse>0?pressure(m.forge,dx/h,dy/h):1);
+  const swirl=510*sin(t*1.87+h*.009)+200*cos(t*1.4+b.i)+(m.forge.form===1?340*sin(m.forge.axis):0);
   let ax=(-dx*radial-dy*swirl)/h,ay=(-dy*radial+dx*swirl)/h;
   if(m.phase===2)for(const w of m.wings){
    const u=cos(w.a),v=sin(w.a),rx=b.x-w.x,ry=b.y-w.y,s=rx*u+ry*v;
@@ -3108,8 +3158,17 @@ const RebelGame=(()=>{
   if(speed<102||m.t-m.lastHit[b.i]<.19)return;
   d.hit=m.t;d.ti=b.ti;b.flash=.8;m.lastHit[b.i]=m.t;
   let amount=round(clamp(speed,100,900)/(body?43:84));
+  if(body&&m.phase===3)m.forge.strain[nx<0?0:1]+=amount*abs(nx);
+  if(!body&&m.phase<3&&d.hp>0){
+   d.hp=max(0,d.hp-amount);
+   if(!d.hp)d.trip=m.t
+  }
   if(m.phase===4){
    if(!body||m.armor===0&&m.open<1)return;
+   const f=m.forge;
+   if(nx*cos(f.weak)+ny*sin(f.weak)>=cos(f.span)){
+    amount=round(1.75*amount);f.crits++;f.flash=m.t
+   }
    if(m.armor>0){
     amount=min(amount,m.armor);m.armor-=amount;
     if(!m.armor)splitArmor(m);
@@ -5550,6 +5609,61 @@ function rewardHalo(b){
 ;
 // The plasma wyrm uses the same injection dies as the assembly stations.
 // All articulation, field effects and breakup animation follow the recorded clock.
+// Deploy a different pair of shoulder tools as the scrap is absorbed.
+function rebelKit(f,s,t,o){
+ const c=frameInks[f.form],k=clamp((s-1)/f.gain);
+ for(const side of [-1,1]){
+  seat(0,0);g.scale(side,1);seat(84+o*81,-34-o*46);
+  g.rotate(-.13-k*.36);
+  if(f.form===0){
+   for(let j=0;j<3;j++){
+    seat(13*j,4*j);
+    const h=36+25*k+13*(j===1);
+    poly([-9,7,-8,-h+10,8,-h,8,7],'#44123d',black,4);
+    wire([-5,-h+10,-5,1],c,4);
+    wire([-7,-h+9,7,-h+1],light,3);
+    soft(0,3-h,17+7*k,'#ff702daa');restore()
+   }
+  }else if(f.form===1){
+   seat(16,-15,t*2.4);let z=24+13*k;
+   circ(0,0,z,'#161b43',black,5);
+   for(let i=0;i<3;i++){
+    seat(0,0,i*TAU/3);arc(0,0,z-4,0,1.35,c,5);
+    poly([4,0,z-9,-3,z-15,9],light);restore()
+   }
+   circ(0,0,6,c);restore()
+  }else{
+   for(let i=2;i>=0;i--){
+    seat(10*i,-i*(10+7*k));
+    poly([-12,-18,24,-11,33,4,20,21,-9,16],'#542e84',black,4);
+    wire([-8,-13,21,-7,28,4],c,5);wire([-5,10,15,14],light,2);restore()
+   }
+  }
+  restore();restore()
+ }
+}
+function rebelReadout(m){
+ const f=m.forge,col=frameInks[f.form];
+ seat(740,-287);
+ plate(-264,-22,528,44,9,'#0d0924ee',col,2);
+ labels(frameNames[f.form],-245,1,23,col,'Title','left',1.3);
+ wire([-120,-13,-120,13],'#685588',2);
+ if(m.phase<3){
+  for(let i=0;i<2;i++){
+   const x=-102+i*181,d=m.claws[i],load=d.hp/d.full;
+   labels((i?'R':'L')+(load?'  CLAW':'  BROKEN'),x,0,18,load?light:orange,'Title');
+   rect(x+86,-5,68,10,'#42335f');if(load)rect(x+86,-5,68*load,10,load<.34?orange:col)
+  }
+ }else if(m.phase===3){
+  labels(['TWIN VENTS','ROTARY JET','QUAD RAM'][f.form],-99,0,21,light,'Title','left',1);
+  labels('REFIT   '+round(100*clamp((m.scale-1)/f.gain))+'%',244,0,20,col,'Title','right',.6)
+ }else{
+  labels((f.side<0?'LEFT':'RIGHT')+'  BREACH    1.75×',-98,0,20,mint,'Title','left',.5);
+  labels(f.crits+'  HITS',245,0,20,light,'Title','right',1)
+ }
+ restore()
+}
+
 function drawRebel(m,list){
  const t=m.t,b=m.boss,s=m.scale,o=m.open,live=m.deadAt<0,
        accent=live?['','#ffab4e','#62f9ff','#cc8cff',o?'#ff497c':'#ff844b'][m.phase]:mint,
@@ -5635,6 +5749,15 @@ function drawRebel(m,list){
  const wave=waveClock(m);
  if(wave){
   const firing=wave.firing,f=wave.power;
+  const rig=m.forge,tint=frameInks[rig.form],count=[2,1,4][rig.form];
+  const aim=rig.axis+wave.left*axisSpeed[rig.form];
+  for(let i=0;i<count;i++){
+   seat(b.x,b.y,aim+TAU*i/count);
+   g.globalAlpha*=.48+.52*f;
+   const r0=b.r+20,r1=r0+(firing?255:130);
+   poly([r0,-22,r1,-73,r1,73,r0,22],lin(r0,0,r1,0,tint+'92',tint+'00'));
+   for(let j=0;j<3;j++)chevron(r0+j*29,0,17,j===0?light:tint);restore()
+  }
   const r=firing?b.r+162+80*(1-f):b.r+90+139*(1-f);
   seat(b.x,b.y);
   g.globalAlpha*=firing?.94:.26+.64*f;
@@ -5709,25 +5832,26 @@ function drawRebel(m,list){
   // Hinged wing roots, floating couplers and telescoping claw pistons.
   seat(0,0);g.globalAlpha*=1-o;
   for(let w of m.wings){
-   let k=w.side,u=clamp(w.force),q=s*(1+.24*u-.22*(1-m.escape));
+   let k=w.side,u=clamp(w.force),q=s*(1+.24*u-.22*(1-m.escape))*(1-.24*w.damage);
    // Fold each foil out from its shoulder as the chassis approaches a rail.
    let tilt=.047*cos(t*3)-u*.23-.17;
    let room=(w.y+317)/q;
    let limit=max(.78-Math.asin(clamp(room/278)),1.16-Math.asin(clamp(room/180)));
    seat(w.x+k*o*145,w.y+18*o);g.scale(k*q,q);g.rotate(max(tilt,limit)+o*.34);
-   creature('wing',82,-74,250,1,u);hinge(0,0,20,cup.plant.limbs[w.side<0?2:3]>.4?'#ff784d':u?light:mint);
+   creature('wing',82,-74,250,1,u);hinge(0,0,20,w.damage>.4?'#ff784d':u?light:mint);
    if(u){g.globalAlpha*=u;soft(120,-105,130,'#51fbff88')}
    restore()
   }
   for(let d of m.claws){
    let x=b.x+d.side*77*s,y=b.y+5*s,
        X=x+.52*(d.x-x),Y=y+(d.y-y)*.52-52*s;
-   piston(x,y,X,Y);piston(X,Y,d.x,d.y);hinge(X,Y,25*s,cup.plant.limbs[d.side<0?0:1]>.4?'#ff784d':accent);
+   piston(x,y,X,Y);piston(X,Y,d.x,d.y);hinge(X,Y,25*s,d.damage>.4?'#ff784d':accent);
    hinge(x,y,34*s,mint)
   }
   restore();
   seat(b.x,b.y,b.a);g.scale(s,s);
   seat(0,0);g.globalAlpha*=1-o;
+  rebelKit(m.forge,s,t,o);
   creature('tail',100+74*o,70+94*o,153,1,pulse,false,.19*sin(t*3)+o);
   for(let j of [-1,1]){
    seat(j*o*78,o*70);g.scale(j,1);
@@ -5757,6 +5881,11 @@ function drawRebel(m,list){
   restore();restore();
   for(let d of m.claws)if(d.r>.1){
    let r=d.r,k=flash(d),c=inks[d.ti]||orange;
+   if(d.hp===0){
+    seat(d.x,d.y,d.a);arc(0,0,r+4,-.92,.92,'#ff6556',5);
+    for(let j=0;j<3;j++)wire([-r*.9,-10+j*9,-r*.5,4+j*9],orange,3);
+    restore()
+   }
    if(m.phase===1&&m.free){
     let speed=hypot(d.vx,d.vy);
     seat(d.x,d.y,atan2(d.vy,d.vx));
@@ -5799,6 +5928,16 @@ function drawRebel(m,list){
    }
    soft(0,0,64+13*pulse,'#fff3b8de');
    poly([-92,0,-8,-6,0,-42,8,-6,92,0,8,6,0,42,-8,6],light);
+   restore()
+  }
+  if(m.phase===4&&(m.armor>0||o===1)){
+   const f=m.forge,hit=t-f.flash<.19,r=b.r+4;
+   seat(b.x,b.y,f.weak);
+   arc(0,0,r,-f.span,f.span,black,15);
+   arc(0,0,r,-f.span,f.span,hit?light:mint,8);
+   for(let i of [-1,0,1]){
+    seat(0,0,i*f.span*.85);seat(r+17,0,PI);chevron(0,0,12,hit?light:mint);restore();restore()
+   }
    restore()
   }
   if(flash(b)){
@@ -5884,6 +6023,7 @@ function drawRebel(m,list){
   labels(teams[m.breaker],0,120,27,c,'Title','center',3);
   restore()
  }
+ if(live)rebelReadout(m);
  // The last stage measures real armor and core HP, not countdown time.
  let n=m.phase,title=live?(t<2.8?'BREAKOUT':['','CLAW SWEEP','WING GUST','ABSORPTION',o?'CORE EXPOSED':'ARMOR BREAK'][n]):'CORE SHATTERED';
  let count=n===4?(o?m.core:m.armor):m.absorbed,full=n===4?(o?m.coreMax:m.armorMax):m.stock;
@@ -5979,7 +6119,7 @@ function miniMap(){
   ['Hard hits damage the four joints.','Detached limbs stay on the floor.','Break all four to expose the core.'],
   ['Roll over a sheet to pick up a decal.','Hit the moving model head-on.','Perfect hits on small parts earn 30.'],
   ['Pack a runner, manual, decal sheet','and weapon into each team box.','Most kits wins. Accuracy breaks ties.'],
-  ['Hit the monster through four phases.','Shatter its armor to expose the core.','Most damage wins. Final hit wins ties.']
+  ['Hit the monster through four phases.','Green breach hits deal 1.75× damage.','Most damage wins. Final hit wins ties.']
  ][j];
  let x=1016;
  labels('HOW TO WIN',x,158,24,c,'Title','left',1.5);
@@ -6374,7 +6514,7 @@ function liveInfo(){
   labels(m.locked?(m.idx===7?'NEXT CUP':'NEXT RACE'):'0'+(m.idx+1)+'   /   08',25,789,24,c,'Speed');
   let guide=['Escape the cutters. Earlier exits earn more points.','Hit loose parts to claim them. Steal before they lock.','Reload at a spray jet. Cover the armor and repaint rivals.','Push tagged sprues into the grinder. Score by area.','Break the four joints, then hit the exposed core.','Pick up a decal. Hit small targets head-on for 3×.','Pack all four parts. Accuracy breaks ties.'];
   if(m.idx===7)guide[7]=m.deadAt>=0?'Core destroyed. Highest total damage wins.':
-   ['','Hit the body and claws. Harder hits deal more damage.','Fight the wing currents and strike the monster.','The monster absorbs loose parts and grows.','Break the armor, then hit the exposed core.'][m.phase];
+   ['','Break a claw to weaken its wing and expose a breach.','Watch the vents. Damaged wings produce weaker gusts.','The monster absorbs loose parts and grows.','Strike the green arc for 1.75× damage to armor or core.'][m.phase];
   if(!m.locked){
    labels(guide[m.idx],162,789,22,light,'Wide');
    let v=m.idx===0?m.escaped.length+' / 20 OUT':m.idx===1?m.steals+' STEALS':m.idx===2?m.reloads+' RELOADS':m.idx===3?m.crushed+' CRUSHED':m.idx===4?m.broken+' / 4 BROKEN':m.idx===5?m.perfect.reduce((a,b)=>a+b,0)+' PERFECT':m.idx===6?m.scores.reduce((a,b)=>a+b,0)+' KITS SEALED':

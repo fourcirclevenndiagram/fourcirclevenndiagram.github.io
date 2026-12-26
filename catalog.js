@@ -454,7 +454,7 @@ window.JJ_CATALOG = {
       "id": "runner-monster",
       "cat": "temp",
       "title": "Runner Monster",
-      "desc": "4팀 20개 구슬이 8개 코스와 미니게임 8종을 달립니다. 미니게임 성적에 따라 두 경기 뒤의 장치와 공장 자원이 달라지고, 다음 컵에서는 종목별 순위로 분기 게이트의 열쇠를 나눕니다.",
+      "desc": "4팀 20개 구슬이 8개 코스와 미니게임 8종을 달립니다. 공장 열과 에너지에 따라 최종 보스가 세 형태로 변합니다. 관절 손상과 충격이 쌓인 쪽의 녹색 약점을 맞히면 1.75배 피해를 줍니다.",
       "tags": [
         "러너 몬스터",
         "러너몬스터",
@@ -523,14 +523,19 @@ window.JJ_CATALOG = {
         "장기 보상",
         "금형",
         "게이트 열쇠",
-        "Cup Keys"
+        "Cup Keys",
+        "가변형 보스",
+        "약점 공략",
+        "Furnace",
+        "Dynamo",
+        "Bastion"
       ],
       "group": "마블레이스",
       "added": "2026-12-23",
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "09:22:23"
+      "updatedTime": "23:38:33"
     },
     {
       "id": "consensus-war",
