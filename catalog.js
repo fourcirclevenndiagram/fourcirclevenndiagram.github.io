@@ -63,6 +63,34 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "iron-strait",
+      "cat": "temp",
+      "title": "철의 해협 · IRON STRAIT",
+      "desc": "네 팀의 구슬 960개가 픽셀아트 항구를 달려요. 룰렛과 흔들다리 등 25종의 장치가 서로의 길을 바꿉니다. 한 구슬이 세 바퀴를 먼저 돌면 그 팀이 승리해요.",
+      "tags": [
+        "철의 해협",
+        "철의해협",
+        "아이언 스트레이트",
+        "다이나믹 마블레이스",
+        "마블레이스",
+        "구슬",
+        "4팀",
+        "관전",
+        "픽셀아트",
+        "물리 장치",
+        "연쇄 반응",
+        "피드백 루프",
+        "다시보기",
+        "C++",
+        "WebAssembly",
+        "Dynamic Marble Race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-26",
+      "href": "temp/Iron-Strait.html",
+      "addedTime": "11:22:36"
+    },
+    {
       "id": "orbital-dispatch",
       "cat": "temp",
       "title": "ORBITAL DISPATCH",
