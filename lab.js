@@ -1,5 +1,6 @@
 (() => {
 'use strict';
+if (!window.JJ_CATALOG) return;
 const {cats,origin,items,feature,picks,seriesInfo} = window.JJ_CATALOG;
 const $ = s => document.querySelector(s);
 const all = s => Array.from(document.querySelectorAll(s));
@@ -232,6 +233,10 @@ function search(){
 }
 query.addEventListener('input',e=>{if(!e.isComposing)search()});
 query.addEventListener('compositionend',()=>search());
+// Keep the expanded mobile search form in place until the tap completes.
+form.addEventListener('mousedown',e=>{
+ if(document.activeElement===query && e.target.closest('button')) e.preventDefault();
+});
 form.onsubmit=e=>{e.preventDefault();if(!query.value.trim()){query.focus();return}search();query.blur();main.focus({preventScroll:true})};
 $('#clear').onclick=()=>{query.value='';search();query.focus()};
 $('#lucky').onclick=()=>{
@@ -280,4 +285,5 @@ window.addEventListener('pageshow',e=>{
 });
 window.addEventListener('storage',e=>{if(e.key===storageKey('favorites')){favorites.clear();recover('favorites').forEach(id=>favorites.add(id));render()}});
 render();
+if (document.documentElement.dataset.refreshed) announce('실험실을 새로고침했어요.');
 })();

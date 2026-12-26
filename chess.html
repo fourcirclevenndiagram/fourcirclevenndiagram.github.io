@@ -9,14 +9,12 @@
 <link rel="icon" href="assets/lab.png" type="image/png">
 <link rel="preload" as="font" href="assets/fonts/sans.woff2" crossorigin>
 <link rel="preload" as="font" href="assets/fonts/galmuri.woff2" crossorigin>
-<link rel="stylesheet" href="lab.css">
-<script defer src="catalog.js"></script>
-<script defer src="lab.js"></script>
+<link rel="stylesheet" href="lab.css?v=20261226">
 </head>
 <body>
 <a href="#view" class="skip">본문으로 이동</a>
 <header class="top"><div class="wrap head">
-<a href="index.html" class="logo"><img width="40" height="40" src="assets/lab.png" alt=""><span>JJMarblocity<span class="logo-ko"> 실험실</span></span></a>
+<a href="index.html" class="logo" aria-label="JJMarblocity 실험실 홈"><img width="40" height="40" src="assets/lab.png" alt=""><span>JJMarblocity<span class="logo-ko"> 실험실</span></span></a>
 <nav aria-label="주 메뉴">
 <a href="index.html" data-page="index">홈</a>
 <a href="all.html" data-page="all">전체 작품</a>
@@ -31,9 +29,62 @@
 <button type="button" id="clear" data-icon="close" aria-label="검색어 지우기" hidden></button>
 </form>
 <button id="lucky" class="square" data-icon="dice" title="랜덤 작품 열기" aria-label="랜덤 작품 열기"></button>
+<button type="button" id="refresh" class="square" title="새로고침" aria-label="새로고침">
+<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 10A8.6 8.6 0 1 0 20 15M20.5 4v6h-6"/></svg>
+</button>
 </div>
 </div></header>
 <main class="wrap" id="view" tabindex="-1"><noscript>작품 목록을 보려면 자바스크립트를 켜주세요.</noscript></main>
 <footer><div class="wrap foot"><a href="index.html">JJMarblocity의 실험실</a><span id="collectionSize"></span><a id="market" title="Market Watch" aria-label="Market Watch" data-icon="activity" href="https://fourcirclevenndiagram.github.io/market.html"></a></div></footer>
 <div class="toast" id="notice" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  // Keep a manual refresh current when returning from a game in the same tab.
+  const page = new URL(location.href);
+  const stamp = page.searchParams.get('_jjrefresh');
+  const fresh = /^\d{13}$/.test(stamp || '');
+  let version = fresh ? stamp : '';
+  try {
+    if (fresh) sessionStorage.setItem('jjlab:v2:refresh', stamp);
+    else version = sessionStorage.getItem('jjlab:v2:refresh') || '';
+  } catch {}
+  if (fresh) {
+    page.searchParams.delete('_jjrefresh');
+    history.replaceState(history.state, '', page);
+    document.documentElement.dataset.refreshed = 'true';
+  }
+  if (/^\d{13}$/.test(version)) {
+    document.querySelector('link[rel="stylesheet"]').href = 'lab.css?v=' + version;
+  } else version = '20261226';
+  const button = document.getElementById('refresh');
+  const notice = document.getElementById('notice');
+  const failed = () => {
+    notice.textContent = '연결을 확인하고 다시 눌러 주세요.';
+    notice.classList.add('show');
+    setTimeout(() => notice.classList.remove('show'), 3000);
+  };
+  button.onclick = () => {
+    if (button.disabled) return;
+    if (navigator.onLine === false) { failed(); return; }
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    const url = new URL(location.href);
+    url.searchParams.set('_jjrefresh', Date.now());
+    history.replaceState(history.state, '', url);
+    location.reload();
+  };
+  addEventListener('pageshow', () => {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  });
+  // Non-async insertion preserves the catalogue → UI execution order.
+  for (const file of ['catalog.js', 'lab.js']) {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = file + '?v=' + version;
+    script.onerror = failed;
+    document.body.append(script);
+  }
+})();
+</script>
 </body></html>
