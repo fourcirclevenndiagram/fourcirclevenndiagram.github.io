@@ -498,7 +498,7 @@ window.JJ_CATALOG = {
       "href": "temp/Runner-Monster.html",
       "addedTime": "18:58:47",
       "updated": "2026-12-26",
-      "updatedTime": "09:21:59"
+      "updatedTime": "09:22:23"
     },
     {
       "id": "consensus-war",
