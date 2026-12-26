@@ -94,7 +94,7 @@ window.JJ_CATALOG = {
       "id": "orbital-dispatch",
       "cat": "temp",
       "title": "ORBITAL DISPATCH",
-      "desc": "빨강·파랑·노랑·초록 함대가 우주 순환로에서 맞붙어요. 플링코가 신호와 진행 방향을 정하고, 회전날개와 진자가 건설과 연구를 결정합니다. 정체가 길어지면 다음 구슬의 궤적도 달라져요.",
+      "desc": "빨강·파랑·노랑·초록 함대가 우주 순환로에서 맞붙어요. 길이 막히면 플링코 유도판과 우회로 압력판이 움직이고, 연쇄 추돌이 나면 구조대가 출동합니다. 9개 물리 장치를 한눈에 보는 16:9 중계 화면도 열어 보세요.",
       "tags": [
         "오비탈 디스패치",
         "오비탈디스패치",
@@ -112,12 +112,20 @@ window.JJ_CATALOG = {
         "기술 연구",
         "시설 건설",
         "C++",
-        "WebAssembly"
+        "WebAssembly",
+        "교통체증",
+        "연쇄 추돌",
+        "외곽 순환로",
+        "구조대",
+        "가로 화면",
+        "중계 모드"
       ],
       "group": "자동 전투",
       "added": "2026-12-26",
       "href": "temp/Orbital-Dispatch.html",
-      "addedTime": "08:53:35"
+      "addedTime": "08:53:35",
+      "updated": "2026-12-26",
+      "updatedTime": "23:44:38"
     },
     {
       "id": "fatebound-rts",
