@@ -88,6 +88,34 @@ window.JJ_CATALOG = {
       "addedTime": "15:08:09"
     },
     {
+      "id": "usb-heist",
+      "cat": "temp",
+      "title": "USB HEIST",
+      "desc": "네 팀의 구슬 20개가 경쟁사의 기밀 파일 3개를 노립니다. 방화벽 너머 3배 가속 지름길을 누가 차지할까요? USB에 파일을 모두 복사하고 가장 먼저 탈출한 구슬의 팀이 승리해요.",
+      "tags": [
+        "USB",
+        "유에스비",
+        "USB 하이스트",
+        "기밀 탈취",
+        "탑다운",
+        "마블레이스",
+        "다이나믹 마블레이스",
+        "Dynamic Marble Race",
+        "플링코",
+        "부스터",
+        "방화벽",
+        "4팀",
+        "구슬",
+        "자동플레이",
+        "관전",
+        "물리 장치"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-27",
+      "href": "temp/USB-Heist.html",
+      "addedTime": "23:36:44"
+    },
+    {
       "id": "maze-shift",
       "cat": "temp",
       "title": "MAZE SHIFT · Crystal Relay",
