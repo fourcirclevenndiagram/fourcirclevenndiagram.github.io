@@ -63,6 +63,31 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "dama-remastered",
+      "cat": "games",
+      "title": "다마기간계 리마스터",
+      "desc": "5층 픽셀아트 전산센터에서 엔지니어를 육성하고 자율 운영을 관전하거나, 시스템·배치에 연쇄적으로 영향을 주는 30개 가상 장애를 해결하세요. 한국어·일본어, 세로화면 최적화.",
+      "tags": [
+        "다마기간계",
+        "기간계",
+        "SE",
+        "IT",
+        "인프라",
+        "시뮬레이션",
+        "리마스터",
+        "픽셀아트",
+        "자동 관전",
+        "장애 대응",
+        "육성",
+        "세로화면",
+        "THE NIGHT SHIFT"
+      ],
+      "group": "방치·육성",
+      "href": "damagigye-remastered.html",
+      "added": "2026-12-27",
+      "addedTime": "15:08:09"
+    },
+    {
       "id": "maze-shift",
       "cat": "temp",
       "title": "MAZE SHIFT · Crystal Relay",
@@ -2090,7 +2115,7 @@ window.JJ_CATALOG = {
     },
     {
       "id": "games-30",
-      "cat": "games",
+      "cat": "legacy",
       "title": "다마기간계",
       "desc": "신입 운영자의 체력과 멘탈을 돌보며 장애와 기술 부채를 관리하세요.",
       "tags": [
@@ -2100,7 +2125,8 @@ window.JJ_CATALOG = {
         "인프라",
         "SIM",
         "육성",
-        "기간계"
+        "기간계",
+        "원작"
       ],
       "group": "방치·육성",
       "href": "damagigye.html",
