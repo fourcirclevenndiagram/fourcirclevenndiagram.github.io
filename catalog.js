@@ -3692,6 +3692,32 @@ window.JJ_CATALOG = {
       "addedTime": "23:07:35"
     },
     {
+      "id": "learning-10",
+      "cat": "learning",
+      "title": "다이나믹 마블레이스 플로우차트 도감",
+      "desc": "도면으로 설계 용어 80개를 익히고 분기 조건과 우회문을 직접 바꿔 보세요. 16개 퀴즈와 설계 과제도 담았어요.",
+      "tags": [
+        "마블레이스",
+        "플로우차트",
+        "플로우 차트",
+        "순서도",
+        "게임 설계",
+        "피드백 루프",
+        "분기",
+        "합류",
+        "플링코",
+        "병목",
+        "시뮬레이션",
+        "Dynamic Marble Race",
+        "Flowchart",
+        "JJMarblocity"
+      ],
+      "group": "게임 설계",
+      "href": "marble-flowchart.html",
+      "added": "2026-12-27",
+      "addedTime": "15:15:50"
+    },
+    {
       "id": "learning-01",
       "cat": "learning",
       "title": "漢字でGO! 공략집",

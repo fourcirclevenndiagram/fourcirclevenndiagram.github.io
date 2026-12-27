@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1538">
+<meta name="description" content="플링코 분기부터 정체를 풀어 주는 피드백까지. 80개 용어와 도면, 16개 문제, 우회문 실험으로 익히는 마블레이스 설계.">
+<title>다이나믹 마블레이스 플로우차트 도감 · JJMarblocity</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#241d42;--faint:#625d76;--line:#dfdce9;--purple:#6535ce;--mint:#047566;--head:#1a1437;--cream:#f7f7fa;--body:"Apple SD Gothic Neo","Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;--latin:Arial,Helvetica,var(--body)}
+body{margin:0;color:var(--ink);font:400 16px/1.65 var(--body);word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.03em}
+h1,h2,h3,p,dl,dt,dd,figure,ul,ol{margin:0}svg{display:block;max-width:100%;font-family:var(--latin);letter-spacing:-.02em}a{color:inherit;text-decoration:none}button,input,select{font:inherit;letter-spacing:inherit;color:inherit}button{cursor:pointer}
+.marbles{display:inline-flex;gap:3px;align-items:center}.marbles i{height:11px;width:11px;border-radius:50%;background:#ff5066;box-shadow:inset 1px 2px 2px #ffffff4f,inset -1px -2px 3px #13084235}.marbles i:nth-child(2){background:#438aff}.marbles i:nth-child(3){background:#ffd641}.marbles i:nth-child(4){background:#13d899}
+.diagram,.plot{width:100%;height:auto;display:block}
+figcaption{display:flex;gap:14px;font-size:15px;color:var(--faint);line-height:1.55;margin-top:12px}figcaption b{flex:none;color:var(--purple)}
+.meanings>div{display:grid;grid-template-columns:30% 1fr;align-items:center;gap:18px;border-top:1px solid var(--line);padding:20px 0}
+.meanings dt{display:flex;align-items:baseline;gap:12px}.meanings dt span,.idea>span,.mission h3 span{font:bold 15px var(--latin);color:var(--purple);letter-spacing:0}.meanings dt b{display:block;font-size:18px}.meanings dt small{display:block;font:500 14px/1.35 var(--latin);letter-spacing:0;color:var(--faint);margin-top:4px}
+.meanings dd{font-size:16px;line-height:1.7}.promptTip{display:flex;align-items:baseline;gap:17px;padding:18px 21px;background:#f1ecff;line-height:1.65;border-radius:10px}.promptTip strong{color:var(--purple);white-space:nowrap}
+.idea{display:flex;gap:16px;border-top:1px solid var(--line);padding:18px 0}.idea>span{flex:none;white-space:nowrap;padding-top:7px}.idea h3,.mission h3{font-size:19px;line-height:1.5;margin-bottom:6px}.mission h3 span{margin-right:14px}
+.notebox{border-radius:14px;background:#f0ecff;padding:20px 23px}.notebox>b,.notebox>a{color:var(--purple);font-weight:bold}.notebox p{margin-top:6px}.notebox a{display:inline-block;margin-top:10px}
+table{width:100%;text-align:right;border-spacing:0;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:11px 12px;border-bottom:1px solid var(--line)}tr>:first-child{text-align:left}thead th{color:var(--faint);background:#f4f3f8}tr.sel{background:#f0ebff;color:#5026ae;font-weight:bold}.line{display:inline-block;vertical-align:middle;width:22px;margin-right:7px;border-top:3px solid #6637cf}.l0{border-color:#625d7a;border-top-style:dashed}.l1{border-color:#ae481b;border-top-style:dotted}
+.refs a{display:grid;grid-template-columns:59px 136px 1fr 18px;align-items:center;gap:5px;padding:13px 0;border-bottom:1px solid var(--line)}.refs span:first-child{color:var(--purple);font:700 14px var(--latin)}.refs i{font-style:normal;color:var(--purple)}
+#paper{display:none}
+@page{size:A4 portrait;margin:0}
+@media print{
+ html,body{width:210mm;margin:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #screen,#jj-lab-nav,dialog{display:none!important}#paper{display:block}
+ .page{position:relative;width:210mm;height:296.8mm;break-after:page;page-break-after:always;padding:43px 53px 0;background:white;font-size:15.5px;line-height:1.55;letter-spacing:-.034em}
+ .page:last-child{break-after:auto;page-break-after:auto}
+ .folio,.foot,.coverLine,.stripe{display:flex;align-items:center;gap:12px}
+ .folio{padding-bottom:12px;border-bottom:2px solid var(--ink);font:700 16px var(--latin);letter-spacing:-.03em}
+ .folio span:last-child,.stripe span:last-child{margin-left:auto;color:var(--purple);font:700 14px var(--latin);letter-spacing:.03em}
+ .foot{position:absolute;left:53px;right:53px;bottom:29px;border-top:1px solid #cfcadb;font-size:12px;padding-top:11px;color:var(--faint);line-height:1.3}
+ .foot span{margin-left:auto}.foot b{color:var(--ink);margin-left:16px;letter-spacing:.03em}
+ .page h2{margin:22px 0 8px;font-size:33px;line-height:1.32;letter-spacing:-.06em}
+ .lead{font-size:16.5px;line-height:1.6;color:#46415b;margin-bottom:18px}
+ .cover{background:#1b143e;color:white;padding:51px 55px 0}
+ .cover .stripe{font:700 24px var(--latin);border-bottom:1px solid #665892;padding-bottom:22px}
+ .cover .stripe span:last-child{color:#d4ccff;letter-spacing:.10em;font-size:13px}
+ .cover .marbles i{width:14px;height:14px}
+ .eyebrow{font:700 19px var(--latin);letter-spacing:.18em;color:#9bffe7;margin:65px 0 14px}
+ .cover h1{font-size:65px;line-height:1.23;letter-spacing:-.072em}.cover h1 em{font-style:normal;color:#c4abff}
+ .cover p{margin-top:24px;font-size:23px;color:#e1dcfa}
+ .cover .art{margin:45px -55px 0}
+ .coverLine{position:absolute;bottom:40px;left:55px;right:55px;padding-top:18px;border-top:1px solid #665892;justify-content:space-between;font-size:15px}.coverLine a{color:#a8f7e1;font-weight:700}
+ .toc{display:grid;grid-template-columns:1fr 1fr;column-gap:26px;row-gap:32px;margin-top:31px}
+ .tocpart h3{display:flex;align-items:center;gap:11px;font-size:20px;letter-spacing:-.05em;padding-bottom:9px;border-bottom:2px solid #36304d}
+ .tocpart h3 span{display:inline-grid;place-items:center;border-radius:6px;background:var(--purple);color:white;width:27px;height:27px;font:700 16px var(--latin)}
+ .tocpart:nth-child(2n) h3 span{background:var(--mint)}
+ .toc a,.extras a{display:flex;gap:9px;align-items:center;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.38;height:45px}
+ .toc a b,.extras a b{color:var(--purple);font:700 14px var(--latin)}.toc a strong,.extras a b{margin-left:auto}
+ .extras{margin-top:28px;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(3,1fr);column-gap:22px}.extras a{font-weight:bold}
+ .mapPage .notebox{margin-top:29px}
+ .chapter figure{margin-bottom:14px}.page figcaption{font-size:14px;line-height:1.52;margin-top:10px;gap:12px}
+ .chapter .meanings>div{grid-template-columns:198px 1fr;gap:12px;padding:9px 0;min-height:68px}
+ .chapter .meanings dt{gap:10px;line-height:1.35}.chapter .meanings dt b{font-size:16.5px}.chapter .meanings dt small{font-size:12.5px;line-height:1.2;margin-top:4px;letter-spacing:-.01em}
+ .chapter .meanings dt span{font-size:14px}.chapter .meanings dd{font-size:15px;line-height:1.53}
+ .chapter .promptTip{font-size:14.5px;padding:13px 16px;line-height:1.55;gap:14px;margin-top:8px}
+ .qprint{display:flex;gap:14px;border-top:1.8px solid var(--ink);padding-top:14px;margin-top:19px;line-height:1.45;font-size:15.5px}
+ .qprint>a{color:var(--purple);font:700 17px var(--latin);padding-top:2px}
+ .optionrow{display:flex;gap:24px;margin-top:8px;font-size:14.5px}.optionrow b{color:var(--purple);padding-right:3px;font:700 15px var(--latin)}
+ .casePage figure{margin-top:17px;margin-bottom:19px}.casePage .idea{padding:10px 0;gap:15px}.casePage .idea h3{font-size:17px;margin-bottom:3px}.casePage p:not(.lead){font-size:15px}.casePage .idea>span{padding-top:5px}
+ .expPage .seq{font-size:14px;letter-spacing:-.05em;color:var(--mint);font-weight:bold;margin:-3px 0 14px}
+ .page th,.page td{padding:6px 10px;font-size:14px;line-height:1.36}
+ .expPage .plot{margin-bottom:9px}.expPage h3{font-size:17px;margin:16px 0 8px}
+ .tiny td,.tiny th{padding:1.8px 10px;font-size:13.5px}.tiny td,.tiny th,.tiny tr>:first-child{text-align:center}
+ .expPage table+p{margin:13px 0;font-size:14.5px}
+ .expPage .notebox,.refPage .notebox{padding:14px 18px;font-size:14.5px}
+ .expPage .notebox a,.refPage .notebox a{margin-top:6px}
+ .missionPage .mission{border-top:1px solid #b5adc9;padding:25px 0}.missionPage .mission h3{font-size:19px}.missionPage .solution{margin-top:10px;color:#3d4255;border-left:3px solid #56c5ae;padding-left:14px;font-size:15px}.missionPage .solution b{color:var(--mint)}.missionPage .notebox{margin-top:14px}
+ .answers a{display:grid;grid-template-columns:35px 35px 1fr;align-items:center;min-height:51px;border-top:1px solid var(--line);font-size:14.5px;line-height:1.45;padding:4px 0}
+ .answers a>b{font:700 14px var(--latin);color:var(--faint)}.answers a strong{color:var(--purple);font:700 18px var(--latin)}
+ .indexGrid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.indexGrid a{display:flex;align-items:center;gap:8px;height:21.3px;line-height:1.05;border-top:1px solid #e7e6ef;font-size:12.5px}
+ .indexGrid a span{font:400 11.5px var(--latin);color:var(--faint);letter-spacing:-.025em}.indexGrid a strong{margin-left:auto;color:var(--purple);font:700 12.5px var(--latin)}
+ .indexGrid b{flex:none}
+ .page .refs a{padding:8.5px 0;font-size:14px;grid-template-columns:64px 137px 1fr 18px;letter-spacing:-.02em}
+ .refPage .notebox{margin-top:29px}
+}
+@media screen{
+ html{scroll-padding-top:84px}
+ body{background:white}body:has(dialog[open]){overflow:hidden}a,button,input{touch-action:manipulation}button{background:none;border:0;padding:0}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #976bf1;outline-offset:4px}main:focus{outline:0}
+ #top{position:sticky;top:0;z-index:10;background:#1b1539;color:white;border-bottom:1px solid #ffffff21}
+ .wrap{max-width:1220px;padding:0 44px;margin:0 auto}.topRow,.endrow,.topRow nav,.brand,.navword,.btn,.topTitle,.sideHead,.nextPrev,.expand,.figActions,.miniInfo,.ctas,.mobileway,.timeRow{display:flex;align-items:center}
+ .topRow{height:70px;justify-content:space-between;gap:15px}.brand{font:bold 20px var(--latin);gap:10px;letter-spacing:-.045em}.topRow nav{gap:24px}.navword,.toLab{font-size:14px;color:#f6f3ff;font-weight:600;gap:6px;min-height:44px;justify-content:center}.navword:hover,.toLab:hover{color:#96fbe7}.toLab{line-height:44px;padding-left:20px;border-left:1px solid #ffffff30}
+ .hero{background:#1b1539;color:white;overflow:hidden}
+ .heroInner{display:grid;grid-template-columns:1fr 1fr;align-items:center;position:relative}
+ .trackArt{position:absolute;width:56%;right:-6.1%;top:0;height:100%;display:grid;align-items:center;overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 10%,#000 92%,transparent)}
+ .trackArt svg{width:100%;height:auto}
+ .intro{padding:63px 0 67px;position:relative;z-index:1}
+ .cap{font:700 13px/1.5 var(--latin);letter-spacing:.09em;color:var(--purple)}
+ .intro .cap{color:#86efda;letter-spacing:.185em;font-size:14px}
+ .intro h1{font-size:clamp(38px,4.2vw,57px);line-height:1.25;letter-spacing:-.068em;margin:13px 0 22px}
+ .intro em{font-style:normal;color:#c9afff}.intro p{font-size:17px;line-height:1.75;color:#ddd6f6}
+ .btn{display:inline-flex;justify-content:center;min-height:46px;gap:9px;font-size:15px;line-height:1.45;font-weight:700;padding:10px 17px;border:1px solid transparent;border-radius:9px;transition:background .15s,color .15s}
+ .btn.primary,.modebtn button[aria-pressed=true],.triggers button[aria-pressed=true]{color:#fff;background:#6235c6}.btn.outline,.modebtn button,.triggers button,.quick button{border:1px solid #dcd6ec;background:white;color:#513096}
+ .btn.primary:hover{background:#4c25aa}.btn.outline:hover,.modebtn button:not([aria-pressed=true]):hover,.quick button:hover{background:#f0ecff}
+ .ctas{gap:12px;margin-top:31px}.btn.mainCta{background:#e2d6ff;color:#271a50;border-color:#e2d6ff}.btn.pale{border-color:#71698b}.btn.pale:hover,.btn.mainCta:hover{background:#fff;color:var(--ink)}
+ .overview{padding-top:45px;padding-bottom:55px}
+ .topTitle{justify-content:space-between;margin-bottom:23px}.topTitle h2,.explain h2,.subhead{font-size:27px;line-height:1.4;letter-spacing:-.05em;margin-top:5px}
+ .progress{width:170px;font-size:14px}.progtop{display:flex;justify-content:space-between;color:var(--faint)}.progtop span{font-weight:700;color:var(--purple)}
+ .progtrack{margin-top:8px;height:7px;border-radius:4px;background:#eee9f7;overflow:hidden}.progtrack div{background:var(--purple);height:100%}
+ .sections{display:grid;grid-template-columns:1fr 1fr;gap:36px 44px;margin-bottom:56px}
+ .group{--accent:#693ac9;--back:#f0eaff;border-top:2px solid var(--ink);padding-top:22px;min-width:0}
+ .g1{--accent:#2169bb;--back:#e0efff}.g2{--accent:#9d5606;--back:#fff1cb}.g3{--accent:#05735e;--back:#d9f9eb}
+ .group>div{display:flex;align-items:center;gap:11px}.group h3{font-size:22px;letter-spacing:-.04em}.group>p{color:var(--faint);margin:6px 0 16px}
+ .letter{background:var(--back);color:var(--accent);display:grid;place-items:center;width:33px;height:33px;border-radius:8px;font:bold 18px var(--latin)}
+ .lessonA,.workshop,#results a{display:flex;align-items:center;gap:16px;padding:15px 4px;border-top:1px solid var(--line);line-height:1.5}
+ .lessonA>span{color:var(--accent);font:700 15px var(--latin);align-self:flex-start;padding-top:5px}
+ .lessonA div{flex:1}.lessonA small{display:block;font-size:14px;color:var(--faint);margin-top:3px}.lessonA svg,.workshop svg{color:var(--faint);min-width:17px}.lessonA i{font-weight:700;color:var(--mint)}
+ .lessonA:hover,#results a:hover{color:var(--purple);background:var(--cream)}.worklist{display:grid;grid-template-columns:repeat(3,1fr);border-radius:13px;overflow:hidden;background:#f3efff}
+ .workshop{padding:23px 25px;border:0;justify-content:space-between}.workshop+.workshop{border-left:1px solid #dcd4ef}.workshop b{font-size:18px;color:#46298b}.workshop p{margin-top:6px;font-size:15px;line-height:1.6;color:#4c4263}
+ .workshop:hover{background:#e9e2fa}.miniInfo{gap:12px;margin:27px 0}.scope,.rule{font-size:14px;color:var(--faint)}
+ #bottom{border-top:1px solid var(--line);background:#f7f6fa}.endrow{gap:24px;min-height:98px;font-size:14px;font-weight:600}.endrow a:first-child{margin-right:auto}.endrow a .marbles{margin-right:5px}.endrow a:hover{color:var(--purple)}
+ .grid{display:grid;grid-template-columns:229px minmax(0,1fr);gap:clamp(40px,6.4vw,89px);align-items:start;padding-top:40px;padding-bottom:75px}
+ .side{position:sticky;top:94px;max-height:calc(100vh - 115px);max-height:calc(100dvh - 115px);overflow:auto;scrollbar-width:thin;padding-right:17px;border-right:1px solid var(--line);padding-bottom:16px}
+ .sideHead{justify-content:space-between;font-size:15px;font-weight:bold;padding-bottom:10px;border-bottom:1px solid var(--line)}
+ .sideHead a{display:flex;align-items:center;gap:8px;padding:5px}.sideGroup{margin-top:17px;font-size:14px}.sideGroup b{display:block;color:var(--purple);margin:0 6px 6px}.sideGroup a{display:flex;align-items:center;gap:13px;min-height:36px;border-radius:6px;padding:4px 8px}.sideGroup a[aria-current]{background:#eee8ff;font-weight:700}.sideGroup a:hover{background:#f4f3f7}.sideGroup a span{color:var(--faint);font:700 12px var(--latin)}.sideGroup a small{color:var(--mint);font-weight:700;margin-left:auto}
+ .grid article{max-width:803px;min-width:0}.articleTop{margin:6px 0 24px}.articleTop h1{margin:9px 0 15px;font-size:clamp(30px,3vw,39px);line-height:1.32;letter-spacing:-.06em}
+ .articleTop p{font-size:18px;line-height:1.75;color:#514964}.mobileway{display:none}
+ .figActions{justify-content:flex-end}.expand{gap:5px;font-weight:600;color:var(--purple);min-height:38px;font-size:14px}
+ .subhead{font-size:23px;margin:23px 0 15px}.promptTip+.btn,.notebox .btn{margin-top:15px}.meanings .flash{background:#fff6d6}
+ .quiz,.interactive,.labBox{padding:25px 28px;background:#f7f6fb;border-radius:14px;margin:30px 0}.quiz h3,.interactive h3{font-size:19px;line-height:1.5;letter-spacing:-.04em;margin:6px 0 15px}
+ .options{display:grid;gap:8px}.options button{display:flex;align-items:center;gap:13px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:9px;padding:12px 15px;min-height:48px}
+ .options button:hover{border-color:#916ade}.options b{font:700 16px var(--latin);color:var(--purple)}.options .correct{background:#dafff1;border-color:#14886f}.options .incorrect{background:#fff1f5;border-color:#cb6481}.reply:not(:empty){margin-top:16px}.reply strong{color:var(--purple)}
+ .nextPrev{justify-content:space-between;margin:28px 0 0;gap:10px}.interactive{margin:18px 0 30px;background:#e9f9f4}.interactive h3{margin:0 0 5px}.triggers{display:flex;gap:10px;margin:14px 0;font-weight:700}.triggers button,.modebtn button,.quick button{border-radius:8px;padding:8px 14px;min-height:44px}.triggers button:before{content:'○　'}.triggers button[aria-pressed=true]:before{content:'✓　'}
+ .interactive output{font-size:15px;color:#0e6152;font-weight:600}
+ .searchpage{max-width:964px;min-height:78vh;padding-top:48px;padding-bottom:68px}
+ .findbar,.quick,#results a>span{display:flex;align-items:center;gap:10px}.findbar{border:2px solid var(--purple);border-radius:12px;padding:0 15px;background:white}.findbar input{border:0;min-height:56px;width:100%;background:transparent;font-size:17px;outline:none}.findbar:focus-within{box-shadow:0 0 0 4px #ece2ff}
+ .quick{margin:13px 0 30px;flex-wrap:wrap;gap:7px}.quick button{min-height:36px;font-size:14px;padding:5px 14px}
+ .numFound{margin-bottom:12px;font-weight:700;color:var(--purple)}
+ #results a{justify-content:space-between;padding:17px 6px}#results small{font-size:14px;color:var(--faint);margin-left:6px}#results p{font-size:15.5px;color:#4e4866;margin-top:7px;line-height:1.65}#results b{font-size:19px}#results a>span{flex:none;font-size:15px;color:var(--purple);font-weight:700}
+ .mission,.review{border-top:1px solid var(--line);padding:21px 0}.mission details{margin-top:10px}.mission details p,.review p{margin:12px 0;padding:15px 17px;background:#f0f7f5;border-radius:8px}.mission summary,.review summary{color:var(--mint);font-weight:700;cursor:pointer;padding:9px 0}
+ .review{padding:10px 0}.review summary{display:flex;color:var(--ink);gap:15px;align-items:baseline}.review summary small{flex:none;margin-left:auto;color:var(--mint)}.review summary:after{content:'+'}.review[open] summary:after{content:'−'}.review summary b{color:var(--purple)}
+ .refs a:hover{background:#f2edff}.refs a span:nth-child(3){font-size:15px;color:var(--faint)}.sliders,.modebtn,.stats{display:grid;gap:20px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sliders label,.sliders output{font-weight:700}.sliders output{color:var(--purple);float:right}input[type=range]{width:100%;accent-color:var(--purple);height:32px;cursor:pointer;display:block;margin:4px 0}
+ .modebtn{grid-template-columns:repeat(3,1fr);gap:9px;margin:16px 0 10px}.modebtn button{font-weight:700}.modebtn [aria-pressed=true] .line{border-color:white}
+ #moderule{font-size:15px;color:var(--faint);min-height:2.9em}
+ .timeRow{gap:16px;margin-top:12px}.timeRow button,.timeRow output{flex:none}.timeRow output{font-weight:700;min-width:32px}.timeRow .btn{min-width:72px}.timeRow #clearLab{color:var(--purple);font-weight:bold;font-size:14px;min-height:44px}
+ .stats{grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0 12px}.stats>div{background:white;border-radius:8px;padding:13px 6px;text-align:center}.stats span{color:var(--faint);font-size:14px}.stats b{display:block;font-size:22px;color:#472595}
+ #trace{font-size:15px;font-weight:600;text-align:center}.explain h2{font-size:23px;margin-bottom:18px}.explain table{font-size:15px}.explain p{margin:15px 0}.explain .rule{margin-bottom:22px}
+ dialog{border:0;border-radius:17px;padding:0;background:#fff;color:var(--ink);max-width:96vw;width:1080px;max-height:92vh;overflow:auto}dialog::backdrop{background:#120d2eae}.zoomDlg>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:8px 13px 8px 18px;font-size:14px}.zoomDlg button{width:43px;height:43px;display:grid;place-items:center}.zoomBody{overflow:auto}.zoomBody svg{min-width:740px}
+}
+
+@media screen and (max-width:960px){
+ .wrap{padding-left:28px;padding-right:28px}.topRow nav{gap:14px}.grid{grid-template-columns:minmax(0,1fr);padding-top:18px}.grid article{width:100%;max-width:810px;margin:auto}.side{display:none}.mobileway{display:flex;justify-content:space-between;align-items:center;color:var(--faint);font-size:14px;margin-bottom:18px}.mobileway a{display:flex;align-items:center;gap:7px;min-height:36px;font-weight:700}
+ .trackArt{width:57%;right:-8%}.intro{padding:52px 0}.intro p{font-size:16px}.sections{gap:29px 24px}.workshop{padding:18px 16px}
+}
+@media screen and (max-width:745px){
+ .wrap{padding-left:20px;padding-right:20px}.topRow{height:59px;gap:3px}.topRow nav{gap:0}.brand{font-size:17px;gap:6px}.brand .marbles{gap:2px}.brand .marbles i{width:9px;height:9px}.navword{width:41px}.navword span,.toLab{display:none}
+ .heroInner{display:flex;flex-direction:column;align-items:stretch}.trackArt{position:relative;top:auto;right:auto;width:auto;height:clamp(175px,51vw,265px);margin:0 -20px;mask-image:linear-gradient(to bottom,transparent,#000 12%)}.trackArt svg{width:100%;margin-top:-6%}
+ .intro{padding:34px 0 22px}.intro h1{font-size:clamp(30px,8.4vw,44px);margin:8px 0 15px;line-height:1.29}.intro .cap{font-size:12px}.intro p{font-size:15.5px;line-height:1.65}.ctas{margin-top:21px;gap:10px}
+ .btn{font-size:14px;min-height:45px;padding:10px 13px;gap:6px}
+ .overview{padding-top:30px}.topTitle{margin-bottom:17px}.topTitle h2{font-size:23px}.progress{width:112px;font-size:12.5px}.sections,.worklist{grid-template-columns:1fr;gap:0}.sections{margin-bottom:28px}.group{padding-top:16px;margin-bottom:24px}.group h3{font-size:20px}.group p,.lessonA small{font-size:14px}.group p{margin-bottom:13px}.lessonA{padding:14px 2px;gap:12px}.lessonA b{font-size:16px}.lessonA small{font-size:13px}.lessonA svg{min-width:16px}
+ .workshop+.workshop{border:0;border-top:1px solid #dbd3f3}.workshop{padding:20px}.workshop p{font-size:14px}.miniInfo{gap:9px;flex-wrap:wrap}
+ .endrow{flex-wrap:wrap;font-size:13px;gap:11px;justify-content:center;min-height:90px}.endrow .marbles{display:none}.endrow a:first-child{margin-right:0}.grid{padding-top:12px;padding-bottom:46px}
+ .articleTop{margin:0 0 20px}.cap{font-size:12px;letter-spacing:.05em}.articleTop h1{font-size:28px;margin:9px 0 12px;line-height:1.36}.articleTop p{font-size:16px;line-height:1.7}
+ .mobileway{margin-bottom:12px}.grid article figure{margin-inline:-7px}figcaption{margin:9px 7px 0;gap:10px;font-size:14px;line-height:1.6}.expand{margin-right:6px;min-height:42px}
+ .subhead{font-size:21px;margin:12px 0}.meanings>div{display:block;padding:17px 0}.meanings dt,.meanings dt div{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px}.meanings dt b{font-size:18px}.meanings dt div{flex:1}.meanings dt small{font-size:13px;line-height:1.35;margin:0}.meanings dd{margin-top:7px;font-size:15.5px}.promptTip{display:block;padding:14px 16px;font-size:15px}.promptTip strong{display:block;margin-bottom:5px}
+ .quiz,.interactive,.notebox{padding:19px 16px;margin:24px 0 18px}.quiz h3,.interactive h3{font-size:17px}.options button{font-size:15px}.reply{font-size:15px}.idea,.mission{font-size:15.5px}.idea{gap:12px}.idea h3,.mission h3{font-size:18px}.idea>span{padding-top:6px}.review summary{font-size:15px;gap:9px}.review summary small{font-size:12px}
+ .refs a{grid-template-columns:44px 1fr 18px;gap:2px 7px}.refs span:first-child{font-size:12px}.refs a span:nth-child(3){grid-column:2/3;font-size:14px;overflow-wrap:anywhere}.refs i{grid-area:1/3}
+ .labBox{padding:17px 13px;margin-inline:-9px}.sliders{gap:13px;font-size:14px}.sliders output{float:none;margin-left:5px;white-space:nowrap}.modebtn{gap:5px;margin-top:10px}.modebtn button{padding:8px 3px;font-size:13px;letter-spacing:-.04em}.line{width:12px;margin-right:4px;border-width:2px}
+ #moderule{font-size:14px;min-height:3.3em}.timeRow{gap:10px}.timeRow .btn{min-width:57px}.timeRow output{font-size:14px;min-width:26px}
+ .stats{gap:4px;margin:14px 0 10px}.stats>div{padding:9px 3px}.stats span{font-size:12px}.stats b{font-size:19px}#trace{font-size:13px;letter-spacing:-.05em}.explain h2{font-size:21px}.explain table{font-size:12.5px;letter-spacing:-.05em}.explain th,.explain td{padding:9px 3px}.explain tbody th{white-space:nowrap}.explain thead tr th:nth-child(2){max-width:50px}.explain p{font-size:15px}
+ #results a{gap:10px}#results a>span{gap:2px;font-size:13px}#results b{font-size:17px}#results small{display:block;margin:2px 0 0;font-size:13px}
+ .searchpage{padding-top:28px}.findbar input{font-size:16px}.quick button{padding:5px 11px}
+}
+@media screen and (max-width:380px){.brand{font-size:15px}.brand .marbles i{width:7px;height:7px}.navword{width:34px}.wrap{padding-left:16px;padding-right:16px}.intro p{font-size:14px}.labBox .modebtn .line{display:none}.btn{padding-left:10px;padding-right:10px}.intro h1{font-size:28px}.explain table{font-size:12px}.sliders output{display:block;margin:0}.endrow{font-size:12px}.progress{width:99px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media screen and (max-width:745px){
+ .trackArt{height:auto;aspect-ratio:720/439}.trackArt svg{margin-top:0}
+ .dockInHead .topRow{padding-right:62px}.dockInHead .navword{width:39px}.dockInHead .brand{font-size:16px}
+}
+@media screen and (max-width:380px){
+ .dockInHead .brand{font-size:14px}.dockInHead .navword{width:34px}.dockInHead .brand .marbles{display:none}
+}
+@media print{.refPage .notebox{margin-top:24px}.idea div{min-width:0}.chapter .optionrow{flex-wrap:wrap;row-gap:3px}}</style>
+<script defer src="/lab-nav.js" data-work="learning-10"></script>
+</head>
+<body>
+<div id="screen"><header id="top"></header><main id="reader" tabindex="-1"></main><footer id="bottom"></footer></div>
+<div id="paper"></div>
+<noscript>도면과 실습을 보려면 자바스크립트를 켜 주세요.</noscript>
+<script>
+'use strict';
+const lessons=[{"id":1,"name":"기호 읽기","title":"발판을 밟으면 가속할까?","kind":"기본 순서도","lead":"빨강 공이 발판을 밟았다. 에너지가 정확히 3이라면 부스터가 켜질까? 도형 다섯 가지로 이 규칙을 빈틈없이 그릴 수 있다.","legend":"마름모 안을 질문으로 읽어 보자. 에너지가 3이면 ‘예’ 경로에서 한 번 가속한 뒤 판정을 마친다.","terms":[["단말","Terminator","절차가 시작되거나 끝나는 지점이다. 둥근 양끝을 가진 도형에 ‘발판 진입’과 ‘판정 끝’을 적는다."],["처리","Process","실제로 하는 일이다. 직사각형에 ‘부스터’라고만 쓰면 모호하다. ‘추진력을 한 번 가한다’처럼 동사를 쓴다."],["판단","Decision","조건을 검사해 다음 경로를 정한다. 마름모 안에 ‘에너지 ≥ 3?’을 넣고 나가는 선에 ‘예’와 ‘아니요’를 붙인다."],["입출력","Input / Output","절차가 받아들이거나 내보내는 값이다. 평행사변형에 ‘에너지 읽기’나 ‘통과 시각 표시’를 쓴다."],["흐름선","Flowline","화살표로 처리 순서를 알린다. 위로 돌아가는 선도 화살촉을 따라 읽는다. 긴 선이 더 오래 걸린다는 뜻은 없다."]],"tip":"‘에너지 3 이상’의 반대편은 ‘3 미만’이다. 두 출구에 모두 3을 넣으면 같은 공의 경로를 둘로 해석하게 된다.","q":"에너지가 3일 때 그림의 공은 어느 길로 갈까?","options":["그대로 통과","한 번 가속","두 길 모두"],"answer":1,"why":"‘이상’에는 경계값 3이 포함된다. ‘초과’로 바꾸면 이 공의 경로가 달라진다."},{"id":2,"name":"도면 나누기","title":"공이 가는 길과 신호가 가는 길","kind":"역할별 흐름도","lead":"공은 발판을 지나 계속 굴러간다. 발판이 보낸 팀 번호는 전광판으로 간다. 둘을 한 줄로 그리면 공이 전광판 안에 들어간 것처럼 보인다.","legend":"실선은 각 줄의 진행 순서, 점선은 전달할 값이다. 원 안의 A에서 끊긴 길은 다음 도면의 같은 기호에서 이어진다.","terms":[["스윔레인","Swimlane","담당 주체나 기능별로 나눈 띠다. ‘트랙’과 ‘기록계’를 나누면 누가 공을 감지하고 누가 점수를 쓰는지 보인다."],["제어 흐름","Control flow","무엇을 언제 실행할지 나타낸다. 기록계는 통과 알림을 받은 뒤에 중복 여부를 검사한다."],["데이터 흐름","Data flow","어떤 값이 어디로 전달되는지 나타낸다. 팀 색만 보내면 같은 팀의 두 공을 구별할 수 없어 공 번호도 보낸다."],["미리 정의된 처리","Predefined process","세부 절차를 다른 곳에 정의해 둔 단계다. 양옆에 세로줄을 그은 상자 하나로 공통 득점 절차를 불러온다."],["연결자","Connector","떨어진 흐름선을 같은 기호로 이어 준다. A에서 끊긴 선은 짝이 되는 A에서 계속된다. 공의 순간이동을 뜻하지 않는다."]],"tip":"도면마다 선의 뜻을 먼저 정한다. 이 그림의 점선은 정보 전달을 강조하기 위한 약속이다. 정식 BPMN 메시지 흐름과는 용도가 다르다.","q":"통과 공의 번호를 기록계에 보내는 선은 무엇일까?","options":["데이터 흐름","물리 경로","단말"],"answer":0,"why":"선을 따라 전달되는 것이 공 번호라는 값이므로 데이터 흐름이다. 처리 차례는 별도 화살표로 읽는다."},{"id":3,"name":"트랙 구조","title":"복잡한 지도를 점과 선으로 줄이기","kind":"방향 그래프","lead":"플링코를 빠져나온 공이 지름길 A 또는 충전로 B를 지난다. 길의 굴곡을 잠시 지우고 어디에서 갈라지고 다시 만나는지만 남겨 보자.","legend":"S, D, A, B, M, F로 노드가 6개다. 화살표를 하나씩 세면 간선도 6개다. D에서 갈라지고 M에서 만난다.","terms":[["노드","Node / Vertex","그래프의 한 지점이다. 출구가 결정되는 플링코 하단을 D 하나로 줄여도 다음 길의 연결 관계는 보존된다."],["방향 간선","Directed edge","출발점과 도착점의 순서가 있는 연결이다. D에서 A로 갈 수 있어도 역방향 이동을 허용하려면 별도 화살표가 필요하다."],["진입 차수","In-degree","한 노드로 들어오는 간선의 개수다. M에는 A와 B에서 오는 선이 각각 하나이므로 진입 차수는 2다."],["진출 차수","Out-degree","한 노드에서 나가는 간선의 개수다. D의 진출 차수는 2다. 어느 길을 고를 확률이 높은지는 이 수로 알 수 없다."],["경로","Path","이어지는 간선을 따라 한 지점에서 다른 지점까지 가는 순서다. S → D → B → M → F는 네 간선을 지나는 경로다."]],"tip":"갈림길에서 나가는 선이 2개라도 가능한 전체 경로는 더 많을 수 있다. 각 길 뒤에 또 갈림길이 있는지 확인하자.","q":"그림에서 합류점 M의 진입 차수와 진출 차수는 각각 얼마일까?","options":["1과 2","2와 2","2와 1"],"answer":2,"why":"A와 B가 각각 들어오고 F로 한 선만 나간다. 이때 몇 개의 공이 지나갔는지는 세지 않는다."},{"id":4,"name":"분기 규칙","title":"한 길을 고를까, 여러 장치를 켤까?","kind":"BPMN 게이트웨이","lead":"공 한 개는 두 레일을 동시에 탈 수 없다. 하지만 그 공이 발판을 누르면 경광등과 점수판을 함께 켤 수 있다. 무엇을 분기시키는지가 핵심이다.","legend":"마름모 속 표시는 분기 규칙이다. 위·아래 조건이 모두 참인 예에서 굵은 선을 따라가면 실제로 켜지는 출력을 알 수 있다.","terms":[["토큰","Token","절차가 어디까지 진행됐는지 추적하는 논리적 표식이다. 신호 토큰이 두 갈래로 나뉘어도 실제 구슬은 한 개다."],["배타 분기","Exclusive gateway · XOR","한 경로만 선택한다. ‘왼쪽 슬롯이면 A, 그 외는 B’처럼 조건을 겹치지 않게 만들거나 선택 순서를 명시한다."],["병렬 분기","Parallel gateway · AND","연결된 모든 경로를 시작한다. 한 번의 통과로 시간 기록과 램프 점등을 모두 요청한다. 완료 시각은 달라도 된다."],["포괄 분기","Inclusive gateway · OR","참인 조건에 해당하는 경로를 모두 시작한다. 고속이면 조명, 새 기록이면 효과음을 켠다. 둘 다 참이면 둘 다 작동한다."],["기본 경로","Default flow","조건을 만족하는 길이 하나도 없을 때 선택한다. 포괄 분기의 조명과 효과음이 모두 꺼지면 ‘기록만 남기기’로 보낸다."]],"tip":"배타 분기에서 두 조건이 함께 참이 되면 이 예제는 A부터 검사한다. 기본 경로는 다른 조건이 실패한 뒤에만 사용한다.","q":"고속이면 조명, 신기록이면 벨을 켠다. 둘 다 켜질 수 있는 조건부 분기는?","options":["배타 분기","포괄 분기","무조건 병렬 분기"],"answer":1,"why":"둘 다 가능하면서 각 출력에 별도 조건이 있다. 병렬 분기라면 두 조건을 검사하지 않고 양쪽을 시작한다."},{"id":5,"name":"합류와 동기화","title":"첫 신호가 왔는데 왜 문이 안 열릴까?","kind":"합류 규칙","lead":"지름길과 충전로는 한 공이 둘 중 하나만 지난다. 반면 보스의 두 자물쇠는 서로 다른 두 센서가 모두 눌려야 풀린다. 그림과 기다림의 규칙이 달라진다.","legend":"A는 2초, B는 5초에 신호를 보냈다. 단순 합류라면 두 번 전달한다. 두 신호를 기다리면 5초에 한 번만 문이 열린다.","terms":[["단순 합류","Merge","들어온 흐름을 다른 입력을 기다리지 않고 보낸다. A 또는 B 중 한 길만 지난 공을 본선으로 복귀시킬 때 쓴다."],["병렬 결합","Parallel join","필요한 각 입력에 토큰이 하나씩 있어야 한 묶음으로 내보낸다. 같은 A 신호 두 개로 B를 대신할 수 없다."],["동기화","Synchronization","서로 다른 속도로 진행한 작업의 진행 시점을 맞춘다. 보스전의 점수 확정과 문 개방을 두 센서가 모두 울린 뒤로 맞춘다."],["상관 키","Correlation key","어떤 신호끼리 같은 사건에 속하는지 묶는 값이다. ‘팀＋라운드’를 키로 쓰면 빨강 1라운드와 파랑 2라운드가 섞이지 않는다."],["시간 초과","Timeout","정해진 시간까지 완료되지 않으면 다른 처리를 시작한다. 첫 입력 후 8초가 지나면 일반 문을 열고 보너스 판정을 닫는다."]],"tip":"하나만 선택한 뒤 양쪽 도착을 영원히 기다리면 멈춘다. 선택된 가지들만 합치는 규칙이 필요하다면 포괄 결합을 검토한다.","q":"같은 팀의 1라운드 A와 2라운드 B가 들어왔다. 키가 팀＋라운드라면?","options":["즉시 결합","두 알 복제","각 라운드에서 대기"],"answer":2,"why":"키가 달라 각자 짝이 없다. 기한이 지나면 각 라운드의 시간 초과 규칙을 적용한다."},{"id":6,"name":"상태와 전이","title":"문이 기억해야 하는 것","kind":"유한 상태 기계","lead":"같은 발판을 밟아도 닫힌 문은 열리고 냉각 중인 문은 반응하지 않는다. 지금 문이 놓인 상태를 그리면 이 차이가 보인다.","legend":"화살표는 ‘이벤트 [가드] / 동작’ 순서로 읽는다. 열림 2초와 냉각 3초는 각각 해당 상태에 진입한 순간부터 센다.","terms":[["상태","State","장치가 한동안 유지하는 작동 모드다. 이 문에는 닫힘, 열림, 냉각이 있고 현재 그중 하나에만 머문다."],["이벤트","Event","변화를 검토할 계기가 되는 사건이다. 공이 센서에 들어오는 순간과 타이머가 끝나는 순간은 서로 다른 이벤트다."],["전이","Transition","한 상태에서 다른 상태로 바뀌는 규칙이다. 문이 열린 뒤 2초가 지나면 냉각으로 전이한다."],["가드 조건","Guard","전이를 허용하는 참·거짓 조건이다. 발판 진입 시 에너지 3 이상이어야 한다. 에너지가 부족하면 닫힘을 유지한다."],["동작","Action","전이할 때 실행하는 작업이다. 문이 열리는 전이에만 ‘에너지 3 차감’을 두면 열려 있는 매 순간 차감할 일이 없다."]],"tip":"냉각 중에 도착한 입력을 버릴지 보관할지도 정한다. 여기서는 버린다. 냉각이 끝난 뒤에도 공이 발판 위에 있으면 새 진입은 발생하지 않는다.","q":"0초에 문이 열렸다. 4초에 에너지 5인 공이 새로 들어오면?","options":["냉각 중이라 무시","즉시 다시 열림","에너지만 차감"],"answer":0,"why":"2초부터 5초 전까지 냉각 상태다. 이 상태에는 발판 진입을 처리하는 전이가 없다."},{"id":7,"name":"센서와 기록","title":"한 번 밟았는데 점수가 세 번 올랐다","kind":"이벤트 시간선","lead":"파랑 공이 득점판 위에 세 틱 동안 머물렀다. 매 틱 ‘닿아 있는가?’를 검사하면 세 번 득점한다. 필요한 사건은 ‘방금 들어왔는가?’다.","legend":"접촉값이 0에서 1이 된 틱은 2와 6이다. 두 번 들어왔어도 같은 공이 한 바퀴에 한 번만 득점한다면 기록은 하나다.","terms":[["센서","Sensor","공의 진입이나 이탈 등을 감지하는 영역이다. 이 예에서는 공의 진행을 막지 않고 통과 사실만 기록한다."],["상승 에지","Rising edge","값이 0에서 1로 바뀌는 순간이다. 직전 틱은 비접촉이고 이번 틱은 접촉인 경우만 진입으로 처리한다."],["디바운스","Debounce","짧은 떨림 때문에 한 접촉이 여러 번 잡히는 현상을 줄인다. 예컨대 2틱 연속 떨어져야 이탈로 확정한다."],["재사용 대기시간","Cooldown","정상 발동 후 일정 기간 다시 발동하지 못하게 한다. 공별로 둘지 발판 전체에 둘지에 따라 뒤따르는 공의 결과가 달라진다."],["멱등성","Idempotency","같은 요청을 여러 번 적용해도 한 번 적용한 것과 결과가 같다. 경기·공·바퀴·발판을 키로 이미 지급한 점수를 다시 주지 않는다."]],"tip":"디바운스 시간을 늘리면 실제 짧은 접촉까지 놓칠 수 있다. 센서 잡음 제거와 라운드당 한 번 지급하는 규칙을 따로 검증하자.","q":"접촉 기록이 0, 1, 1, 1, 0, 1, 0일 때 원시 상승 에지는 몇 번일까?","options":["1번","2번","4번"],"answer":1,"why":"두 번째와 여섯 번째 값에서 0이 1로 바뀐다. 멱등성 검사 후의 득점 횟수와 구분한다."},{"id":8,"name":"반복과 탈출","title":"두 번까지만 다시 타는 충전로","kind":"반복 순서도","lead":"충전 고리에 남을수록 유리하지만 결승에 늦는다. 에너지 조건에 횟수 상한을 더해 충전판을 계속 빗맞히는 공도 빠져나가게 하자.","legend":"진입할 때 n을 0으로 둔다. 에너지가 3 미만이고 n도 2 미만일 때만 고리를 돈다. 한 바퀴마다 성공 여부와 관계없이 n을 올린다.","terms":[["반복문","Loop","조건에 따라 같은 절차를 다시 실행한다. 여기서는 진입 전에 조건을 검사하므로 처음부터 에너지가 충분하면 한 번도 돌지 않는다."],["탈출 조건","Exit condition","반복을 끝내는 조건이다. ‘에너지 ≥ 3 또는 n ≥ 2’이면 충전로를 나간다. 계속 조건을 부정해 확인할 수 있다."],["카운터","Counter","일어난 횟수를 세는 변수다. 공별로 관리한다. 같은 공이 되돌아올 때마다 0으로 초기화하면 상한이 무력해진다."],["상한","Upper bound","넘지 않도록 정한 최대치다. 두 바퀴 상한은 회전 횟수를 제한한다. 한 바퀴 자체가 막히면 시간까지 보장하지는 못한다."],["우회로","Bypass","특정 절차나 구간을 건너뛰는 별도 길이다. 충전에 실패한 공도 두 바퀴 뒤 완만한 경사로를 타고 본선에 합류한다."]],"tip":"재진입 화살표는 초기화 뒤로 연결한다. 물리적으로 끼인 공을 위해서는 별도의 정체 감지와 밀어내기 장치도 필요하다.","q":"에너지가 계속 1이고 현재 n은 1이다. 앞으로 몇 바퀴 더 돌까?","options":["0바퀴","2바퀴","1바퀴"],"answer":2,"why":"한 바퀴 뒤 n이 2가 된다. 에너지가 모자라도 계속 조건의 두 번째 항이 거짓이다."},{"id":9,"name":"순환 구조","title":"출구가 있어도 완주하지 못하는 이유","kind":"방향 그래프","lead":"A, B, C가 순환하고 C에서 결승으로 나가는 문이 하나 있다. 지도를 보고 ‘나갈 수 있다’는 사실과 ‘언젠가 반드시 나간다’는 주장을 구별해 보자.","legend":"왼쪽의 A·B·C를 한 덩어리 K로 묶으면 오른쪽처럼 단순해진다. 내부 순환을 접어도 시작에서 결승까지의 연결 관계는 남는다.","terms":[["사이클","Directed cycle","화살표를 따라 다시 출발 노드로 돌아오는 닫힌 경로다. A → B → C → A가 한 예다. 반복을 의도했는지는 별도 문제다."],["강연결 요소","Strongly connected component","서로 오갈 수 있는 노드들을 더 늘릴 수 없을 때까지 묶은 집합이다. F에서는 C로 돌아올 수 없어 F는 다른 요소다."],["축약 그래프","Condensation graph","강연결 요소를 각각 노드 하나로 바꾸고 서로 다른 요소 사이의 연결만 남긴다. 어느 덩어리에 출구가 없는지 찾기 쉽다."],["방향 비순환 그래프","Directed acyclic graph · DAG","방향을 따라 도는 사이클이 없는 그래프다. 모든 강연결 요소를 축약하면 항상 DAG가 된다."],["도달 가능성","Reachability","어떤 시작점에서 목표까지 갈 수 있는 경로가 하나라도 존재하는지 묻는다. 문이 열릴 조건까지 반영하려면 상태도 함께 살펴야 한다."]],"tip":"먼저 F에서 화살표를 거꾸로 추적해 도착할 수 없는 노드를 찾는다. 그다음 순환 안의 카운터나 시간 제한이 실제로 작동하는지 살핀다.","q":"C에 출구가 하나 있다. 이 사실만으로 보장되는 것은?","options":["모든 공의 완주","F로 가는 경로의 존재","동일한 완주 시간"],"answer":1,"why":"C에서 A를 계속 고르는 실행도 가능하다. 유한한 횟수 안에 탈출시키는 규칙이 있어야 한다."},{"id":10,"name":"병목과 처리량","title":"입구를 넓히면 줄이 짧아질까?","kind":"대기열 모형","lead":"엘리베이터 앞에 초당 8개가 도착한다. 한 대가 초당 최대 5개를 올린다면 입구 부스터를 더 강하게 해도 승강기의 처리 한계는 그대로다.","legend":"처음에 줄이 비어 있고 매초 도착한 뒤 태운다. 8개씩 들어와 5개씩 나가면 4초 뒤에는 12개가 남는다. 대기 공간은 충분하다고 가정한다.","terms":[["대기열","Queue","처리를 기다리는 공들의 줄이다. 여기서 Q는 매초 탑승이 끝난 직후 남은 수다. 이미 올라탄 공은 세지 않는다."],["도착률","Arrival rate","단위 시간에 경계 안으로 들어오는 수다. 4초간 32개가 입구를 통과했다면 평균 도착률은 초당 8개다."],["처리 용량","Service capacity","계속 일할 수 있을 때 단위 시간에 처리 가능한 최대량이다. 승강기 한 대가 2초마다 10개를 나르면 평균 초당 5개다."],["처리량","Throughput","실제로 단위 시간에 빠져나간 수다. 빈 승강기에 3개만 오면 용량이 5여도 그 1초의 처리량은 3이다."],["병목","Bottleneck","전체 흐름을 제한하는 구간이다. 직렬 트랙에서 다른 구간이 다 초당 8개 이상을 처리하면 이 승강기가 병목이다."]],"tip":"다음 대기 수는 ‘현재 대기＋도착−실제 탑승’이다. 실제 탑승은 대기와 도착을 합친 수와 용량 중 작은 값이다. 줄은 음수가 될 수 없다.","q":"빈 줄에 매초 9개가 도착하고 6개씩 태우면 5초 뒤 몇 개가 남을까?","options":["15개","30개","45개"],"answer":0,"why":"매초 3개씩 쌓인다. 5초 동안 45개가 왔고 30개가 올라갔다. 남은 수는 15개다."},{"id":11,"name":"정체 전파","title":"아래층이 막히면 위층은 어떻게 할까?","kind":"용량과 순서","lead":"승강기 앞에 공이 여덟 개까지 들어간다. 빈자리가 하나뿐인데 세 개가 도착했다. 앞에서 멈출지, 옆길을 열지, 누구부터 보낼지 결정해야 한다.","legend":"여기서는 탑승 전에 자리를 배정한다. 7개가 기다리던 곳에 1개를 들이고 2개는 우회시킨다. 점선은 빈자리 정보를 상류로 보낸다.","terms":[["버퍼","Buffer","처리 속도의 차이를 잠시 흡수하는 공간이다. 여덟 칸 중 일곱 칸이 차면 새로 받을 수 있는 공은 하나다."],["역압","Backpressure","하류의 여유가 줄어들 때 상류가 보내는 양을 줄이도록 전달하는 제약이다. 다음 호퍼의 방출 간격을 늘릴 수 있다."],["오버플로","Overflow","받으려는 양이 남은 수용 공간을 넘어서는 상황이다. 넘치는 두 공을 지우지 않고 별도 대기로나 우회로로 보낸다."],["선입선출","First in, first out · FIFO","먼저 들어온 공을 먼저 내보낸다. 두 팀이 동시에 도착했을 때 어느 순서로 넣을지는 따로 정해야 한다."],["라운드 로빈","Round robin","여러 줄에 차례로 기회를 준다. 빨강, 파랑, 노랑, 초록 순으로 한 개씩 보내고 빈 줄은 건너뛴다. 다음 시작 팀도 기억한다."]],"tip":"버퍼를 두 배로 늘려도 평균 도착률이 계속 처리 용량보다 높으면 언젠가 다시 찬다. 얼마나 늦게 찰지와 어디로 넘길지를 구분해 설계하자.","q":"하류의 빈칸 수를 보고 상류 호퍼의 방출 속도를 줄였다. 어떤 작용일까?","options":["선입선출","오버플로","역압"],"answer":2,"why":"하류가 상류의 공급을 제한한다. 이미 넘친 공을 다른 곳으로 보내는 조치와 구별한다."},{"id":12,"name":"피드백 루프","title":"정체가 더 큰 정체를 부를 때","kind":"인과 순환도","lead":"합류점에서 충돌이 잦아지면 한 공이 빠져나가는 데 더 오래 걸린다. 반대로 정체가 심할수록 우회를 늘리면 본선으로 밀려드는 공이 줄어든다.","legend":"다른 조건이 같을 때 화살표의 원인이 커지면 결과도 커지는지 읽는다. 왼쪽은 변화가 증폭되고 오른쪽은 처음 변화에 제동이 걸린다.","terms":[["인과 연결","Causal link","한 변수의 변화가 다른 변수에 영향을 주는 관계다. ‘대기 수가 늘면 충돌이 잦아진다’는 검증할 설계 가정이다."],["극성","Polarity","같은 방향으로 영향을 주면 ＋, 반대 방향이면 −를 붙인다. 우회량이 늘면 본선 유입은 줄어드므로 이 연결은 음이다."],["강화 루프","Reinforcing loop · R","처음 변화를 더 키우는 고리다. 대기 증가 → 충돌 증가 → 통과 시간 증가 → 대기 증가가 한 바퀴다."],["균형 루프","Balancing loop · B","처음 변화를 줄이는 방향으로 되먹임한다. 대기 증가 → 우회 증가 → 본선 유입 감소 → 대기 감소로 이어진다."],["지연","Delay","원인이 바뀐 뒤 그 영향이 나타날 때까지의 시간이다. 문에서 합류점까지 2초 걸리면 지금의 우회 조절은 2초 뒤에 보인다."]],"tip":"고리 안의 음의 연결이 짝수면 강화, 홀수면 균형이다. 균형 루프에도 지연이 길거나 조절 폭이 크면 줄 길이가 출렁일 수 있다.","q":"한 바퀴의 부호가 −, −, ＋라면 어떤 고리일까?","options":["강화 루프","균형 루프","부호만으로는 불명"],"answer":0,"why":"반대 방향 작용이 두 번 이어져 처음과 같은 방향으로 돌아온다. 강화라는 말에 좋고 나쁨의 뜻은 없다."},{"id":13,"name":"문 제어","title":"문이 덜컥거릴 때 기준을 두 개로","kind":"제어 시간선","lead":"대기 수가 7, 8, 7, 8을 오간다. 8개 이상에서만 문을 열면 계속 열렸다 닫힌다. 열 때는 8개, 닫을 때는 3개를 기준으로 쓰면 어떨까?","legend":"같은 대기 기록을 두 제어기에 넣었다. 한 기준에서는 여섯 번, 두 기준에서는 두 번 바뀐다. 5개일 때도 이전에 열렸던 문은 열린 채다.","terms":[["임계값","Threshold","판정을 바꾸는 경계값이다. ‘8개 이상에서 연다’면 정확히 8개인 경우도 열린다. 측정 시점과 단위까지 정한다."],["히스테리시스","Hysteresis","지금 입력뿐 아니라 이전 상태에 따라 출력이 달라지는 성질이다. 8에 열고 3에 닫으면 4~7에서는 직전 상태를 유지한다."],["채터링","Chattering","경계 근처의 작은 변화로 출력이 빠르게 번갈아 바뀌는 현상이다. 문이 움직이기 전에 다음 반대 명령이 쌓일 수 있다."],["최소 유지 시간","Minimum dwell time","새 상태로 전환한 뒤 다음 전환까지 지켜야 하는 최소 시간이다. 1초로 정하면 그동안 반대 조건이 와도 기다린다."],["포화","Saturation","명령을 키워도 장치가 물리적 한계 이상으로 반응할 수 없는 상태다. 초당 6개짜리 우회로에 9개를 요구해도 최대 6개만 받는다."]],"tip":"그림은 두 임계값의 효과만 비교한다. 최소 유지 시간까지 넣으면 닫는 시점이 더 늦어질 수 있다. 그 사이에 넘칠 양만큼 버퍼를 확인한다.","q":"8에서 열고 3에서 닫는 문이 현재 열려 있다. 대기 수가 5로 줄면?","options":["닫힌다","열림 유지","무작위로 결정"],"answer":1,"why":"5는 두 기준 사이여서 이전 상태를 유지한다. 같은 5라도 처음부터 닫혀 있었다면 닫힌 채다."},{"id":14,"name":"물리적 무작위성","title":"플링코가 정말 반반일까?","kind":"관측 분기표","lead":"출구가 대칭인 플링코라도 공이 들어오는 위치가 다르면 결과가 달라질 수 있다. 전체 통계와 진입 방향별 통계를 함께 읽어야 하는 이유다.","legend":"가상의 100회 기록이다. 전체 A 비율은 50%다. 하지만 왼쪽에서 출발하면 80%, 오른쪽에서는 20%다. 각 행의 분모부터 찾자.","terms":[["표본 공간","Sample space","한 번의 시행에서 가능한 결과의 집합이다. 이 실험에서는 모든 공이 A 또는 B로 나왔다. 걸릴 수 있다면 ‘미통과’도 포함한다."],["상대도수","Relative frequency","관찰한 횟수 중 특정 결과의 비율이다. A가 50번 나왔으므로 50/100이다. 다음 공이 A로 갈 확률을 확정하지는 못한다."],["조건부 확률","Conditional probability","어떤 조건을 만족한 경우에 한정한 확률이다. 이 표에서 왼쪽 진입 시 A의 추정치는 전체 100이 아닌 왼쪽 50을 분모로 쓴다."],["기댓값","Expected value","각 결과의 값에 확률을 곱해 더한다. A는 3점, B는 1점일 때 왼쪽의 추정 평균은 3×0.8＋1×0.2로 2.6점이다."],["표본 편향","Sampling bias","모으는 방식 때문에 표본이 목표 대상을 체계적으로 잘못 대표하는 현상이다. 빠른 공만 집계하면 느린 B 출구가 덜 잡힐 수 있다."]],"tip":"네 팀의 출발 슬롯을 바꿔 같은 횟수씩 반복한다. 팀별 출구 비율, 진입 속도와 미통과 수도 남긴다. 공끼리 충돌하므로 한 경기의 공들이 독립이라고 단정하지 않는다.","q":"오른쪽에서 진입한 공의 추정 평균 점수는? A는 3점, B는 1점이다.","options":["2.6점","2점","1.4점"],"answer":2,"why":"오른쪽 50개 중 A가 10개, B가 40개다. (10×3＋40×1) ÷ 50 = 1.4점이다."},{"id":15,"name":"멈춤 진단","title":"멈춘 문과 바쁘게 헛도는 문","kind":"대기 관계도","lead":"서로 상대가 먼저 물러나길 기다리는 두 문이 있다. 또 다른 두 문은 동시에 양보하고 동시에 다시 들어온다. 공이 못 나가는 결과는 같아도 고칠 곳은 다르다.","legend":"왼쪽 화살표는 상대가 가진 자원을 기다린다는 뜻이다. 오른쪽은 시간이 지날 때마다 두 장치의 명령이 바뀌지만 통과 수는 계속 0이다.","terms":[["교착 상태","Deadlock","각자 가진 자원을 놓지 않고 서로의 자원을 기다려 진행할 수 없다. 모든 문이 같은 순서로 구간을 확보하게 만들면 순환 대기를 끊을 수 있다."],["라이브락","Livelock","계속 동작하면서도 서로 반응하느라 진전이 없다. 두 문이 동시에 양보를 반복하면 이번 차례에 한쪽만 움직이도록 정한다."],["기아 상태","Starvation","다른 줄은 계속 통과하는데 특정 줄만 기회를 얻지 못한다. 우선순위가 높은 줄이 항상 차 있다면 오래 기다린 줄에 차례를 보장한다."],["경쟁 상태","Race condition","처리 순서나 타이밍 때문에 결과가 달라진다. 마지막 한 자리를 두 공이 동시에 비었다고 읽어 둘 다 진입하는 경우다."],["상호 배제","Mutual exclusion","한 번에 하나만 공유 자원을 쓰게 한다. 마지막 자리의 확인과 예약을 한 묶음으로 처리한다. 누구에게 먼저 줄지는 따로 정한다."]],"tip":"장치별 상태 전환 수, 팀별 최장 대기 시간, 실제 통과 수를 나란히 기록하자. 멈춤, 헛동작, 특정 팀의 소외가 서로 다른 기록으로 나타난다.","q":"빨강과 파랑은 계속 지나가지만 초록은 우선순위에 밀려 끝없이 기다린다.","options":["기아 상태","교착 상태","정상 동기화"],"answer":0,"why":"시스템 전체는 계속 진행한다. 특정 줄만 자원을 얻지 못하므로 차례 배분 규칙부터 살핀다."},{"id":16,"name":"도면 검증","title":"960개가 왜 961개로 늘었을까?","kind":"검증 기록","lead":"네 팀이 240개씩 출발한다. 분기와 순환을 많이 거친 뒤에도 같은 공이 두 곳에 동시에 있거나 어디에서도 잡히지 않는 순간이 없어야 한다.","legend":"완주 수가 20 늘었는데 트랙에서 19개만 줄었다. 합계가 처음 어긋난 틱으로 돌아가 중복 등록된 공 번호를 찾는다.","terms":[["불변식","Invariant","실행 중 정해진 검사 시점마다 참이어야 하는 규칙이다. 생성·제거가 없다면 미출발＋주행＋대기＋완주가 늘 960이어야 한다."],["실행 추적","Trace","사건을 순서대로 남긴 기록이다. 틱, 공 ID, 이전 구간, 새 구간, 판정 이유를 적으면 한 공의 이동을 역으로 따라갈 수 있다."],["경계값 분석","Boundary value analysis","판정이 바뀌는 값과 그 주변을 검사한다. 8에 열고 3에 닫으면 7·8·9와 2·3·4를 두 초기 상태에서 모두 시험한다."],["분기 커버리지","Branch coverage","전체 분기 결과 중 테스트로 지나간 비율이다. 이 예제에서 갈림길 두 곳의 네 출구만 검사할 때 세 출구를 지났다면 75%다. 모든 경로를 시험했다는 뜻은 아니다."],["감시 타이머","Watchdog timer","일정 시간 동안 진행 증거가 없으면 이상을 알린다. 회전 중에도 마지막 구간 통과가 오래전이면 경고하고 해당 구간의 기록을 저장한다."]],"tip":"총합이 맞아도 한 공의 누락과 다른 공의 중복이 서로 상쇄될 수 있다. 시작 ID 집합과 현재 ID 집합이 같고 각 ID가 한 번씩만 등장하는지 확인한다.","q":"총합이 960으로 맞았다. 공의 누락과 중복을 함께 잡을 검사는?","options":["평균 속도 비교","시작 ID별 등장 횟수 검사","팀 순위 비교"],"answer":1,"why":"최초의 모든 ID가 현재 정확히 한 번씩 있어야 한다. 낯선 ID도 거부한다. 총합만으로는 바꿔치기를 찾기 어렵다."}];
+const INK='#241e41', SUB='#625d7a', V='#6637cf', L='#ebe4ff', G='#047967', M='#d7f6ed', O='#ae481b', Y='#ffebcc', R='#bf3157', F='#fbe1e8', P='#f6f4fc', W='#fff', D='#aaa4bc';
+let useid=0;
+const rep=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+function shape(d,stroke,fill='none',width=2,attr=''){return '<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+width+'" fill="'+fill+'" stroke-linejoin="round" stroke-linecap="round" '+attr+'/>'}
+function rect(x,y,w,h,fill=L,r=8,stroke='none',width=1.7){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'"/>'}
+function circ(x,y,r,fill,stroke='none',width=1.8){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'"/>'}
+function tx(x,y,a,size=19,c=INK,weight=700,align='middle'){return '<text x="'+x+'" y="'+(y+size*.345)+'" text-anchor="'+align+'" fill="'+c+'" font-size="'+size+'" font-weight="'+weight+'">'+a+'</text>'}
+function box(x,y,w,a,bg=W,c=V,h=46,r=7,fs=19){return rect(x-w/2,y-h/2,w,h,bg,r,c,2.2)+tx(x,y,a,fs,(bg===V||bg===G||bg===INK||bg===R)?W:INK)}
+function ball(x,y,r,k,p){return circ(x+1,y+r*.19,r,'#12062838')+circ(x,y,r,'url(#'+p+'ball'+k+')','#ffffff8a',r*.055)+circ(x-r*.32,y-r*.42,r*.185,'#ffffffc9')+circ(x-r*.03,y-r*.57,r*.082,'#fff9')}
+function ballDefs(p){return [['#ffaba6','#ff415e','#930633'],['#9ee4ff','#297fff','#1335ae'],['#fffcc5','#ffda2e','#dc7706'],['#ccffdb','#00da8c','#007365']].map((co,i)=>'<radialGradient id="'+p+'ball'+i+'" cx="33%" cy="23%" r="78%"><stop stop-color="'+co[0]+'"/><stop offset=".63" stop-color="'+co[1]+'"/><stop offset="1" stop-color="'+co[2]+'"/></radialGradient>').join('')}
+function coverArt(){
+ const p='cover'+(++useid);
+ const rail=(d,color,inner,n=52)=>shape(d,'#100e34','none',n+16)+shape(d,color,'none',n+8)+shape(d,'#1d1648','none',n)+shape(d,inner,'none',n-10)+shape(d,'#ffffff55','none',2,'stroke-dasharray="4 12"');
+ let s='<svg viewBox="0 0 720 470" role="img" aria-label="빨강, 파랑, 노랑, 초록 구슬이 핀 사이로 갈라져 다시 합쳐지는 보라색 순환 트랙"><defs>'+ballDefs(p)+'<pattern id="'+p+'net" width="24" height="24" patternUnits="userSpaceOnUse">'+circ(3,3,1.5,'#a994ff66')+'</pattern><linearGradient id="'+p+'vio" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#9868fd"/><stop offset="1" stop-color="#6633cb"/></linearGradient></defs>';
+ s+=rect(0,0,720,470,'url(#'+p+'net)',0);
+ s+=rail('M-40 327 H93 Q158 327 158 261 V147 Q158 82 224 82 H477 Q544 82 544 148 V264 Q544 334 616 334 H754','#aa8bff','#4e3794',53);
+ s+=rail('M-40 142 H272 C351 142 352 236 430 236 H606 Q668 236 668 174 V-40','#5aedde','#186270',50);
+ s+=rail('M66 515 V458 Q66 397 134 397 H389 Q456 397 456 330 V317 Q456 252 388 252 H310 Q242 252 242 318 V518','#bda1ff','url(#'+p+'vio)',54);
+ s+=shape('M126 382 l14 15 -14 15 m20 -30 l14 15 -14 15 M308 382 l14 15 -14 15 m20 -30 l14 15 -14 15 M434 67 l14 15 -14 15 m20 -30 l14 15 -14 15 M652 100 l16 -15 16 15 m-32 20 l16 -15 16 15','#efe6ff','none',6);
+ s+=shape('M57 126 l16 16 -16 16 m22 -32 16 16 -16 16 M527 256 l17 16 17 -16 m-34 20 17 16 17 -16','#bdfce8','none',6);
+ s+=shape('M159 77 L224 142 L159 207 L94 142 Z','#ddcbff','#2c1e62',5)+shape('M159 99 L202 142 L159 185 L116 142 Z','#ad99fa','#5337ab',2);
+ s+=rep(4,i=>rep(4,j=>circ(20+31*j+(i%2)*14,198+i*29,5.7,'#ab95f9')))+rep(3,i=>rep(5,j=>circ(520+35*j+(i%2)*18,395+i*27,6.5,'#765ee0','#d3beff',1.7)));
+ s+=ball(159,142,28,0,p)+ball(340,82,29,1,p)+ball(418,236,29,2,p)+ball(456,333,30,3,p);
+ s+=shape('M277 50 H312 M258 61 H299 M370 210 H342 M380 219 H326 M482 296 V270 M493 312 V255','#e6e0ff','none',3.5);
+ return s+'</svg>';
+}
+function fig(n,opts={}){
+ const p='v'+(++useid)+'-',h=n===17?407:246, cs=[V,G,O,INK,SUB,D,R], symbol=cs.map((c,i)=>'<marker id="'+p+i+'" viewBox="0 0 10 10" markerWidth="4.3" markerHeight="4.3" refX="9" refY="5" orient="auto-start-reverse">'+shape('M0 0 L10 5 L0 10 L2.2 5 Z','none',c,0)+'</marker>').join('');
+ let s='<svg xmlns="http://www.w3.org/2000/svg" class="diagram" viewBox="0 0 720 '+h+'" role="img" aria-label="'+(n>16?'종합 설계도':lessons[n-1].title)+'"><defs>'+symbol+ballDefs(p)+'<pattern id="'+p+'bg" width="20" height="20" patternUnits="userSpaceOnUse">'+circ(10,10,1.1,'#dcd7ed')+'</pattern></defs>'+rect(0,0,720,h,P,15)+rect(0,0,720,h,'url(#'+p+'bg)',15);
+ const ar=(d,c=V,w=3,dash=false)=>shape(d,c,'none',w,'marker-end="url(#'+p+cs.indexOf(c)+')"'+(dash?' stroke-dasharray="6 6"':''));
+ const nd=(x,y,a,col=V,bg=W,r=24)=>circ(x,y,r,bg,col,2.5)+tx(x,y,a,20,bg===V||bg===INK||bg===G?W:INK);
+ const dm=(x,y,w,hei,a,bg=L,c=V,fs=19)=>shape('M'+x+' '+(y-hei/2)+' l'+w/2+' '+hei/2+' -'+w/2+' '+hei/2+' -'+w/2+' -'+hei/2+' Z',c,bg,2.5)+tx(x,y,a,fs);
+ const div=(x=360)=>shape('M'+x+' 20V226','#cec8e5','none',2);
+ const tag=(x,y,a,c=SUB)=>tx(x,y,a,17,c,700);
+ const aBall=(x,y,k,r=12)=>ball(x,y,r,k,p);
+ switch(n){
+ case 1:
+ s+=box(80,73,124,'발판 진입',V,V,48,30)+ar('M143 73H185')+shape('M202 47H340L322 99H184Z',G,M,2.5)+tx(262,73,'에너지 읽기',18)+ar('M333 73H380')+dm(477,73,186,104,'에너지 ≥ 3?',L,V,18)+ar('M572 73H610')+tag(590,49,'예',V)+box(656,73,88,'가속',W,V)+ar('M656 98V188H547')+ar('M477 127V160',SUB)+tag(426,145,'아니요')+box(477,188,136,'판정 끝',INK,INK,49,29);
+ s+=aBall(54,181,0,18)+tx(86,181,'입력값  3',20,V,700,'start')+tag(240,181,'→')+tx(268,181,'가속 1회',19,V,700,'start');break;
+ case 2:
+ s+=rect(17,18,686,83,'#ebe5ff',12)+rect(17,144,686,84,'#dcf4ec',12)+tx(69,59,'트랙',20,V)+tx(69,186,'기록계',20,G)+ar('M120 59H168')+box(240,59,137,'발판 통과')+ar('M309 59H420')+box(495,59,141,'다음 구간')+ar('M566 59H627')+nd(653,59,'A',V,W,22)+ar('M240 84V159',G,3,true)+tag(361,122,'공 번호 · 팀 · 시각',G)+box(240,186,137,'알림 수신',W,G)+ar('M310 186H371',G)+box(456,186,164,'득점 처리',W,G)+shape('M386 164V208 M526 164V208',G)+ar('M539 186H570',G)+box(632,186,116,'점수 표시',W,G);
+ break;
+ case 3:
+ s+=ar('M86 120H169')+ar('M217 105L321 54',G)+ar('M377 53L493 107',G)+ar('M217 135L321 192')+ar('M377 193L493 134')+ar('M550 120H633');
+ s+=nd(58,120,'S',INK,INK)+nd(195,120,'D',V,L)+nd(350,41,'A',G,M)+nd(350,205,'B',V,L)+nd(521,120,'M',V,L)+nd(662,120,'F',INK,INK)+tag(58,167,'출발')+tag(195,167,'분기')+tag(350,92,'지름길',G)+tag(350,156,'충전로',V)+tag(521,167,'합류')+tag(662,167,'결승');break;
+ case 4:{
+ const {a=true,b=true}=opts;
+ s+=div(240)+div(480);
+ ['XOR','AND','OR'].forEach((k,i)=>{
+ let x=120+i*240, aa=i===1||a,bb=i===1||(b&&!(i===0&&a));
+ s+=tx(x,26,k+'  '+['한 갈래','모든 갈래','조건별'][i],19,V)+dm(x,84,66,66,['×','+','○'][i],W,V,27);
+ s+=ar('M'+(x-17)+' 101l-34 31v18',aa?V:D,aa?4:2.4,!aa)+ar('M'+(x+17)+' 101l34 31v18',bb?G:D,bb?4:2.4,!bb);
+ s+=box(x-51,174,80,'A',aa?V:W,aa?V:D,39)+box(x+51,174,80,'B',bb?G:W,bb?G:D,39)+tag(x,220,aa?(bb?'A와 B':'A만'):(bb?'B만':'기본 경로'));
+ });break}
+ case 5:
+ s+=div();
+ ['단순 합류','병렬 결합'].forEach((k,i)=>{
+ let x=180+i*360;
+ s+=tx(x,27,k,21,i?G:V)+box(x-101,78,108,'A   2초',W,V,40)+box(x-101,156,108,'B   5초',W,G,40)+ar('M'+(x-46)+' 78l37 23')+ar('M'+(x-46)+' 156l37 -23',G)+dm(x+10,117,65,65,i?'+':'×',L,V,24)+ar('M'+(x+44)+' 117h25',i?G:V)+box(x+114,117,84,i?'1회':'2회',i?M:L,i?G:V)+tag(x,213,i?'5초에 한 묶음 전달':'2초와 5초에 각각 전달',i?G:V);
+ });break;
+ case 6:
+ s+=box(91,116,128,'닫힘',W,V,54,19)+box(397,116,123,'열림',M,G,54,19)+box(630,116,125,'냉각',L,V,54,19)+ar('M156 116H332',G)+ar('M461 116H564')+ar('M630 145V207H91V146',SUB);
+ s+=tx(243,38,'진입 [에너지 ≥ 3]',19,G)+tag(243,72,'/ 3 차감',G)+tag(514,87,'2초 뒤',V)+rect(281,189,157,36,P)+tag(360,207,'3초 뒤 / 복귀',SUB);
+ break;
+ case 7:{
+ let raw=[0,1,1,1,0,1,0];
+ ['물리 틱','접촉값','진입','득점'].forEach((a,j)=>{s+=tx(70,34+58*j,a,18,j===3?G:SUB)});
+ raw.forEach((v,i)=>{
+ let x=162+82*i,q=(i===1||i===5);
+ s+=tx(x,34,i+1,18,SUB)+rect(x-35,70,70,44,v?L:W,8)+tx(x,92,v,21,v?V:SUB)+tx(x,149,q?'↑':'·',26,q?V:SUB)+box(x,206,73,i===1?'+1':(i===5?'중복':'0'),i===1?G:(i===5?Y:W),i===1?G:(i===5?O:D),41,8,18);
+ });break}
+ case 8:
+ s+=box(77,94,119,'n = 0',W,V,47,25)+ar('M138 94H185')+dm(303,94,230,134,'',L,V)+tx(303,80,'에너지 < 3',18)+tx(303,107,'그리고 n < 2',17)+ar('M420 94H476',G)+tag(447,73,'예',G)+box(581,94,202,'한 바퀴  /  n + 1',M,G)+ar('M581 69V13H160V89',G)+ar('M303 163V189',SUB)+tag(365,178,'아니요')+box(303,215,147,'본선 복귀',INK,INK,42,25);
+ break;
+ case 9:
+ s+=div(410)+rect(99,51,211,176,L,28,V)+tx(201,24,'순환이 있는 트랙',19,V)+tx(564,24,'축약한 그래프',19,G)+ar('M69 151H118')+ar('M154 130L185 97')+ar('M220 95L249 130')+ar('M240 151H165')+ar('M285 151H342',G);
+ s+=nd(46,151,'S',INK,INK,20)+nd(141,151,'A',V,W,21)+nd(201,79,'B',V,W,21)+nd(263,151,'C',V,W,21)+nd(365,151,'F',INK,INK,20)+tag(205,203,'K = { A, B, C }',V);
+ s+=ar('M482 121H530',G)+ar('M595 121H643',G)+nd(458,121,'S',INK,INK,21)+nd(563,121,'K',V,L,29)+nd(668,121,'F',INK,INK,21)+tag(562,194,'S → K → F',G);
+ break;
+ case 10:
+ s+=tx(181,29,'1초 동안의 이동',19,V)+tx(542,29,'탑승 직후 대기 수',19,G)+div(358);
+ s+=rep(8,i=>aBall(40+(i%4)*30,96+Math.floor(i/4)*35,i%4,13))+ar('M150 112H186')+rect(190,71,26,84,V,5)+ar('M221 112H250',G)+rep(5,i=>aBall(264+(i%3)*30,96+Math.floor(i/3)*35,i%4,13))+tag(85,184,'8개 도착')+tag(204,184,'문')+tag(293,184,'5개 탑승',G)+tx(180,219,'대기  +3',19,V);
+ s+=shape('M392 193H692',SUB);
+ for(let i=0;i<4;i++){let x=432+73*i;s+=rect(x-22,193-(i+1)*30,44,(i+1)*30,i===3?G:'#81d8c7',5)+tx(x,177-(i+1)*30,(i+1)*3,19,G)+tag(x,216,(i+1)+'초')}
+ break;
+ case 11:
+ s+=box(88,126,128,'상류 호퍼',L,V)+ar('M154 126H226')+rect(229,100,319,52,W,12,INK,2);
+ s+=rep(8,i=>rect(237+i*38,108,36,36,i===7?M:P,8,i===7?G:'none')+(i!==7?aBall(255+i*38,126,i%4,14):tx(521,126,'+1',18,G)));
+ s+=ar('M390 98V46H87V99',G,3,true)+rect(145,26,188,38,P,1)+tx(239,45,'빈자리 1칸 · 역압',17,G);
+ s+=ar('M550 126H588')+box(646,126,111,'승강기',W,V)+ar('M192 129V206H327',O)+box(422,206,181,'우회로  +2개',Y,O,42)+tag(193,99,'3개')+tag(482,76,'버퍼  7 / 8');break;
+ case 12:
+ s+=div();[0,1].forEach(i=>{
+ let x=180+i*360, c=i?G:V; s+=tx(x,24,i?'B   균형 루프':'R   강화 루프',20,c)+box(x,72,112,'대기 수',W,c,39)+box(x-84,190,135,i?'본선 유입':'통과 시간',i?M:L,c,43)+box(x+84,190,133,i?'우회량':'충돌 빈도',W,c,43);
+ s+=ar('M'+(x+57)+' 72h27v92',c)+ar('M'+(x+17)+' 190h-31',c)+ar('M'+(x-84)+' 165V72h25',c)+tx(x-104,120,'+',25,c)+tx(x+104,120,'+',25,c)+tx(x,161,i?'−':'+',26,i?O:c);
+ });break;
+ case 13:{
+ let counts=[5,7,8,7,8,7,8,5,3],op=false;
+ ['대기 수','기준 8','기준 8 / 3'].forEach((a,i)=>{s+=tx(78,48+i*74,a,18,i?i===1?V:G:INK)});
+ counts.forEach((q,i)=>{
+ let x=172+60*i;op=q>=8||op&&q>3;
+ s+=tx(x,48,q,22,q>=8?V:INK);
+ [q>=8,op].forEach((open,j)=>{let c=j?G:V;s+=rect(x-27,99+j*74,54,46,open?c:W,7,open?c:'#d0c9e1')+tx(x,122+j*74,open?'열림':'닫힘',16,open?W:SUB)});
+ });break}
+ case 14:{
+ let entries=['왼쪽 진입','오른쪽 진입','전체'], a=[40,10,50],b=[10,40,50];
+ s+=tag(88,30,'표본')+tx(285,30,'A · 3점',18,V)+tx(464,30,'B · 1점',18,G)+tag(637,30,'A 비율');
+ entries.forEach((k,i)=>{let y=77+i*61,x=173,w=403,j=w*a[i]/(a[i]+b[i]);s+=tx(88,y,k,18)+rect(x,y-21,j,42,V,4)+rect(x+j+2,y-21,w-j-2,42,G,4)+tx(x+j/2,y,a[i]+'개',18,W)+tx(x+(w+j)/2,y,b[i]+'개',18,W)+tx(637,y,Math.round(j/w*100)+'%',21,INK)});break}
+ case 15:
+ s+=div(338)+tx(169,31,'교착 상태',20,V)+tx(529,31,'라이브락',20,G)+box(78,128,104,'문 A',L,V,55)+box(259,128,104,'문 B',L,V,55);
+ s+=ar('M78 99V73H259V97')+ar('M259 157V186H78V159')+tx(169,56,'B 대기',16,V)+tx(169,208,'A 대기',16,V);
+ ['문 A','문 B','통과'].forEach((a,i)=>{s+=tag(377,77+i*57,a)});['진입','양보','진입','양보'].forEach((a,i)=>{let x=442+i*72;s+=box(x,77,64,a,i%2?W:M,G,38,7,17)+box(x,134,64,a,i%2?W:M,G,38,7,17)+tx(x,191,'0',19,G)});
+ break;
+ case 16:{
+ const rows=[['틱','미출발','주행','대기','완주','합계'],['120','0','800','40','120','960'],['121','0','781','40','140','961'],['수정 후','0','780','40','140','960']];
+ rows.forEach((r,j)=>{
+ let y=36+57*j;s+=rect(20,y-24,680,48,[INK,W,F,M][j],8);
+ r.forEach((a,i)=>{s+=tx(77+113*i,y,a,19,j===0?W:((i===2||i===5)&&j>1?j===2?R:G:INK),j===0||i===5?700:500)})});break}
+ case 17:
+ s+=box(88,62,132,'네 팀 출발',V,V,48,24)+ar('M155 62H215')+box(291,62,144,'플링코',W,V)+ar('M365 62H431')+dm(529,62,187,88,'왼쪽 슬롯?',L,V,18)+tag(648,40,'아니요')+ar('M625 62H674V200H610',SUB)+ar('M529 109V171',G)+tag(550,136,'예',G)+box(529,200,155,'합류 M',W,V)+dm(279,200,188,101,'우회문?',L,V,18);
+ s+=ar('M449 200H377')+ar('M183 200H124V259')+tag(88,225,'닫힘',V)+ar('M334 222V284H382',G)+tag(376,255,'열림',G)+box(454,284,132,'우회로',M,G)+box(124,284,111,'대기 Q',W,V)+ar('M66 284H35V122H279V146',G,2.7,true)+tag(166,104,'직전 대기 수',G)+ar('M124 309V355H383')+box(454,355,136,'승강기',W,V)+ar('M523 355H558V319H586')+ar('M522 284H558V319',G)+box(643,319,107,'결승',INK,INK,48,24);
+ s+=tag(622,145,'충전로')+tag(482,141,'직행')+tag(642,366,'최초 1회');
+ break;
+ }
+ return s+'</svg>';
+}
+const pad=n=>('0'+n).slice(-2), safe=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const parts=['도면의 문법','장치의 작동 규칙','경로와 정체','제어와 검증'];
+const startQuestions=['어디서 갈라지고 누가 신호를 받을까?','어떤 입력을 기다리고 언제 풀어 줄까?','왜 막히고 어디까지 영향을 줄까?','무엇을 재야 결함을 찾을 수 있을까?'];
+const logo='<span class="marbles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const abc='ABC';
+const publicURL='https://fourcirclevenndiagram.github.io/marble-flowchart.html';
+const indexTerms=lessons.flatMap(l=>l.terms.map(([kr,en,d],k)=>({kr,en,d,ch:l.id,num:(l.id-1)*5+k+1}))).sort((a,b)=>a.kr.localeCompare(b.kr,'ko'));
+const references=[
+['01–02','도형과 순서','Microsoft · Create a basic flowchart in Visio','https://support.microsoft.com/en-us/visio/create-a-basic-flowchart-in-visio'],
+['01–02','기호의 쓰임','Visual Paradigm · What are the Flowchart Symbols?','https://online.visual-paradigm.com/knowledge/flowchart/what-are-the-flowchart-symbols/'],
+['03·09','방향 그래프','Sedgewick & Wayne · Algorithms, 4.2 Directed Graphs','https://algs4.cs.princeton.edu/lectures/keynote/42DirectedGraphs-2x2.pdf'],
+['04–05','게이트웨이','OMG · BPMN 2.0.2, §§ 8.4.9, 10.6','https://www.omg.org/spec/BPMN/2.0.2/'],
+['04–05','분기와 결합','Camunda · Gateways','https://docs.camunda.io/docs/components/modeler/bpmn/gateways/'],
+['06','상태와 가드','Statecharts · What is a statechart?','https://statecharts.dev/what-is-a-statechart.html'],
+['07','센서 이벤트','Box2D · Simulation, Sensor events','https://box2d.org/documentation/md_simulation.html'],
+['09','강연결 요소','CP-Algorithms · Strongly Connected Components','https://cp-algorithms.com/graph/strongly-connected-components.html'],
+['10–11','대기와 처리량','MIT 6.826 · Performance, Little’s law','https://ocw.mit.edu/courses/6-826-principles-of-computer-systems-spring-2002/4298534e86c17eabcfcb42f114d4e810_1011.pdf'],
+['12','인과 순환도','MIT OpenCourseWare · System Dynamics 101','https://ocw.mit.edu/courses/esd-04j-frameworks-and-models-in-engineering-systems-engineering-system-design-spring-2007/1ee1403e66dd11620b11f677d6984554_lec23.pdf'],
+['13','히스테리시스','Analog Devices · MAX40000/1, Internal Hysteresis','https://www.analog.com/media/en/technical-documentation/data-sheets/MAX40000-MAX40001.pdf#page=18'],
+['14','조건부 확률','Penn State · STAT 500, Probability','https://online.stat.psu.edu/stat500/Lesson02'],
+['14','기댓값','Penn State · STAT 500, Probability Distributions','https://online.stat.psu.edu/stat500/Lesson03'],
+['15','교착 상태','Oracle · The Java Tutorials, Deadlock','https://docs.oracle.com/javase/tutorial/essential/concurrency/deadlock.html'],
+['15','기아와 라이브락','Oracle · Starvation and Livelock','https://docs.oracle.com/javase/tutorial/essential/concurrency/starvelive.html'],
+['16','경계값과 분기','ISTQB · CTFL Syllabus v4.0.1, §§ 4.2.2, 4.3.2','https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf']
+];
+function refs(){return '<div class="refs">'+references.map(([n,t,a,url])=>'<a target="_blank" rel="noopener" href="'+url+'"><span>'+n+'</span><b>'+t+'</b><span>'+a+'</span><i>↗</i></a>').join('')+'</div>'}
+const about='01~02장은 일반 순서도, 04~05장은 BPMN의 분기·결합 규칙을 다룬다. 나머지는 그래프, 상태 기계, 제어와 검증에서 가져온 개념이다. 장치 이름과 수치, 경기 기록은 이 도감을 위해 만든 예시다.';
+const startText='먼저 화살표 하나를 골라 “여기로 무엇이 지나가지?”라고 물어보자. 공이라면 길을, 신호라면 조건을, 변수라면 변화의 방향을 추적한다.';
+const caseIntro='빨강·파랑·노랑·초록이 240개씩 출발한다. 플링코에서 갈린 공들이 승강기에 몰린다. 정체가 심해지면 뒤따르는 공에게 우회로가 열린다.';
+const caseItems=[
+['슬롯이 길을 고른다','공의 중심이 왼쪽 슬롯을 통과하면 직행, 오른쪽이면 충전로로 간다. 경계에 정확히 걸리면 오른쪽으로 정한다. 합류점 M에서 상대 경로를 기다리지 않는다.'],
+['직전 대기 수가 다음 문을 정한다','매초 직전 대기 수 Q가 8 이상이면 문을 열고 3 이하면 닫는다. 열린 동안 새로 온 공을 도착순으로 초당 최대 6개까지 우회시킨다. 나머지는 승강기 줄 뒤에 선다.'],
+['두 길의 대가를 다르게 준다','승강기는 기존 대기 공부터 초당 5개를 태우며 탑승 후 2초가 걸린다. 우회로는 4초가 걸리지만 바로 진입한다. 탑승을 2초 넘게 기다릴 공이라면 우회가 더 빠르다.'],
+['결승과 예외를 닫는다','같은 경기·공 ID의 첫 결승 통과만 팀에 1점 준다. 전원 완주 또는 180초에 마감한다. 동점이면 완주 공의 통과 시각 합이 작은 팀이 앞선다. 같으면 공동 순위다.']
+];
+const challenges=[
+['합류점을 보스의 자물쇠로 바꾸기','한 팀의 공들이 두 길을 각각 한 번 이상 통과하면 보너스 문을 연다. 이전 라운드의 센서 신호가 남았다면 어떤 문제가 생길까?',
+'공은 그대로 합류시키고 센서 신호만 팀·라운드별 A/B 두 칸에 표시한다. 두 칸이 차면 한 번만 보너스를 지급한다. 첫 신호 후 8초가 지나면 기록을 닫고 일반 문을 연다.'],
+['경기 후반에만 나타나는 편향 찾기','출구 A 비율이 전체 50%인데 초록 팀만 후반에 밀린다. 무엇을 바꾸고 무엇을 고정해서 실험할까?',
+'핀 배치와 발사 속도를 고정하고 네 팀의 출발 슬롯을 순환 교대한다. 전반·후반별로 팀, 슬롯, 진입 속도, 대기 시간과 미통과 수를 남긴다. 불리함이 색을 따라가는지 슬롯을 따라가는지 본다.'],
+['한 번의 과부하를 다음 구간에 연결하기','대기 수가 12 이상이면 앞 구간의 호퍼를 느리게 만든다. 동시에 우회문까지 열면 어떤 진동이 생길 수 있을까?',
+'늦게 도착하는 공을 고려하지 않으면 공급 축소와 우회가 겹쳐 줄이 비고 다시 몰릴 수 있다. 우회만, 호퍼만, 둘 다를 같은 유입 기록으로 돌려 최고 대기 수와 전환 횟수, 완주 시간을 비교한다.']
+];
+const promptText='네 팀이 각 240개씩 출발하는 마블레이스를 설계해 줘. 첫 분기는 플링코의 실제 통과 슬롯으로 정해. 공의 경로는 실선, 제어 신호는 점선으로 그려 줘. 두 길은 기다림 없이 합류시키고, 직전 대기 수가 8 이상이면 우회문을 열고 3 이하면 닫아. 한 공은 한 경로에만 있어야 해. 경계값, 센서 중복, 정체가 풀리지 않는 경우를 각각 한 줄의 테스트로 써 줘.';
+const rows=(arr,tag='section')=>arr.map(([a,b],i)=>'<'+tag+' class="idea"><span>'+pad(i+1)+'</span><div><h3>'+a+'</h3><p>'+b+'</p></div></'+tag+'>').join('');
+const labModes=['우회 없음','기준 8','기준 8 / 3'];
+function runQueue(arrival=8,cap=5,mode=2,limit=12){
+ let q=0,open=false,changes=0,diverted=0,taken=0,max=0,track=[{q,open,changes,diverted,taken,max,t:0,via:0,load:0,prev:0}];
+ for(let t=1;t<=limit;t++){
+ const next=mode===0?false:mode===1?q>=8:q>=8||(open&&q>3);
+ if(next!==open)changes++;
+ open=next;
+ const via=open?Math.min(6,arrival):0, prev=q,load=Math.min(q+arrival-via,cap);
+ q+=arrival-via-load;max=Math.max(q,max);taken+=load;diverted+=via;track.push({q,open,changes,diverted,taken,max,t,via,load,prev});
+ }return track;
+}
+const labText='매초 새로 8개가 오고 승강기는 5개를 받는다. 우회문이 열리면 새 공 중 최대 6개가 옆길로 간다. 처음 문은 닫혀 있고 대기 수는 0이다.';
+const labNote='① 직전 대기 수로 문 상태 결정　② 새 공 중 우회할 수 결정　③ 나머지 공을 줄에 추가　④ 가능한 만큼 태운 뒤 대기 수 기록';
+function chart(a=8,c=5,mode=2,t=12){
+ let tracks=labModes.map((_,m)=>runQueue(a,c,m)),peak=Math.max(12,...tracks.flat().map(r=>r.q)),ceil=Math.ceil(peak/4)*4;
+ const x=i=>57+i*52.1,y=q=>203-161*q/ceil, colors=[SUB,O,V],dashes=['9 6','3 5','none'];
+ let s='<svg viewBox="0 0 720 248" class="plot" role="img" aria-label="12초 동안 제어 규칙 세 가지에 따른 매초 대기 수 비교">'+rect(0,0,720,248,P,12);
+ for(let i=0;i<5;i++){let k=ceil*i/4;s+=shape('M57 '+y(k)+'H688','#d4cfde', 'none',1.2)+tx(31,y(k),k,16,SUB)}
+ for(let i=0;i<=12;i+=2)s+=tx(x(i),226,i+'초',16,SUB);
+ s+=tx(54,18,'대기 수 (개)',15,SUB,700,'start');
+ [0,1,2].filter(j=>j!==mode).concat(mode).forEach(m=>{let tr=tracks[m];s+=shape(tr.map((o,i)=>(i?'L':'M')+x(i)+' '+y(o.q)).join(' '),colors[m],'none',m===mode?4:2.8,'stroke-dasharray="'+dashes[m]+'"');});
+ let o=tracks[mode][t];
+ s+=shape('M'+x(t)+' 38V204',colors[mode],'none',1.8,'stroke-dasharray="3 5"')+circ(x(t),y(o.q),6.5,colors[mode],W,2);
+ return s+'</svg>';
+}
+function summaryTable(a,c,m){
+ return '<table><thead><tr><th>문 규칙</th><th>12초 뒤 대기</th><th>문 전환</th><th>누적 우회</th><th>누적 탑승</th></tr></thead><tbody>'+labModes.map((n,j)=>{let r=runQueue(a,c,j)[12];return '<tr class="'+(m===j?'sel':'')+'"><th><i class="line l'+j+'"></i>'+n+'</th><td>'+r.q+'개</td><td>'+r.changes+'회</td><td>'+r.diverted+'개</td><td>'+r.taken+'개</td></tr>'}).join('')+'</tbody></table>';
+}
+const reading='기준 8만 쓰면 대기 수가 9에서 6으로 내려가자마자 문을 닫는다. 기준을 8과 3으로 나누면 6에서도 한 번 더 열린다. 같은 12초 동안 두 방식의 최종 대기 수는 같지만 문을 움직인 횟수는 다르다.';
+const labExtra='도착을 12개, 용량을 4개로 바꿔 보자. 문을 열어도 초당 12 − 6 − 4 = 2개씩 늘어난다. 이런 경우에는 임계값 조절만으로 줄의 증가를 멈출 수 없다.';
+const sampleTable=()=>'<table class="tiny"><thead><tr><th>초</th><th>직전 대기</th><th>문 상태</th><th>우회</th><th>탑승</th><th>남은 대기</th></tr></thead><tbody>'+runQueue().slice(1,7).map(r=>'<tr><td>'+r.t+'</td><td>'+r.prev+'</td><td>'+(r.open?'열림':'닫힘')+'</td><td>'+r.via+'</td><td>'+r.load+'</td><td>'+r.q+'</td></tr>').join('')+'</tbody></table>';
+
+const pageNum=n=>'p'+n;
+const guideTitle='다이나믹 마블레이스 플로우차트 도감';
+function defRows(l,web=false){return '<dl class="meanings">'+l.terms.map(([kr,en,d],k)=>{const i=(l.id-1)*5+k+1;return '<div '+(web?'id="word'+i+'"':'')+'><dt><span>'+pad(i)+'</span><div><b>'+kr+'</b><small>'+en+'</small></div></dt><dd>'+d+'</dd></div>'}).join('')+'</dl>'}
+const newTab=' target="_blank" rel="noopener" ';
+function generatePrint(){
+ if(document.getElementById('paper').firstChild)return;
+ const header=(n,k,t,d)=>'<div class="folio">'+logo+'<a href="#p2">JJMarblocity</a><span>'+k+'</span></div><h2>'+t+'</h2><p class="lead">'+d+'</p>';
+ const page=(n,k,body,klass='')=>'<section class="page '+klass+'" id="p'+n+'"><div class="pbody">'+body+'</div><div class="foot"><a href="#p2">플로우차트 도감　 /　 차례</a><span>'+k+'</span><b>'+pad(n)+'　/　24</b></div></section>';
+ let html='<section id="p1" class="page cover"><div class="stripe">'+logo+'<b>JJMarblocity</b><span>DESIGN HANDBOOK　 /　 01</span></div><div class="eyebrow">DYNAMIC MARBLE RACE</div><h1>다이나믹 마블레이스<br><em>플로우차트 도감</em></h1><p>공 한 알의 경로에서 960개가 만드는 피드백까지</p><div class="art">'+coverArt()+'</div><div class="coverLine"><span>16개 장　 /　 용어 80개　 /　 설계 실습 3개</span><a href="'+publicURL+'">웹 실습 열기 ↗</a></div></section>';
+ const addl=['종합 설계도','우회문 실험','설계 과제','정답과 해설','용어 색인','참고 자료'];
+ html+=page(2,'읽는 법',header(2,'FIELD GUIDE　 /　 00','도면을 읽는 첫 질문',startText)+'<div class="toc">'+parts.map((name,i)=>'<div class="tocpart"><h3><span>'+String.fromCharCode(65+i)+'</span>'+name+'</h3>'+lessons.slice(i*4,i*4+4).map(l=>'<a href="#p'+(l.id+2)+'"><b>'+pad(l.id)+'</b><span>'+l.title+'</span><strong>'+pad(l.id+2)+'</strong></a>').join('')+'</div>').join('')+'</div><div class="extras">'+addl.map((s,i)=>'<a href="#p'+(i+19)+'">'+s+'<b>'+pad(i+19)+'</b></a>').join('')+'</div><div class="notebox"><b>표기 읽기</b><p>'+about+'</p><p>차례와 색인의 항목을 누르면 해당 쪽으로 이동한다. 각 장 아래의 문제는 먼저 직접 풀고 22쪽에서 해설을 확인하자.</p></div>','mapPage');
+ for(const l of lessons){
+ const n=l.id+2;
+ html+=page(n,parts[Math.floor((l.id-1)/4)]+'　 /　 '+pad(l.id)+' '+l.name,header(n,pad(l.id)+'　 /　 '+l.kind,l.title,l.lead)+'<figure>'+fig(l.id)+'<figcaption><b>그림 '+pad(l.id)+'</b><span>'+l.legend+'</span></figcaption></figure>'+defRows(l)+'<div class="promptTip"><strong>설계 노트</strong><span>'+l.tip+'</span></div><div class="qprint"><a href="#p22">Q'+pad(l.id)+'</a><div><b>'+l.q+'</b><div class="optionrow">'+l.options.map((o,i)=>'<span><b>'+abc[i]+'</b> '+o+'</span>').join('')+'</div></div></div>','chapter');
+ }
+ html+=page(19,'종합 설계도',header(19,'WORKSHOP　 /　 01','960개의 공이 만나는 승강기',caseIntro)+'<figure>'+fig(17)+'<figcaption><b>그림 17</b>실선은 공의 이동, 초록 점선은 대기 수를 담은 제어 신호다. 판정은 1초마다 갱신한다.</figcaption></figure><div class="principles">'+rows(caseItems)+'</div>','casePage');
+ html+=page(20,'우회문 실험',header(20,'WORKSHOP　 /　 02','같은 대기 수, 다른 문 전환 횟수',labText)+'<p class="seq">'+labNote+'</p>'+chart()+summaryTable(8,5,2)+'<h3>두 기준을 쓰는 문을 6초간 따라가 보자</h3>'+sampleTable()+'<p>'+reading+'</p><div class="notebox"><b>조건을 바꾼다면</b><p>'+labExtra+'</p><a href="'+publicURL+'#lab">웹에서 다른 값으로 실험하기 ↗</a></div>','expPage');
+ html+=page(21,'설계 과제',header(21,'WORKSHOP　 /　 03','화살표를 하나만 바꿔 본다면','19쪽 설계도를 앞에 두고 질문마다 직접 한 줄씩 그려 보자. 무엇이 이동하고, 무엇을 기다리고, 어떤 값으로 결과를 비교할지 정한 다음 예시와 대조한다.')+challenges.map(([h,q,a],i)=>'<div class="mission"><h3><span>'+pad(i+1)+'</span>'+h+'</h3><p>'+q+'</p><p class="solution"><b>설계 예시</b>　'+a+'</p></div>').join('')+'<div class="notebox"><b>다음 작품의 제작 요청문</b><p>'+promptText+'</p></div>','missionPage');
+ html+=page(22,'정답과 해설',header(22,'REVIEW　 /　 16 QUESTIONS','정답과 해설','정답을 맞힌 뒤에는 조건을 한 가지 바꿔 보자. 바뀐 답이 나오는 이유까지 설명할 수 있다면 도면에 직접 옮겨 볼 차례다.')+'<div class="answers">'+lessons.map(l=>'<a href="#p'+(l.id+2)+'"><b>'+pad(l.id)+'</b><strong>'+abc[l.answer]+'</strong><span>'+l.why+'</span></a>').join('')+'</div>','answerPage');
+ html+=page(23,'가나다순 색인',header(23,'INDEX　 /　 80 TERMS','어떤 용어를 찾고 있나?','가나다순으로 정리했다. 오른쪽 숫자는 해당 용어가 실린 쪽이다.')+'<div class="indexGrid">'+[0,40].map(i=>'<div>'+indexTerms.slice(i,i+40).map(o=>'<a href="#p'+(o.ch+2)+'"><b>'+o.kr+'</b><span>'+o.en+'</span><strong>'+pad(o.ch+2)+'</strong></a>').join('')+'</div>').join('')+'</div>','indexPage');
+ html+=page(24,'참고 자료',header(24,'NOTES　 /　 FURTHER READING','더 깊이 읽을 자료','왼쪽은 장 번호다. 자료 이름을 누르면 원문이 열린다. 같은 기호가 분야에 따라 어떻게 달리 쓰이는지 비교해 보자.')+refs()+'<div class="notebox"><b>도면을 다른 프로젝트에 쓸 때</b><p>이 책은 각 분야의 규칙을 마블레이스에 맞게 단순화했다. 정식 BPMN 문서를 만들 때는 게이트웨이, 흐름선과 이벤트의 의미를 표준에서 다시 확인하자.</p><a href="'+publicURL+'">실험실 학습 페이지에서 다시 보기 ↗</a></div>','refPage');
+ document.getElementById('paper').innerHTML=html;
+}
+window.addEventListener('beforeprint',generatePrint);
+const $=id=>document.getElementById(id);
+const icon=(k,size=20)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">'+({next:'<path d="M4 12h16m-7-7 7 7-7 7"/>',back:'<path d="M20 12H4m7-7-7 7 7 7"/>',search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',print:'<path d="M6 8V3h12v5m-12 9H2V9h20v8h-4M6 14h12v7H6zM17 11.5h1"/>',expand:'<path d="M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.3M3 12h.3M3 18h.3"/>',close:'<path d="M5 5l14 14M5 19 19 5"/>',lab:'<path d="M9 3h6m-5 0v7l-6 9a1.1 1.1 0 0 0 1 2h14a1.1 1.1 0 0 0 1-2l-6-9V3M8 14h8"/>'})[k]+'</svg>';
+const link=(href,title,css='')=>'<a class="btn '+css+'" href="'+href+'">'+title+'</a>';
+const key='jjlab:flowchart:v1';
+let state={answers:{},last:0}, timer,query='',lab={a:8,c:5,m:2,t:4},chapter=0;
+try{let a=JSON.parse(localStorage.getItem(key));if(a&&a.answers&&typeof a.answers==='object'){state.answers=a.answers;state.last=lessons[a.last-1]?Number(a.last):0}}catch{}
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(state))}catch{}};
+const correct=l=>state.answers[l.id]===l.answer,score=()=>lessons.filter(correct).length;
+const dest=(s,title,desc)=>'<a class="workshop" href="#'+s+'"><div><b>'+title+'</b><p>'+desc+'</p></div>'+icon('next')+'</a>';
+function mainHeader(){
+ $('top').innerHTML='<div class="wrap topRow"><a class="brand" href="#home">'+logo+'<span>JJMarblocity</span></a><nav><a href="#home" class="navword" aria-label="도감 차례">'+icon('list')+'<span>차례</span></a><a href="#find" class="navword" aria-label="용어 검색">'+icon('search')+'<span>용어 검색</span></a><a href="#lab" class="navword" aria-label="우회문 실험">'+icon('lab')+'<span>실험</span></a><button class="navword" id="printBook" title="도감 전체 인쇄 또는 PDF로 저장" aria-label="전체 인쇄">'+icon('print')+'<span>전체 인쇄</span></button><a class="toLab" href="learning.html">학습 목록 ↗</a></nav></div>';
+ $('printBook').onclick=()=>{generatePrint();window.print()};
+ $('bottom').innerHTML='<div class="wrap endrow"><a href="#home">'+logo+' 도감 차례</a><a href="#refs">참고 자료</a><a href="learning.html">학습 목록</a><a href="index.html">실험실 홈 ↗</a></div>';
+}
+function progressHTML(){return '<div class="progtop"><b>복습 퀴즈</b><span>'+score()+' / 16</span></div><div class="progtrack"><div style="width:'+score()/16*100+'%"></div></div>'}
+function home(){
+ let first=state.last||1;
+ return '<section class="hero"><div class="wrap heroInner"><div class="intro"><div class="cap">DYNAMIC MARBLE RACE</div><h1>다이나믹 마블레이스<br><em>플로우차트 도감</em></h1><p>공 한 알의 경로에서 960개가 만드는 피드백까지.<br>그림과 실험으로 설계 용어 80개를 익혀 보자.</p><div class="ctas">'+link('#c'+first,(state.last?pad(first)+'장 이어 읽기':'첫 장 읽기')+icon('next'),'mainCta')+link('#lab',icon('lab')+'우회문 실험','pale')+'</div></div><div class="trackArt">'+coverArt()+'</div></div></section>'+
+ '<div class="wrap overview"><div class="topTitle"><div><span class="cap">01 — 16</span><h2>설계 순서로 읽기</h2></div><div class="progress">'+progressHTML()+'</div></div>'+
+ '<div class="sections">'+parts.map((s,i)=>'<section class="group g'+i+'"><div><span class="letter">'+String.fromCharCode(65+i)+'</span><h3>'+s+'</h3></div><p>'+startQuestions[i]+'</p>'+lessons.slice(i*4,i*4+4).map(l=>'<a class="lessonA" href="#c'+l.id+'"><span>'+pad(l.id)+'</span><div><b>'+l.title+'</b><small>'+l.terms.slice(0,3).map(t=>t[0]).join(' · ')+'</small></div>'+(correct(l)?'<i aria-label="정답 완료">✓</i>':icon('next',17))+'</a>').join('')+'</section>').join('')+'</div><div class="topTitle"><div><span class="cap">WORKSHOP</span><h2>도면을 바꿔 보기</h2></div></div><div class="worklist">'+dest('case','종합 설계도','승강기 한 대와 네 팀의 경로를 겹쳐 읽는다.')+dest('lab','우회문 실험','도착 수와 처리 용량을 바꾸고 12초를 비교한다.')+dest('mission','설계 과제 3개','자물쇠, 팀별 편향, 연쇄 정체를 직접 설계한다.')+'</div><div class="miniInfo">'+link('#find',icon('search')+'용어 80개 검색','outline')+link('#review','퀴즈 복습과 해설 '+icon('next'),'outline')+'</div><p class="scope">'+about+'</p></div>';
+}
+const side=(cur)=>'<aside class="side"><div class="sideHead"><a href="#home">'+icon('back',17)+' 전체 차례</a><a href="#find" aria-label="용어 검색">'+icon('search',18)+'</a></div><div class="sideList">'+parts.map((t,i)=>'<div class="sideGroup"><b>'+String.fromCharCode(65+i)+'　'+t+'</b>'+lessons.slice(i*4,i*4+4).map(l=>'<a href="#c'+l.id+'" '+(cur==='c'+l.id?'aria-current="page"':'')+'><span>'+pad(l.id)+'</span>'+l.name+'<small id="tick'+l.id+'">'+(correct(l)?'✓':'')+'</small></a>').join('')+'</div>').join('')+'<div class="sideGroup"><b>설계 실습</b>'+[['case','종합 설계도'],['lab','우회문 실험'],['mission','설계 과제'],['review','정답과 해설'],['refs','참고 자료']].map(([h,v])=>'<a href="#'+h+'" '+(cur===h?'aria-current="page"':'')+'>'+v+'</a>').join('')+'</div></div></aside>';
+function frame(loc,body){return '<div class="wrap grid">'+side(loc)+'<article><div class="mobileway"><a href="#home">'+icon('list',16)+' 차례</a><span id="mscore">퀴즈 '+score()+' / 16</span></div>'+body+'</article></div>'}
+const move=(prev,next,title)=>'<nav class="nextPrev">'+link('#'+prev,icon('back',18)+' 이전','outline')+link('#'+next,title+icon('next',18),'primary')+'</nav>';
+const zoomBtn='<button class="expand" id="expand">'+icon('expand',16)+'그림 크게</button>';
+function quiz(l){
+ let j=state.answers[l.id];
+ return '<div class="cap">QUIZ　'+pad(l.id)+'</div><h3>'+l.q+'</h3><div class="options">'+l.options.map((o,i)=>'<button data-answer="'+i+'" aria-pressed="'+(i===j)+'" class="'+(j===i?(correct(l)?'correct':'incorrect'):'')+'"><b>'+abc[i]+'</b>'+o+'</button>').join('')+'</div><div aria-live="polite" class="reply">'+(Number.isInteger(j)?'<strong>'+(correct(l)?'정답!':'다시 골라 볼까?')+'</strong> '+l.why:'')+'</div>';
+}
+function lesson(l){
+ const i=l.id,t=~~((i-1)/4),action=[10,11,12,13].includes(i)?link('#lab','우회문 실험에서 확인하기 '+icon('next',16),'outline'):i===16?link('#case','종합 도면으로 확인하기 '+icon('next',16),'outline'):'';
+ let extra=i===4?'<section class="interactive"><h3>두 입력을 바꿔 보자</h3><p>참인 조건을 눌러 끄거나 켤 수 있다. 배타 분기는 A를 먼저 검사한다. 병렬 분기는 조건을 보지 않는다.</p><div class="triggers"><button data-flag="a" aria-pressed="true">A　고속</button><button data-flag="b" aria-pressed="true">B　신기록</button></div><output id="switchResult"></output></section>':'';
+ return frame('c'+i,'<div class="articleTop"><span class="cap">'+pad(i)+'　/　'+parts[t]+'　·　'+l.kind+'</span><h1>'+l.title+'</h1><p>'+l.lead+'</p></div><figure><div id="diagram">'+fig(i)+'</div><figcaption><b>그림 '+pad(i)+'</b><span>'+(i===4?'굵은 선이 켜진 출력을 나타낸다. 아래의 고속과 신기록 조건을 바꿔 세 분기를 비교해 보자.':l.legend)+'</span></figcaption><div class="figActions">'+zoomBtn+'</div></figure>'+extra+'<h2 class="subhead">'+l.name+'의 핵심 용어</h2>'+defRows(l,true)+'<div class="promptTip"><strong>설계 노트</strong><span>'+l.tip+'</span></div>'+action+'<section id="quiz" class="quiz">'+quiz(l)+'</section>'+move(i===1?'home':'c'+(i-1),i<16?'c'+(i+1):'case',i<16?pad(i+1)+'  '+lessons[i].name:'종합 설계도'));
+}
+function wiring(l){
+ $('quiz').onclick=e=>{let b=e.target.closest('[data-answer]');if(!b)return;state.answers[l.id]=Number(b.dataset.answer);save();$('quiz').innerHTML=quiz(l);$('quiz').querySelector('[aria-pressed="true"]').focus({preventScroll:true});$('tick'+l.id).textContent=correct(l)?'✓':'';$('mscore').textContent='퀴즈 '+score()+' / 16'};
+ if(l.id===4){
+ const flags={a:true,b:true};
+ function reflect(){let {a,b}=flags;
+ $('diagram').innerHTML=fig(4,flags);$('switchResult').textContent='배타 분기는 '+(a?'A만':b?'B만':'기본 경로를')+' 선택한다. 병렬 분기는 A와 B를 모두 실행한다. 포괄 분기는 '+(a&&b?'A와 B를':a?'A만':b?'B만':'기본 경로를')+' 선택한다.'}
+ document.querySelectorAll('[data-flag]').forEach(b=>b.onclick=()=>{let k=b.dataset.flag;flags[k]=!flags[k];b.setAttribute('aria-pressed',flags[k]);reflect()});reflect()
+ }
+}
+function head(k,t,desc){return '<div class="articleTop"><span class="cap">'+k+'</span><h1>'+t+'</h1><p>'+desc+'</p></div>'}
+function workshop(loc){
+ if(loc==='case')return frame(loc,head('WORKSHOP　/　01','960개의 공이 만나는 승강기',caseIntro)+'<figure><div id="diagram">'+fig(17)+'</div><figcaption><b>그림 17</b><span>실선은 공의 이동, 초록 점선은 대기 수를 담은 제어 신호다.</span></figcaption><div class="figActions">'+zoomBtn+'</div></figure>'+rows(caseItems)+move('c16','lab','우회문 실험'));
+ if(loc==='mission')return frame(loc,head('WORKSHOP　/　03','화살표를 하나만 바꿔 본다면','종합 설계도의 일부를 바꿔 보자. 먼저 스스로 답을 생각하고 설계 예시를 펼쳐 비교할 수 있다.')+challenges.map(([h,q,a],i)=>'<section class="mission"><h3><span>'+pad(i+1)+'</span>'+h+'</h3><p>'+q+'</p><details><summary>설계 예시</summary><p>'+a+'</p></details></section>').join('')+'<div class="notebox"><b>다음 작품의 제작 요청문</b><p id="copytxt">'+promptText+'</p><button class="btn outline" id="copy">요청문 복사</button></div>'+move('lab','review','퀴즈 복습'));
+ if(loc==='review')return frame(loc,head('REVIEW　/　16 QUESTIONS','퀴즈 복습과 해설','정답 '+score()+'개 · 미응답 '+lessons.filter(l=>state.answers[l.id]===undefined).length+'개. 이 브라우저에 마지막으로 고른 답이 남는다. 각 문제를 펼치면 해설을 볼 수 있다.')+lessons.map(l=>'<details class="review"><summary><b>'+pad(l.id)+'</b><span>'+l.q+'</span><small>'+(correct(l)?'정답':state.answers[l.id]===undefined?'미응답':'다시 풀기')+'</small></summary><p><b>'+abc[l.answer]+'　'+l.options[l.answer]+'</b>　'+l.why+'</p>'+link('#quiz'+l.id,'문제로 이동 '+icon('next',16),'outline')+'</details>').join('')+move('mission','home','차례로'));
+ if(loc==='refs')return frame(loc,head('NOTES　/　FURTHER READING','더 깊이 읽을 자료',about)+refs()+move('review','home','차례로'));
+}
+function findPage(){
+ return '<div class="wrap searchpage">'+head('INDEX　/　80 TERMS','용어 찾아보기','한글, 영문, 약어 또는 상황으로 검색하면 해당 장의 설명으로 이동할 수 있다.')+'<label class="findbar">'+icon('search',23)+'<input type="search" id="termInput" autocomplete="off" placeholder="예) 정체, XOR, 센서, 히스테리시스" aria-label="용어 검색" maxlength="80" value="'+safe(query)+'"></label><div class="quick">'+['전체','분기','우회','노드','대기','센서','상태'].map(k=>'<button>'+k+'</button>').join('')+'</div><div class="numFound" id="numFound" aria-live="polite"></div><div id="results"></div></div>';
+}
+function findWords(){
+ let norm=s=>s.normalize('NFC').toLowerCase().replace(/[\s\-·]/g,'');
+ query=$('termInput').value;
+ const q=norm(query),hits=indexTerms.filter(a=>norm([a.kr,a.en,a.d,lessons[a.ch-1].name].join(' ')).includes(q));
+ hits.sort((a,b)=>Number(norm(b.kr+b.en).includes(q))-Number(norm(a.kr+a.en).includes(q)));
+ $('numFound').textContent=hits.length+'개 용어';
+ $('results').innerHTML=hits.map(o=>'<a href="#word'+o.num+'"><div><b>'+o.kr+'</b> <small>'+o.en+'</small><p>'+o.d+'</p></div><span>'+pad(o.ch)+'장 '+icon('next',16)+'</span></a>').join('')||'<p class="scope">찾는 말이 없다. 다른 단어나 짧은 표현으로 다시 검색해 보자.</p>';
+}
+
+function labPage(){
+ return frame('lab',head('WORKSHOP　/　02','우회문을 언제 열까?','승강기 앞 대기 수를 12초 동안 계산한다. 우회문이 열리면 매초 새로 들어온 공 중 최대 6개를 우회시킨다. 처음에는 빈 줄과 닫힌 문에서 출발한다.')+
+ '<div class="labBox"><div class="sliders">'+[['a',1,15,'초당 도착 수'],['c',1,12,'승강기 초당 용량']].map(([id,min,max,t])=>'<label>'+t+'<output id="val'+id+'"></output><input aria-label="'+t+'" id="in'+id+'" type="range" min="'+min+'" max="'+max+'" value="'+lab[id]+'"></label>').join('')+'</div><div class="modebtn">'+labModes.map((k,i)=>'<button data-mode="'+i+'" aria-pressed="'+(lab.m===i)+'"><i class="line l'+i+'"></i>'+k+'</button>').join('')+'</div><p id="moderule"></p><div id="graph"></div><div class="timeRow"><button class="btn primary" id="play">재생</button><input type="range" id="time" aria-label="경과 시간" min="0" max="12" value="'+lab.t+'"><output id="vtime"></output><button id="clearLab">초깃값</button></div><div class="stats" id="numbers"></div><p id="trace" aria-live="polite"></p></div><div class="explain"><h2>12초 뒤의 세 규칙 비교</h2><div id="summary"></div><p id="analysisText"></p><p class="rule">이 실험은 초 단위로 개수를 세는 모형이다. 탑승과 우회 이후의 이동 시간은 대기 수에 넣지 않는다.</p></div><div class="notebox"><b>한 단계 더</b><p>'+labExtra+'</p></div>'+move('case','mission','설계 과제'));
+}
+function labView(){
+ let {a,c,m,t}=lab;const r=runQueue(a,c,m)[t];
+ $('vala').value=a+'개';$('valc').value=c+'개';$('time').value=t;$('vtime').value=t+'초';
+ $('moderule').textContent=['항상 닫아 둔다. 도착하는 모든 공이 승강기에 줄을 선다.','직전 대기 수가 8 이상이면 문을 열고, 8 미만이면 닫는다.','직전 대기 수가 8 이상이면 열고 3 이하면 닫는다. 4~7에서는 직전 상태를 유지한다.'][m];
+ $('graph').innerHTML=chart(a,c,m,t);
+ $('numbers').innerHTML=[['이번 문 상태',r.open?'열림':'닫힘'],['남은 대기',r.q+'개'],['누적 전환',r.changes+'회'],['누적 우회',r.diverted+'개']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
+ $('trace').textContent=t?'직전 '+r.prev+'개 ＋ 도착 '+a+'개 − 우회 '+r.via+'개 − 탑승 '+r.load+'개 = 대기 '+r.q+'개':'아직 공이 도착하지 않았다. 첫 1초를 진행해 보자.';
+ $('summary').innerHTML=summaryTable(a,c,m);
+ let y=runQueue(a,c,1)[12],z=runQueue(a,c,2)[12];
+ $('analysisText').textContent=a===8&&c===5?reading:a<=c?'승강기가 오는 공을 모두 받을 수 있어 대기열이 생기지 않는다. 도착 수를 용량보다 크게 바꿔 보자.':a>c+6?'우회문과 승강기가 모두 일해도 매초 '+(a-6-c)+'개가 더 쌓인다. 상류의 방출량도 조절해야 한다.':'기준이 하나일 때는 '+y.changes+'회, 두 개일 때는 '+z.changes+'회 전환했다. 12초 뒤 대기는 각각 '+y.q+'개와 '+z.q+'개다. 문이 덜 움직이는지와 줄이 더 짧아지는지를 따로 비교해 보자.';
+ $('play').textContent=timer?'정지':t===12?'다시':'재생';
+}
+function stop(){if(timer)clearInterval(timer);timer=undefined}
+function labWire(){
+ const sync=()=>{document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.mode)===lab.m));labView()};
+ for(const k of ['a','c'])$('in'+k).oninput=e=>{stop();lab[k]=Number(e.target.value);labView()};
+ $('time').oninput=e=>{stop();lab.t=Number(e.target.value);labView()};
+ $('clearLab').onclick=()=>{stop();lab={a:8,c:5,m:2,t:4};$('ina').value=8;$('inc').value=5;sync()};
+ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{lab.m=Number(b.dataset.mode);sync()});
+ $('play').onclick=()=>{if(timer)stop();else{if(lab.t===12)lab.t=0;timer=setInterval(()=>{lab.t++;if(lab.t>=12)stop();labView()},850)}labView()};
+ sync();
+}
+function openLarge(){
+ let modal=document.createElement('dialog');modal.className='zoomDlg';
+ const o={};document.querySelectorAll('[data-flag]').forEach(b=>o[b.dataset.flag]=b.getAttribute('aria-pressed')==='true');
+ modal.innerHTML='<div><strong>가로로 밀어 그림을 살펴보세요.</strong><button aria-label="그림 닫기">'+icon('close')+'</button></div><div class="zoomBody">'+fig(chapter||17,o)+'</div>';
+ document.body.appendChild(modal);modal.querySelector('button').onclick=()=>modal.close();modal.onclose=()=>modal.remove();modal.onclick=e=>{if(e.target===modal)modal.close()};modal.showModal();
+}
+function render(){
+ stop();let dlg=document.querySelector('dialog');if(dlg)dlg.close();
+ const loc=location.hash.slice(1)||'home', match=loc.match(/^(word|c|quiz)([1-9][0-9]?)$/);
+ let id=match?Number(match[2]):0, n=match?.[1]==='word'?Math.ceil(id/5):id;chapter=n<=16?n:0;
+ const l=lessons[chapter-1];
+ $('reader').innerHTML=l?lesson(l):loc==='find'?findPage():loc==='lab'?labPage():workshop(loc)||home();
+ $('reader').focus({preventScroll:true});window.scrollTo(0,0);
+ document.title=(l?l.name+' · ':'')+guideTitle+' · JJMarblocity';
+ if(l){
+ state.last=l.id;save();wiring(l);
+ if(match[1]!=='c'){const el=$(match[1]==='word'?'word'+id:'quiz');el.classList.add('flash');requestAnimationFrame(()=>el.scrollIntoView({block:'center'}))}
+ }else if(loc==='find'){
+ $('termInput').oninput=findWords;document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{$('termInput').value=b.textContent==='전체'?'':b.textContent;findWords()});findWords();
+ }else if(loc==='lab')labWire();
+ if($('copy'))$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(promptText);$('copy').textContent='복사 완료'}catch{let r=document.createRange();r.selectNodeContents($('copytxt'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='선택한 내용을 복사하세요'}};
+ if($('expand'))$('expand').onclick=openLarge;
+}
+mainHeader();
+window.addEventListener('hashchange',render);
+document.addEventListener('click',e=>{let a=e.target.closest('a[href^="#"]');if(a&&a.hash===location.hash){e.preventDefault();window.scrollTo(0,0)}});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'&&!document.querySelector('dialog')){e.preventDefault();location.hash='find';setTimeout(()=>$('termInput')?.focus(),50)}});
+render();
+// Keep the lab's movable menu clear of mobile diagrams until it is dragged.
+addEventListener('DOMContentLoaded',()=>{
+ const shadow=$('jj-lab-nav')?.shadowRoot,toggle=shadow?.getElementById('toggle');
+ if(!toggle)return;
+ try{if(localStorage.getItem('jjlab:v2:position'))return}catch{}
+ const css=document.createElement('style');
+ css.textContent='@media(max-width:745px){#dock{top:7px!important;left:calc(100vw - 54px)!important} #toggle{width:44px;height:44px;border-radius:13px} #toggle.dim{opacity:.94} #panel{top:50px!important;left:-152px!important;max-height:calc(100dvh - 70px)!important}}';
+ shadow.appendChild(css);document.documentElement.classList.add('dockInHead');
+ let down;
+ toggle.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+ toggle.addEventListener('pointermove',e=>{if(down&&e.buttons&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>=6){css.remove();document.documentElement.classList.remove('dockInHead');down=null}});
+ toggle.addEventListener('pointerup',()=>down=null);
+});
+</script>
+</body>
+</html>
