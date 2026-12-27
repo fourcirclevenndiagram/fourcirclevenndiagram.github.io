@@ -63,6 +63,38 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "maze-shift",
+      "cat": "temp",
+      "title": "MAZE SHIFT · Crystal Relay",
+      "desc": "네 팀의 구슬 32개가 미로를 누비며 수정을 운반해요. 길이 붐비면 벽이 무너지고, 무너진 벽이 많아지면 새 벽이 생깁니다. 24개 물리 장치가 바꿔 놓은 길을 따라 어느 팀이 먼저 수정 24개를 모을까요?",
+      "tags": [
+        "메이즈 시프트",
+        "메이즈시프트",
+        "크리스탈 릴레이",
+        "미로찾기",
+        "미로",
+        "수정 운반",
+        "자동플레이",
+        "마블레이스",
+        "4팀",
+        "구슬",
+        "플링코",
+        "물리 장치",
+        "벽 파괴",
+        "미로 확장",
+        "피드백 루프",
+        "관전",
+        "다시보기",
+        "C++",
+        "WebAssembly",
+        "Dynamic Marble Race"
+      ],
+      "group": "마블레이스",
+      "added": "2026-12-27",
+      "href": "temp/Maze-Shift.html",
+      "addedTime": "14:43:04"
+    },
+    {
       "id": "iron-strait",
       "cat": "temp",
       "title": "철의 해협 · IRON STRAIT",
