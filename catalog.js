@@ -63,6 +63,32 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "void-garden-living-cosmos",
+      "cat": "aquarium",
+      "title": "보이드 가든 리마스터",
+      "desc": "여덟 개의 차원과 48종의 발광 생명체가 번식·변이·공생하며 살아갑니다. 정원사, 자동 관전, 30개 복원 챌린지로 즐기는 세로형 우주 생태계.",
+      "tags": [
+        "보이드 가든",
+        "VOID GARDEN",
+        "LIVING COSMOS",
+        "우주",
+        "생태계",
+        "디지털어항",
+        "방치형",
+        "육성",
+        "시뮬레이션",
+        "자동 관전",
+        "생명체",
+        "차원",
+        "리마스터",
+        "세로화면"
+      ],
+      "group": "힐링·감상",
+      "href": "void-garden-living-cosmos.html",
+      "added": "2026-12-28",
+      "addedTime": "13:52:47"
+    },
+    {
       "id": "dama-remastered",
       "cat": "games",
       "title": "다마기간계 리마스터",
@@ -2242,7 +2268,7 @@ window.JJ_CATALOG = {
     },
     {
       "id": "games-35",
-      "cat": "games",
+      "cat": "legacy",
       "title": "보이드 가든",
       "desc": "별가루를 모아 우주 생물을 키우고 차원의 균열 너머 도감을 채우세요.",
       "tags": [
@@ -2252,7 +2278,8 @@ window.JJ_CATALOG = {
         "IDLE",
         "SPACE",
         "MAP",
-        "우주 방치형 포인트맵"
+        "우주 방치형 포인트맵",
+        "원작"
       ],
       "group": "방치·육성",
       "href": "space-idle.html",
