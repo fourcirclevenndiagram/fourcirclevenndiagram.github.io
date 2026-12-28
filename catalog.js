@@ -139,7 +139,9 @@ window.JJ_CATALOG = {
       "group": "마블레이스",
       "added": "2026-12-27",
       "href": "temp/USB-Heist.html",
-      "addedTime": "23:36:44"
+      "addedTime": "23:36:44",
+      "updated": "2026-12-28",
+      "updatedTime": "15:32:35"
     },
     {
       "id": "maze-shift",

@@ -294,6 +294,10 @@ const PI=Math.PI, TAU=2*PI, {sin,cos,abs,atan2,hypot,sqrt,max,min,floor,round}=M
 const clamp=(x,a,b)=>max(a,min(x,b)),mix=(a,b,t)=>a+(b-a)*t;
 const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 const D=4200, H=480, L=D+PI*H, R=19.5, step=1/120, START=-380, FIN=9*L+800, END=FIN+680;
+// Real time per physics tick changes at launch. The solver keeps its 120 Hz steps.
+const RACE_RATE=1.5, raceStep=step/RACE_RATE;
+const trailSpan=.2*RACE_RATE, trailSamples=1+Math.ceil(trailSpan/(2*step)-1e-9);
+const raceSeconds=seconds=>seconds/RACE_RATE;
 const colors=['#ff4660','#39a2ff','#ffdc3d','#24ed9c'], names=['RED','BLUE','YELLOW','GREEN'];
 const files=['BLUEPRINTS','SOURCE CODE','PROJECT NOVA'];
 const section=['CONTACT GRID','ROUTER BAY','USB DOCK','DESIGN LAB','CODE LIBRARY','NOVA VAULT','LOCKDOWN','BACK CHANNEL','EXIT RELAY','EXTRACTION'];
@@ -641,7 +645,7 @@ function advance(){
    b.done=t-clamp((b.s-FIN)/max(.01,-b.vx*step),0,1)*step;finishers.push(b);
    sparks(b.x,b.y,colors[b.team],63,590);
   }
-  if(effects&&tick%2===0){b.trail.push({x:b.x,y:b.y,t});if(b.trail.length>13)b.trail.shift()}
+  if(effects&&tick%2===0){b.trail.push({x:b.x,y:b.y,t});if(b.trail.length>trailSamples)b.trail.shift()}
  }
  if(finishers.length&&!winner){finishers.sort((a,b)=>a.done-b.done);winner=finishers[0]}
  if(tick%4===0||winner){
@@ -1192,7 +1196,7 @@ function racers(){
   if(past.length>1){
    c.save();c.lineCap='round';
    for(let j=1;j<past.length;j++){
-    const a=past[j-1],p=past[j],f=1-(t-p.t)/.2;
+    const a=past[j-1],p=past[j],f=1-(t-p.t)/trailSpan;
     if(f<=0)continue;
     c.globalAlpha=f*f*.27;
     line(c,a.x,a.y,p.x,p.y,col,3+R*1.54*f);
@@ -1332,7 +1336,7 @@ function topBar(){
  }
  line(c,1136,20,1136,64,'#45305c',2);
  drawIcon(c,3,1178,41,32,col);
- label(c,clock(winner?winner.done:t),1253,42,34,white,'center','read');
+ label(c,clock(raceSeconds(winner?winner.done:t)),1253,42,34,white,'center','read');
  for(let i=0;i<4;i++)drawIcon(c,[pause?5:4,6,8,7][i],1378+i*58.4,43,32,i===2&&overview?TA:'#dbc9fc');
  if(target&&!overview&&!winner){
   const center=800,col=tints[target.kind];
@@ -1424,7 +1428,7 @@ function extraction(){
  drawHardware(c,'usb',0,-207,.78,-.09);
  label(c,'EXTRACTION COMPLETE',0,-115,27,'#dec9ff','center','strong',5.6);
  label(c,names[winner.team]+' WINS',0,-45,88,col,'center','display');
- label(c,exact(winner.done)+'     /     3 FILES SECURED',0,23,23,white,'center','read',1.35);
+ label(c,exact(raceSeconds(winner.done))+'     /     3 FILES SECURED',0,23,23,white,'center','read',1.35);
  line(c,-364,67,364,67,'#45315f',1.5);
  for(let i=0;i<4;i++){
   const b=snap[i],x=i*187-282;
@@ -1452,11 +1456,12 @@ function loop(now){
   if(winner)resultTime+=dt;
   if(!winner||resultTime<2.3){
    elapsed+=dt*(winner ? .47 : 1);
-   while(elapsed>=step){
-    advance();elapsed-=step;
+   while(elapsed+1e-10>=(t<0?step:raceStep)){
+    elapsed-=t<0?step:raceStep;
+    advance();
     if(winner&&!snap.length){snap=teams.map(b=>({...b}));overview=false}
    }
-   camera(dt);
+   camera(dt*RACE_RATE);
   }
   if(resultTime>15)newRace();
   draw();
