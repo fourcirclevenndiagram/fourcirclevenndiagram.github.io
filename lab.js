@@ -81,7 +81,8 @@ function workDates({added,updated}){
 function difficulty(item) {
  if(item.cat!=='piano')return '';
  const level=Number.isFinite(item.difficulty)?item.difficulty:'미정';
- return '<span class="difficulty">난이도 <b>'+level+'</b></span>';
+ const end=Number.isFinite(item.difficultyMax)&&item.difficultyMax>level?'–'+item.difficultyMax:'';
+ return '<span class="difficulty">난이도 <b>'+level+end+'</b></span>';
 }
 function pianoGuide(){
  return '<aside class="piano-guide" aria-label="피아노 난이도 기준"><strong>난이도 기준</strong>'+
