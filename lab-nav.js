@@ -20,7 +20,7 @@
     if (!s) return '';
     try {
       const u = new URL(s, location.origin);
-      if (u.origin === location.origin && /^\/(?:(?:index|all|series|favorites|games|aquarium|learning|chess|temp|legacy)\.html)?$/.test(u.pathname)) return u.pathname + u.search;
+      if (u.origin === location.origin && /^\/(?:(?:index|all|series|favorites|games|aquarium|learning|chess|temp|legacy|plans)\.html)?$/.test(u.pathname)) return u.pathname + u.search;
     } catch {}
     return '';
   }
@@ -107,7 +107,7 @@
   const viewport = window.visualViewport;
   const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
   let pos = read('position', null);
-  if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.y)) pos = {x:1, y:.68};
+  if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.y)) pos = {x:1, y:document.body?.hasAttribute('data-lab-nav-top') ? 0 : .68};
   let timer, drag = null, dragged = false;
   function bounds() {
     const pads = getComputedStyle($('insets'));

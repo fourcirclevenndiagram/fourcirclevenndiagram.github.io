@@ -6,7 +6,8 @@ window.JJ_CATALOG = {
     "learning": "학습",
     "chess": "체스",
     "temp": "임시",
-    "legacy": "유산"
+    "legacy": "유산",
+    "plans": "기획안"
   },
   "feature": [
     {
@@ -62,6 +63,30 @@ window.JJ_CATALOG = {
     "합의의 성채": "서로 다른 탐색 방법으로 하나의 성채를 공략하는 팀"
   },
   "items": [
+    {
+      "id": "sleepwalking-mountain",
+      "cat": "plans",
+      "title": "잠결에 걷는 산",
+      "desc": "네 왕국이 잠든 거인의 등에서 별이슬을 모읍니다. 망치 한 번에 뒤집히는 물길을 비교하고, 12개 화면과 63개 도형으로 경기의 흐름을 따라가 보세요.",
+      "tags": [
+        "잠결에 걷는 산",
+        "게임 기획안",
+        "기획서",
+        "플로우차트",
+        "흐름도",
+        "전략 시뮬레이션",
+        "마블레이스",
+        "거인",
+        "별이슬",
+        "자동 관전",
+        "4팀",
+        "The Sleepwalking Mountain"
+      ],
+      "group": "게임 설계",
+      "href": "plans/sleepwalking-mountain.html",
+      "added": "2026-12-29",
+      "addedTime": "20:40:36"
+    },
     {
       "id": "void-garden-living-cosmos",
       "cat": "aquarium",
