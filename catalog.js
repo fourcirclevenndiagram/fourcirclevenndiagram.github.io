@@ -64,6 +64,35 @@ window.JJ_CATALOG = {
   },
   "items": [
     {
+      "id": "sleepwalking-mountain-game",
+      "cat": "temp",
+      "title": "잠결에 걷는 산",
+      "desc": "잠든 거인의 등에서 네 왕국이 별이슬 1,800방울을 모읍니다. 망치 소리가 100에 닿으면 한쪽 어깨가 들리고 물길이 뒤집혀요. 12개 화면으로 지켜보거나, 응원하는 팀의 전략을 바꿔 보세요.",
+      "tags": [
+        "The Sleepwalking Mountain",
+        "잠결에걷는산",
+        "거인",
+        "왕국",
+        "4팀",
+        "전략 시뮬레이션",
+        "마블레이스",
+        "물리",
+        "자동플레이",
+        "관전",
+        "공동 수로",
+        "수문",
+        "망치",
+        "별이슬",
+        "잠결",
+        "리플레이",
+        "12화면"
+      ],
+      "group": "전략 시뮬레이션",
+      "href": "temp/Sleepwalking-Mountain.html",
+      "added": "2026-12-29",
+      "addedTime": "21:23:01"
+    },
+    {
       "id": "sleepwalking-mountain",
       "cat": "plans",
       "title": "잠결에 걷는 산",
