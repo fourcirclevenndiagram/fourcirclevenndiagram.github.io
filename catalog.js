@@ -116,8 +116,8 @@ window.JJ_CATALOG = {
     {
       "id": "usb-heist",
       "cat": "temp",
-      "title": "USB HEIST",
-      "desc": "네 팀의 구슬 20개가 경쟁사의 기밀 파일 3개를 노립니다. 방화벽 너머 3배 가속 지름길을 누가 차지할까요? USB에 파일을 모두 복사하고 가장 먼저 탈출한 구슬의 팀이 승리해요.",
+      "title": "USB HEIST : CORPORATE LOCKDOWN",
+      "desc": "네 팀의 구슬 20개가 사옥 9개 구역을 질주합니다. 충돌로 떨어진 USB는 다른 팀이 가로챌 수 있고, 서버가 과열되면 지름길이 열립니다. 거대 드론을 피해 기밀 파일 3개를 들고 가장 먼저 탈출 차량에 오를 팀은?",
       "tags": [
         "USB",
         "유에스비",
@@ -134,14 +134,21 @@ window.JJ_CATALOG = {
         "구슬",
         "자동플레이",
         "관전",
-        "물리 장치"
+        "물리 장치",
+        "Corporate Lockdown",
+        "기업 봉쇄",
+        "USB 쟁탈전",
+        "드론 추격전",
+        "탈출 차량",
+        "과부하",
+        "보안 경보"
       ],
       "group": "마블레이스",
       "added": "2026-12-27",
       "href": "temp/USB-Heist.html",
       "addedTime": "23:36:44",
-      "updated": "2026-12-28",
-      "updatedTime": "15:33:34"
+      "updated": "2026-12-29",
+      "updatedTime": "10:07:31"
     },
     {
       "id": "maze-shift",
