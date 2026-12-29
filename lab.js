@@ -78,12 +78,23 @@ function workDates({added,updated}){
  const row=(label,date,kind)=>date?'<div class="'+kind+'"><dt>'+label+'</dt><dd><time datetime="'+h(date)+'">'+h(date.replaceAll('-','.'))+'</time></dd></div>':'';
  return added||updated?'<dl class="work-dates">'+row('신규 등록',added,'added')+row('최근 업데이트',updated,'updated')+'</dl>':'';
 }
-function card(item,compact=false,dates=false){
+function difficulty(item) {
+ if(item.cat!=='piano')return '';
+ const level=Number.isFinite(item.difficulty)?item.difficulty:'미정';
+ return '<span class="difficulty">난이도 <b>'+level+'</b></span>';
+}
+function pianoGuide(){
+ return '<aside class="piano-guide" aria-label="피아노 난이도 기준"><strong>난이도 기준</strong>'+
+ window.JJ_CATALOG.pianoScale.map(ref=>'<span><b>'+h(ref.difficulty)+'</b>'+h(ref.title)+'</span>').join('')+'</aside>';
+}
+function card(item,compact=false,dates=false,pianoList=false){
  const title=h(item.title), k=item.cat;
  const badge='<span class="kind '+k+'">'+h(cats[k])+'</span>';
  const img=item.disabled?'<div class="no-thumb">'+icon('lock')+' 파일 준비 중</div>':'<img width="600" height="375" loading="lazy" src="'+cover(item)+'" alt="">';
+ const practice=pianoList && !item.disabled;
+ const action=practice?'<span class="practice-link">'+difficulty(item)+'<span>연습실 열기'+icon('right')+'</span></span>':'';
  const links=item.disabled?'div':'a href="'+h(url(item))+'" data-launch="'+item.id+'"';
- return '<article class="work '+(compact?'compact ':'')+(item.disabled?'disabled':'')+'"><'+links+' class="work-link"><div class="thumb">'+img+(item.disabled?'':'<span class="play">'+icon('play')+'</span>')+'</div><div class="copy"><div class="meta">'+badge+'<span class="genre">'+h(item.group)+'</span></div><h3>'+title+'</h3>'+(dates?workDates(item):'')+(compact?'':'<p>'+h(item.desc)+'</p>')+'</div></'+(item.disabled?'div':'a')+'>'+(item.disabled?'':mark(item))+'</article>';
+ return '<article class="work '+(compact?'compact ':'')+(item.disabled?'disabled':'')+'"><'+links+' class="work-link"><div class="thumb">'+img+(practice?'':difficulty(item))+(item.disabled?'':'<span class="play">'+icon('play')+'</span>')+'</div><div class="copy"><div class="meta">'+badge+'<span class="genre">'+h(item.group)+'</span></div><h3>'+title+'</h3>'+(dates?workDates(item):'')+(compact?'':'<p>'+h(item.desc)+'</p>')+'</div>'+action+'</'+(item.disabled?'div':'a')+'>'+(item.disabled?'':mark(item))+'</article>';
 }
 function byTime(list,mode='updated'){
  // ISO dates and 24-hour times in Korea. Keep catalog order for exact ties.
@@ -97,7 +108,7 @@ function showcase(){
  const f=feature[heroIndex], x=ids.get(f.id), heading=f.heading||x.title;
  return '<div class="art art-'+heroIndex+'"><img fetchpriority="high" src="assets/'+f.cover+'.webp" alt=""></div>'+
  '<div class="hero-copy" aria-live="polite"><div class="kicker">'+pixel('star')+'<span>JJ’s PICK</span><i></i>'+cats[x.cat]+'</div>'+
- '<h1 class="'+(heading.length>5?'long':'')+'">'+h(heading)+'</h1><p>'+h(f.desc)+'</p><div class="actions"><a class="launch" data-launch="'+x.id+'" href="'+h(url(x))+'">'+icon('play')+(x.cat==='games'?'플레이하기':'바로 보기')+'</a>'+mark(x,true)+'</div></div>'+
+ '<h1 class="'+(heading.length>5?'long':'')+'">'+h(heading)+'</h1><p>'+h(f.desc)+'</p><div class="actions"><a class="launch" data-launch="'+x.id+'" href="'+h(url(x))+'">'+icon('play')+(x.cat==='games'?'플레이하기':'바로 보기')+difficulty(x)+'</a>'+mark(x,true)+'</div></div>'+
  '<div class="dots">'+feature.map((slide,i)=>'<button type="button" aria-label="'+h(ids.get(slide.id).title)+' 배너" data-slide="'+i+'" aria-pressed="'+(i===heroIndex)+'"></button>').join('')+'</div>'+
  '<div class="hero-nav"><button data-shift="-1" aria-label="이전 추천 작품">'+icon('left')+'</button><button data-shift="1" aria-label="다음 추천 작품">'+icon('right')+'</button></div>';
 }
@@ -167,16 +178,18 @@ function listing(){
  const groupPath=g=>path(page,{q:txt,cat:catKeys.includes(page)?'':cat,group:g,sort:p.get('sort')});
  const sub=cat&&groups.length>1?'<nav class="filter sub" aria-label="하위 분류">'+['',...groups].map(g=>linked(g||'모두',groupPath(g),group===g||(!group&&!g))).join('')+'</nav>':'';
  if(group)list=list.filter(i=>i.group===group);
- if(sort==='name')list=list.slice().sort((a,b)=>a.title.localeCompare(b.title,'ko',{numeric:true}));
+ const pianoList=cat==='piano' && !isSeries;
+ if(pianoList && sort==='difficulty')list=byTime(list).sort((a,b)=>(a.difficulty??Infinity)-(b.difficulty??Infinity));
+ else if(sort==='name')list=list.slice().sort((a,b)=>a.title.localeCompare(b.title,'ko',{numeric:true}));
  else if(!(isFav&&!p.get('sort')))list=byTime(list,sort);
  list=list.slice().sort((a,b)=>Number(!!a.disabled)-Number(!!b.disabled));
- const sortBox='<label class="sort">'+icon('sort')+'<select aria-label="작품 정렬" id="sort">'+Object.entries({...(isFav?{saved:'찜한 순'}:{}),updated:'업데이트순',added:'등록순',name:'이름순'}).map(([k,v])=>'<option value="'+k+'" '+(k===(p.get('sort')||(isFav?'saved':sort))?'selected':'')+'>'+v+'</option>').join('')+'</select>'+icon('down')+'</label>';
+ const sortBox='<label class="sort">'+icon('sort')+'<select aria-label="작품 정렬" id="sort">'+Object.entries({...(isFav?{saved:'찜한 순'}:{}),updated:'업데이트순',...(pianoList?{difficulty:'쉬운 순'}:{}),added:'등록순',name:'이름순'}).map(([k,v])=>'<option value="'+k+'" '+(k===(p.get('sort')||(isFav?'saved':sort))?'selected':'')+'>'+v+'</option>').join('')+'</select>'+icon('down')+'</label>';
  const caption=txt?'“'+h(txt)+'” 검색 결과':isSeries?h(name):isFav?'찜한 작품':cats[cat]||'전체 작품';
  const back=isSeries?'<a class="more back" href="series.html">'+icon('layers')+'모든 시리즈</a>':'';
  const blank=isFav&&!favorites.size;
  const message=blank?'마음에 드는 작품의 하트를 눌러 보세요.':txt?'다른 검색어나 카테고리로 찾아보세요.':'다른 분류를 골라 보세요.';
  const empty='<div class="empty">'+icon(blank?'heart':'search')+'<h2>'+(blank?'아직 찜한 작품이 없어요':'조건에 맞는 작품이 없어요')+'</h2><p>'+message+'</p><a class="launch" href="'+(isFav&&!blank?'favorites':'all')+'.html">'+(isFav&&!blank?'찜한 작품 모두 보기':'전체 작품 보기')+'</a></div>';
- main.innerHTML='<section class="browse">'+back+'<div class="list-head"><h1>'+(cat&&!txt&&!isFav?pixel(cat):'')+caption+' <span>'+list.length+'</span></h1>'+sortBox+'</div>'+chooser+sub+(list.length?'<div class="grid">'+list.map(x=>card(x,false,true)).join('')+'</div>':empty)+'</section>';
+ main.innerHTML='<section class="browse">'+back+'<div class="list-head"><h1>'+(cat&&!txt&&!isFav?pixel(cat):'')+caption+' <span>'+list.length+'</span></h1>'+sortBox+'</div>'+chooser+sub+(list.length?'<div class="grid'+(pianoList?' piano-list':'')+'">'+list.map(x=>card(x,false,true,pianoList)).join('')+'</div>':empty)+(pianoList?pianoGuide():'')+'</section>';
  $('#sort').onchange=e=>{
   const v=e.target.value;v==='saved'?p.delete('sort'):p.set('sort',v);
   navigate(path(page,Object.fromEntries(p)),true);

@@ -4,6 +4,7 @@ window.JJ_CATALOG = {
     "games": "미니게임",
     "aquarium": "디지털어항",
     "learning": "학습",
+    "piano": "피아노",
     "chess": "체스",
     "temp": "임시",
     "legacy": "유산",
@@ -62,7 +63,33 @@ window.JJ_CATALOG = {
     "GLYPH": "움직이는 기호가 빚어내는 패턴과 연쇄",
     "합의의 성채": "서로 다른 탐색 방법으로 하나의 성채를 공략하는 팀"
   },
+  "pianoScale": [
+    { "difficulty": 5, "title": "반짝반짝 작은 별" },
+    { "difficulty": 100, "title": "영화 〈말할 수 없는 비밀〉 피아노 배틀곡" }
+  ],
   "items": [
+    {
+      "id": "piano-airplane",
+      "cat": "piano",
+      "title": "비행기",
+      "difficulty": 3,
+      "desc": "내 기기에 저장한 악보와 연습 영상으로 양손 연주를 시작해 보세요.",
+      "tags": [
+        "떴다 떴다 비행기",
+        "동요",
+        "건반",
+        "악보 읽기",
+        "계이름",
+        "피아노 첫걸음",
+        "양손",
+        "Piano",
+        "Airplane"
+      ],
+      "group": "양손 첫걸음",
+      "href": "piano/airplane.html",
+      "added": "2026-12-30",
+      "addedTime": "07:27:00"
+    },
     {
       "id": "sleepwalking-mountain-game",
       "cat": "temp",
