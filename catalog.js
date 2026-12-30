@@ -64,8 +64,14 @@ window.JJ_CATALOG = {
     "합의의 성채": "서로 다른 탐색 방법으로 하나의 성채를 공략하는 팀"
   },
   "pianoScale": [
-    { "difficulty": 5, "title": "반짝반짝 작은 별" },
-    { "difficulty": 100, "title": "영화 〈말할 수 없는 비밀〉 피아노 배틀곡" }
+    {
+      "difficulty": 5,
+      "title": "반짝반짝 작은 별"
+    },
+    {
+      "difficulty": 100,
+      "title": "영화 〈말할 수 없는 비밀〉 피아노 배틀곡"
+    }
   ],
   "items": [
     {
@@ -146,7 +152,9 @@ window.JJ_CATALOG = {
       "group": "창작 연습곡집",
       "href": "piano/light.html",
       "added": "2026-12-30",
-      "addedTime": "22:56:00"
+      "addedTime": "22:56:00",
+      "updated": "2026-12-30",
+      "updatedTime": "22:57:48"
     },
     {
       "id": "piano-wind",
