@@ -158,7 +158,9 @@ window.JJ_CATALOG = {
       "group": "창작 연습곡집",
       "href": "piano/rain.html",
       "added": "2026-12-31",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31",
+      "addedTime": "06:45:58",
+      "updatedTime": "06:45:58"
     },
     {
       "id": "piano-light",
