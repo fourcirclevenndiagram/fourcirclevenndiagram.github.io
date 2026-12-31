@@ -164,7 +164,9 @@ window.JJ_CATALOG = {
       "group": "창작 연습곡집",
       "href": "piano/aurora.html",
       "added": "2026-12-31",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31",
+      "addedTime": "10:58:38",
+      "updatedTime": "10:58:38"
     },
     {
       "id": "piano-flame",
