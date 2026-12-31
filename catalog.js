@@ -163,7 +163,9 @@ window.JJ_CATALOG = {
       "group": "창작 연습곡집",
       "href": "piano/flame.html",
       "added": "2026-12-31",
-      "updated": "2026-12-31"
+      "updated": "2026-12-31",
+      "addedTime": "10:07:38",
+      "updatedTime": "10:07:38"
     },
     {
       "id": "piano-rain",
