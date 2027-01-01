@@ -172,7 +172,9 @@ window.JJ_CATALOG = {
       "group": "창작 연습곡집",
       "href": "piano/galaxy.html",
       "added": "2027-01-01",
-      "updated": "2027-01-01"
+      "updated": "2027-01-01",
+      "addedTime": "09:28:45",
+      "updatedTime": "09:28:45"
     },
     {
       "id": "piano-aurora",
