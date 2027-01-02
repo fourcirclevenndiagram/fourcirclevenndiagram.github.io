@@ -936,6 +936,32 @@ window.JJ_CATALOG = {
       "addedTime": "07:27:00"
     },
     {
+      "id": "atdt",
+      "cat": "temp",
+      "title": "갈무리 보관소 · 이야기 5.3",
+      "desc": "모뎀으로 555-1996에 전화를 걸어 보세요. benelog가 모은 1992~1997년 PC통신 글 119편을 옛 통신 화면이나 큰 글씨로 읽을 수 있어요.",
+      "tags": [
+        "PC통신",
+        "갈무리",
+        "이야기",
+        "하이텔",
+        "나우누리",
+        "천리안",
+        "모뎀",
+        "도스",
+        "DOS",
+        "레트로",
+        "ATDT",
+        "benelog",
+        "유머",
+        "단편소설"
+      ],
+      "group": "PC통신",
+      "href": "temp/atdt.html",
+      "added": "2027-01-02",
+      "addedTime": "15:40:12"
+    },
+    {
       "id": "sleepwalking-mountain-game",
       "cat": "temp",
       "title": "잠결에 걷는 산",
